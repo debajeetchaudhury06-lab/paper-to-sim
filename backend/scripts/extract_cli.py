@@ -74,6 +74,10 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print(f"  {p.name} = {p.default} in [{p.min}, {p.max}] [{p.units}]  {p.description}")
     print("equations:")
     n = spec.independent_var
+    if spec.kind == "hamiltonian" and spec.hamiltonian:
+        print(f"  H = {spec.hamiltonian.H}")
+        print("  pairs: " + ", ".join(f"({pr.q}, {pr.p})" for pr in spec.hamiltonian.pairs))
+        print("  derived equations of motion:")
     for e in spec.equations:
         print(f"  {e.state}[{n}+1] = {e.rhs}" if spec.kind == "map" else f"  d{e.state}/d{n} = {e.rhs}")
     assert spec.time_span is not None

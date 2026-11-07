@@ -97,6 +97,10 @@ def simulate(
 
     if spec.kind == "map":
         return _simulate_map(spec, params, initial, t_end)
+    if spec.kind == "hamiltonian":
+        from .hamiltonian import simulate_hamiltonian  # symplectic integrator
+
+        return simulate_hamiltonian(spec, params, initial, t_end, n_points)  # type: ignore[return-value]
 
     model = compile_spec(spec)
 

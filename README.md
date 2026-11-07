@@ -17,6 +17,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
 - **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
+- **Hamiltonian systems**: Claude writes only H(q, p); the app derives the equations of motion and integrates them with a 4th-order symplectic method, so energy stays conserved over long runs. Poincaré sections for 2+ degrees of freedom, an energy-error plot, and an automatic energy check.
 - **Discrete maps**: x[n+1] = f(x[n]) (logistic, Hénon, standard map, population models with non-overlapping generations). Iterates as points, the attractor, and a cobweb diagram for 1D maps. Checks include the period of the attracting cycle and the Lyapunov exponent per iteration; fixed points are classified by |λ| < 1.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
 - **Validate against the paper**: up to three independent checks, shown as a live "2/3 match paper" chip. Each check measures one quantity: a peak or its time, a value at a time, a stated equilibrium, a period or frequency, an amplitude, a growth or decay rate, a time average or RMS, the speed of a travelling front (PDEs), or the largest Lyapunov exponent (ODEs). A time window skips transients.
@@ -43,6 +44,8 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Built-in Van der Pol oscillator (mu = 1) | period 6.6633, amplitude 2.0086 | **2/2**, within 0.01% |
 | Built-in logistic map (r = 3.2) | cycle period 2, upper cycle point 0.7995, fixed point 1 − 1/r | **3/3**, exact |
 | Built-in Hénon map (a = 1.4, b = 0.3) | Lyapunov exponent 0.4192, fixed point 0.6314 | **2/2**, 0.65% and 0.01% |
+| Built-in Hamiltonian pendulum (90° release) | exact period 4K(1/2) = 7.4163, amplitude π/2 | **2/2**, within 0.0001% |
+| Built-in Hénon-Heiles (Hénon and Heiles 1964) | escape energy 1/6 (energy of the saddles) | **1/1**, exact; energy error 2e-7 over t = 3000 |
 | Built-in Fisher-KPP front | front speed 2√(Dr) = 2 | **1/1**, 2.8% (the front approaches the minimal speed slowly, as theory says); grid converged |
 
 Evaluation harness on the saved specs: 14/15 criteria (`python -m scripts.eval`). The one miss is the heat-rod spec saved before PDE support, which still says "not extractable"; re-extracting the paper live clears it.
@@ -82,6 +85,8 @@ flowchart LR
 
 **PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
 
+**For Hamiltonian systems, Claude writes H, not the equations.** The app derives dq/dt = ∂H/∂p and dp/dt = −∂H/∂q with SymPy, so a sign error or an inconsistent term in the equations of motion is impossible by construction; anything Claude sends as `equations` is replaced. Integration is symplectic: leapfrog when H = T(p) + V(q), implicit midpoint otherwise, each composed into a 4th-order Yoshida scheme. The step is chosen from the measured energy error (error scales as dt⁴, so one correction is usually enough). On a 2000-time-unit pendulum run, energy error is 1.3e-7 against 2.3e-4 for SciPy's RK45. Poincaré crossings are interpolated between integrator steps, not between saved plot points.
+
 **Maps reuse the ODE machinery.** A map is a spec with `kind: "map"` whose equations give the next value instead of a derivative. Parsing, overrides, checks, curves and sanity checks are shared; only the solver (iterate instead of integrate) and the stability rule (|λ| < 1 instead of Re λ < 0, with fixed points from f(x) − x = 0) differ. Peaks are not parabola-refined for maps, because there is nothing between n and n + 1. The cobweb curve f(x) is sampled by the backend, so the browser still never evaluates an equation. Tested against exact results: period doubling 1 → 2 → 4 → 8 at r = 2.8, 3.2, 3.5, 3.56, and λ = ln 2 at r = 4.
 
 **Sanity checks catch what paper checks miss.** In testing, changing the SIR recovery term from `g*i` to `0.8*g*i` (a typical extraction slip) left the paper's peak check passing at 5.81, because the peak happens before recovery matters much. The conservation check on S + I + R failed straight away (drift 20%). Conserved quantities are only declared when the equations as written conserve them exactly, so a failure always means something is wrong.
@@ -98,7 +103,7 @@ flowchart LR
 
 ## Limitations
 
-- Systems of ODEs, PDEs in one space dimension, and discrete maps only. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
+- Systems of ODEs, Hamiltonian systems (time-independent H), PDEs in one space dimension, and discrete maps only. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
 - The PDE solver uses central differences, which suit diffusion and smooth waves. Strongly advection-dominated problems or shocks (e.g. inviscid Burgers) would need upwind or shock-capturing schemes, which are not implemented.
 - Units are strings for display; there is no dimensional analysis.
 - A few matching numbers do not prove the whole extraction is right, which is why assumptions are listed for review and sanity checks run on every solve.
@@ -175,7 +180,8 @@ backend/
     solver.py       lambdify + solve_ivp, map iteration, cobweb curve, overrides, timeout
     validation.py   checks vs paper values, peak refinement, printed-digit tolerance, curve and table scoring
     metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent, map cycle period
-    sanity.py       conservation, non-negativity, grid refinement
+    sanity.py       conservation, non-negativity, energy (Hamiltonian), grid refinement
+    hamiltonian.py  symplectic integrator (leapfrog / implicit midpoint, Yoshida 4th order), Poincaré sections
     analysis.py     fixed points, exact Jacobian, stability classification
     pde.py          1D PDEs by the method of lines (finite differences + BDF)
     ask.py          answers grounded in the spec and the current simulation
@@ -200,5 +206,6 @@ papers/             test PDFs (gitignored) and their specs
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
 | ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
 | ![Cobweb](docs/screenshots/v32_cobweb.png) Logistic map at r = 3.9: the cobweb never settles. | ![Hénon](docs/screenshots/v32_henon.png) The Hénon strange attractor with its two saddle fixed points. |
+| ![Poincaré](docs/screenshots/v32_poincare.png) Hénon-Heiles at E = 1/8: a chaotic orbit scatters over the section. | ![Energy](docs/screenshots/v32_energy.png) Energy error stays at 3e-8 for the whole run. |
 | ![Sanity](docs/screenshots/v31_sanity.png) A wrong recovery term: the paper's peak still matches, but S + I + R is no longer conserved. | ![Refine](docs/screenshots/v31_refine.png) Fisher-KPP front with the grid-refinement check. |
 | ![Mismatch](docs/screenshots/lorenz_mismatch.png) Leave the paper's parameters and the checks fail, as they should. | ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. |

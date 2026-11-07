@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
 import AnalysisPanel from './AnalysisPanel'
 import CobwebPlot from './CobwebPlot'
+import { EnergyPlot, PoincarePlot } from './HamiltonianPlots'
 import PaperOverlay from './PaperOverlay'
 import PhasePlot from './PhasePlot'
 import TimeSeriesPlot from './TimeSeriesPlot'
@@ -15,7 +16,7 @@ interface Props {
   simError: string | null
 }
 
-type Tab = 'time' | 'phase' | 'cobweb' | 'analysis' | 'paper'
+type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper'
 
 export default function PlotArea({ spec, result, theme, simulating, status, simError }: Props) {
   const names = spec.state_variables.map((s) => s.name)
@@ -32,6 +33,9 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
   const [fullscreen, setFullscreen] = useState(false)
   const isMap = spec.kind === 'map'
   const hasCobweb = isMap && !!result?.cobweb
+  const isHam = spec.kind === 'hamiltonian'
+  const hasPoincare = isHam && !!result?.poincare
+  const hasEnergy = isHam && (result?.energy.length ?? 0) > 0
   const [cobPart, setCobPart] = useState<'first' | 'last'>('first')
   const [cobSteps, setCobSteps] = useState(50)
 
@@ -40,7 +44,7 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
     setPx(names[0])
     setPy(names[1] ?? names[0])
     setPz(names[2] ?? '')
-    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' || t === 'cobweb' ? 'time' : t))
+    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' || t === 'cobweb' || t === 'poincare' || t === 'energy' ? 'time' : t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.title])
 
@@ -83,6 +87,16 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
               {isMap ? 'Attractor' : 'Phase space'} {pz ? '3D' : ''}
             </button>
           )}
+          {hasPoincare && (
+            <button role="tab" className={tab === 'poincare' ? 'tab active' : 'tab'} onClick={() => setTab('poincare')}>
+              Poincaré
+            </button>
+          )}
+          {hasEnergy && (
+            <button role="tab" className={tab === 'energy' ? 'tab active' : 'tab'} onClick={() => setTab('energy')}>
+              Energy
+            </button>
+          )}
           {hasCurves && (
             <button role="tab" className={tab === 'paper' ? 'tab active' : 'tab'} onClick={() => setTab('paper')}>
               vs Paper
@@ -95,7 +109,7 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
         </div>
 
         <div className="tab-tools">
-          {tab === 'analysis' || tab === 'paper' ? null : tab === 'cobweb' ? (
+          {tab === 'analysis' || tab === 'paper' || tab === 'poincare' || tab === 'energy' ? null : tab === 'cobweb' ? (
             <>
               <label>
                 <select value={cobPart} onChange={(e) => setCobPart(e.target.value as 'first' | 'last')}>
@@ -147,6 +161,10 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
           </div>
         ) : tab === 'paper' && hasCurves ? (
           <PaperOverlay spec={spec} result={result} theme={theme} />
+        ) : tab === 'poincare' && hasPoincare ? (
+          <PoincarePlot spec={spec} result={result} theme={theme} />
+        ) : tab === 'energy' && hasEnergy ? (
+          <EnergyPlot spec={spec} result={result} theme={theme} />
         ) : tab === 'cobweb' && hasCobweb ? (
           <CobwebPlot spec={spec} result={result} theme={theme} part={cobPart} steps={cobSteps} analysis={result.analysis} />
         ) : tab === 'analysis' ? (

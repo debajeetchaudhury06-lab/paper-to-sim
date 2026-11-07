@@ -30,6 +30,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     ...s,
     kind: s.kind ?? 'ode',
     pde: s.pde ?? null,
+    hamiltonian: s.hamiltonian ?? null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],
@@ -171,7 +172,11 @@ export default function App() {
   const inflight = useRef<AbortController | null>(null)
   // Ticking an assumption as reviewed changes the spec object but not the model,
   // so key the effect on the model content only.
-  const simKey = spec ? JSON.stringify({ ...spec, assumptions: [] }) : ''
+  // For a Hamiltonian model the equations are derived from H by the backend, so they are not
+  // an input: leaving them out means syncing the derived ones back does not trigger a new run.
+  const simKey = spec
+    ? JSON.stringify({ ...spec, assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
+    : ''
 
   useEffect(() => {
     if (!spec || !spec.extractable) return
@@ -186,6 +191,10 @@ export default function App() {
         if (!ctrl.signal.aborted) {
           setResult(res)
           setSimError(null)
+          // Show the equations the backend derived from H (they change when H is edited).
+          if (spec.kind === 'hamiltonian' && JSON.stringify(res.derived_equations) !== JSON.stringify(spec.equations)) {
+            setSpec((cur) => (cur && cur.kind === 'hamiltonian' ? { ...cur, equations: res.derived_equations } : cur))
+          }
         }
       } catch (err) {
         if ((err as Error).name === 'AbortError') return
@@ -366,7 +375,7 @@ export default function App() {
               <h1>Nothing to simulate</h1>
               <p>{spec.not_extractable_reason}</p>
               <p className="muted small">
-                The app simulates systems of ordinary differential equations, 1D partial differential equations and discrete maps. It reports this instead of forcing a
+                The app simulates systems of ordinary differential equations, Hamiltonian systems, 1D partial differential equations and discrete maps. It reports this instead of forcing a
                 model out of the paper.
               </p>
             </div>

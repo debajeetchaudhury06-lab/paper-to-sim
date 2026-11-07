@@ -104,6 +104,9 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         curves=compare_curves(spec, result),
         sanity=run_sanity(spec, result, req.params, req.t_end, req.refine_check),
         cobweb=_cobweb(spec, result),
+        energy=getattr(result, "energy", np.array([])).tolist(),
+        poincare=getattr(result, "poincare", None),
+        derived_equations=spec.equations if spec.kind == "hamiltonian" else [],
     )
 
 

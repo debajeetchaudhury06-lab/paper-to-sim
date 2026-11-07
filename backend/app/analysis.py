@@ -36,7 +36,11 @@ def _classify(eig: np.ndarray) -> tuple[str, str, bool]:
     zero = np.abs(re) <= tol
 
     if np.any(zero):
-        if len(eig) == 2 and np.all(zero) and complex_pair:
+        # A positive real part means unstable even if other eigenvalues sit on the axis
+        # (e.g. the saddle-centers of Hamiltonian systems, eigenvalues +-a and +-ib).
+        if np.any(re > tol):
+            return ("saddle-center" if complex_pair else "non-hyperbolic saddle"), "unstable", False
+        if np.all(zero) and np.all(np.abs(im) > tol):
             return "center (linear)", "marginal", False
         return "non-hyperbolic", "marginal", False
     if len(eig) == 1:
@@ -137,6 +141,11 @@ def analyze(
         # pendulum). The trajectory may visit only one wing, so also try the
         # mirror images; that finds the partner fixed point cheaply.
         seeds.extend(-traj[idx])
+        # The trajectory can stay inside a potential well and never come near the saddles
+        # that bound it (Henon-Heiles, a pendulum's inverted position). Seeds pushed further
+        # out along the same directions find those too.
+        seeds.extend(3.0 * traj[idx[::2]])
+        seeds.extend(-3.0 * traj[idx[::2]])
 
     found: list[np.ndarray] = []
     with np.errstate(all="ignore"):
@@ -155,6 +164,12 @@ def analyze(
                 continue
             found.append(x)
 
+    if result is not None and found:
+        # Periodic potentials (cos theta) have copies of every fixed point every 2 pi. Keep the ones
+        # near where the motion happens: within 3x the trajectory's extent.
+        reach = 3.0 * float(np.max(np.abs(traj))) + 1e-9
+        found = [x for x in found if float(np.max(np.abs(x))) <= reach] or found
+
     points: list[FixedPoint] = []
     for x in sorted(found, key=lambda v: float(np.linalg.norm(v))):
         eig = np.linalg.eigvals(J(x))
@@ -171,7 +186,13 @@ def analyze(
 
     # Many non-hyperbolic points usually means a whole line/plane of equilibria
     # (e.g. SIR: every state with I = 0 is at rest). Report a few, not dozens.
-    non_hyp = [p for p in points if not p.hyperbolic]
+    # A zero eigenvalue is the signature of a continuum; other non-hyperbolic points (centers,
+    # saddle-centers) are isolated and are kept.
+    def has_zero_eig(p: FixedPoint) -> bool:
+        lam = np.array([complex(a, b) for a, b in p.eigenvalues])
+        return bool(np.any(np.abs(lam) <= 1e-7 * (1.0 + float(np.max(np.abs(lam))))))
+
+    non_hyp = [p for p in points if has_zero_eig(p)]
     continuum = len(non_hyp) > 3
     note = "Fixed points found by numeric root finding seeded along the simulated trajectory."
     if discrete:
@@ -195,7 +216,7 @@ def analyze(
                 reps.append(p)
             if len(reps) == 2:
                 break
-        points = [p for p in points if p.hyperbolic] + reps
+        points = [p for p in points if not has_zero_eig(p)] + reps
     if not points:
         note += " None found near the trajectory."
 

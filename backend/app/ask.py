@@ -93,6 +93,8 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     out: dict[str, Any] = {
         "model_kind": "discrete map: t below is the iteration number n, and each equation gives the next value"
         if spec.kind == "map"
+        else f"Hamiltonian system, H = {spec.hamiltonian.H}; the equations below were derived from H by the app"
+        if spec.kind == "hamiltonian"
         else "ODE system",
         "time_span": [float(r.t[0]), float(r.t[-1])],
         "parameter_values": r.params_used,
@@ -113,6 +115,12 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except Exception as exc:  # analysis is a nice-to-have here
         out["fixed_points"] = f"unavailable ({exc})"
         a = None
+    if spec.kind == "hamiltonian":
+        out["energy_error_relative"] = float(getattr(r, "energy_error", 0.0))
+        out["equations_of_motion"] = {e.state: e.rhs for e in spec.equations}
+        pc = getattr(r, "poincare", None)
+        if pc:
+            out["poincare_section"] = {"section": pc["section"], "axes": pc["axes"], "crossings": len(pc["x"])}
     if spec.kind == "map":
         from . import metrics
 

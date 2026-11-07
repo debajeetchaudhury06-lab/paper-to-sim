@@ -620,7 +620,7 @@ input[type='checkbox'] {
 }
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.6rem;
   margin-top: 0.6rem;
 }
@@ -1184,4 +1184,42 @@ table.vars td:first-child {
 }
 .window-row .small-btn {
   align-self: flex-start;
+}
+
+/* home: demos grouped by model kind */
+.quick-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 0.6rem;
+  text-align: left;
+}
+.quick-group {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.8rem;
+  align-items: start;
+}
+.quick-group-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  padding-top: 0.9rem;
+  text-align: right;
+}
+.quick-group .quick-grid {
+  margin-top: 0;
+}
+@media (max-width: 1000px) {
+  .quick-group {
+    grid-template-columns: 1fr;
+  }
+  .quick-group-label {
+    text-align: left;
+    padding-top: 0;
+  }
+  .quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

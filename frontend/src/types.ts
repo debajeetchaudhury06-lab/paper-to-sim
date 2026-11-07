@@ -134,7 +134,8 @@ export interface ModelSpec {
   title: string
   extractable: boolean
   not_extractable_reason: string | null
-  kind: 'ode' | 'pde1d' | 'map'
+  kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian'
+  hamiltonian: HamiltonianSpec | null
   pde: PDESpec | null
   independent_var: string
   state_variables: StateVariable[]
@@ -148,6 +149,20 @@ export interface ModelSpec {
   conserved: ConservedQuantity[]
   nonnegative: string[]
   confidence: Confidence
+}
+
+export interface HamiltonianSpec {
+  H: string
+  pairs: { q: string; p: string }[]
+  section: { variable: string; value: number } | null
+}
+
+export interface PoincareData {
+  section: string
+  axes: [string, string]
+  x: number[]
+  y: number[]
+  t: number[]
 }
 
 export interface ConservedQuantity {
@@ -188,6 +203,9 @@ export interface SimulateResponse {
   fields: Record<string, number[][]>
   sanity: SanityResult[]
   cobweb: { x: number[]; fx: number[] } | null
+  energy: number[]
+  poincare: PoincareData | null
+  derived_equations: Equation[]
 }
 
 export interface ReferenceCurve {

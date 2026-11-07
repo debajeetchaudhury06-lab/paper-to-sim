@@ -22,6 +22,7 @@ from .schemas import ModelSpec, SanityResult
 NONNEG_RTOL = 1e-6
 REFINE_TOL = 0.01
 REFINE_MAX_GRID = 1601
+ENERGY_TOL = 1e-5  # Hamiltonian models: relative energy error allowed over the run
 
 
 def _ode_series(spec: ModelSpec, result, expression: str) -> np.ndarray:
@@ -128,8 +129,27 @@ def grid_refinement(spec: ModelSpec, result, params: dict, t_end: Optional[float
     )
 
 
+def energy(spec: ModelSpec, result) -> list[SanityResult]:
+    """Hamiltonian models always conserve H; the integrator measures the error at every step."""
+    if spec.kind != "hamiltonian":
+        return []
+    err = float(getattr(result, "energy_error", 0.0))
+    ok = err <= ENERGY_TOL
+    return [
+        SanityResult(
+            kind="conservation",
+            label="energy H (conserved by every Hamiltonian system)",
+            passed=ok,
+            value=err,
+            tolerance=ENERGY_TOL,
+            note=f"H changed by at most {err:.2e} (relative) over the run, measured at every integrator step."
+            + ("" if ok else " The run is too long or H too stiff for the step limit: shorten the run."),
+        )
+    ]
+
+
 def run_sanity(spec: ModelSpec, result, params: dict, t_end: Optional[float], refine: bool) -> list[SanityResult]:
-    out = conservation(spec, result) + nonnegative(spec, result)
+    out = energy(spec, result) + conservation(spec, result) + nonnegative(spec, result)
     if refine and spec.kind == "pde1d":
         try:
             out.append(grid_refinement(spec, result, params, t_end))

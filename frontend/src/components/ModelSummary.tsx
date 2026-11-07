@@ -102,7 +102,24 @@ export default function ModelSummary({ spec, source }: Props) {
         </>
       ) : spec.extractable ? (
         <>
-          <h3>Equations</h3>
+          {spec.kind === 'hamiltonian' && spec.hamiltonian && (
+            <>
+              <h3>Hamiltonian</h3>
+              <div className="equations">
+                <div className="eq">
+                  <span className="eq-lhs">H</span>
+                  <span className="eq-eq">=</span>
+                  <span className="eq-rhs">{spec.hamiltonian.H}</span>
+                </div>
+              </div>
+              <p className="muted small">
+                Canonical pairs {spec.hamiltonian.pairs.map((pr) => `(${pr.q}, ${pr.p})`).join(', ')}. The equations of
+                motion below are derived from H by the app (dq/dt = ∂H/∂p, dp/dt = −∂H/∂q), not written by Claude, and
+                solved with a symplectic integrator that conserves energy over long runs.
+              </p>
+            </>
+          )}
+          <h3>{spec.kind === 'hamiltonian' ? 'Equations of motion (derived)' : 'Equations'}</h3>
           <div className="equations">
             {spec.equations.map((e) => (
               <div key={e.state} className="eq">

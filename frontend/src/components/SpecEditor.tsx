@@ -156,6 +156,25 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
             </div>
           ))}
         </>
+      ) : spec.kind === 'hamiltonian' && spec.hamiltonian ? (
+        <>
+          <h3>Hamiltonian</h3>
+          <label className="edit-row">
+            <span className="mono edit-label">H =</span>
+            <TextField
+              value={spec.hamiltonian.H}
+              onCommit={(v) => v && onChange({ ...spec, hamiltonian: { ...spec.hamiltonian!, H: v } })}
+            />
+          </label>
+          <p className="muted small">
+            The equations of motion are re-derived from H on the next run:{' '}
+            {spec.equations.map((e) => (
+              <span key={e.state} className="mono">
+                d{e.state}/d{spec.independent_var} = {e.rhs};{' '}
+              </span>
+            ))}
+          </p>
+        </>
       ) : (
         <>
           <h3>Equations</h3>

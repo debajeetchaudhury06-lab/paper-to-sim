@@ -12,7 +12,7 @@ TOOL_NAME = "submit_model_spec"
 
 TOOL_DESCRIPTION = (
     "Submit the mathematical model extracted from the paper as a structured spec. "
-    "Call this exactly once. If the paper has no clean ODE, 1D PDE or discrete map model, call it with "
+    "Call this exactly once. If the paper has no clean ODE, Hamiltonian, 1D PDE or discrete map model, call it with "
     "extractable=false and explain why in not_extractable_reason."
 )
 
@@ -28,6 +28,7 @@ WHAT COUNTS AS EXTRACTABLE
 - kind = "ode": a system of ordinary differential equations in time with a finite number of state variables. Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
 - kind = "pde1d": partial differential equations in ONE space dimension plus time (heat/diffusion, wave, advection-diffusion, reaction-diffusion such as Fisher-KPP, cable equation, Burgers, a 1D Schrodinger equation split into real and imaginary parts). Fill pde and leave state_variables and equations empty.
 - kind = "map": a discrete-time map x[n+1] = f(x[n]) with a finite number of variables (logistic map, Henon map, standard map, Ikeda map, a population model with non-overlapping generations, a Poincare return map the paper writes in closed form). Fill state_variables and equations as for an ODE, but each rhs is the NEXT value of that variable. See MAP RULES.
+- kind = "hamiltonian": a conservative mechanical system the paper gives by its Hamiltonian H(q, p), or one whose energy function is stated and whose equations are Hamilton's equations (pendulum, Kepler problem, Henon-Heiles, coupled oscillators, a particle in a static potential). Prefer this over kind "ode" for such systems: the app derives the equations of motion from H and integrates them with a method that conserves energy over long runs. See HAMILTONIAN RULES.
 - If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
 - Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, agent-based models, cellular automata, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
 
@@ -45,6 +46,14 @@ MAP RULES (kind = "map")
 - Leave solver_hints at stiff=false, method=null.
 - Useful checks: orbit_period (the period of the attracting cycle, e.g. 2 or 4; give tolerance 0 and no printed_value, since it is a whole number), lyapunov (largest Lyapunov exponent per iteration), equilibrium_value (a fixed point x* = f(x*)), max or min with t_window over the last part of the run (the points of a cycle).
 - If the paper's main result is a bifurcation diagram or a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), that is not yet checkable: pick a value the paper reports at one fixed parameter setting instead, and say so in the confidence note.
+
+HAMILTONIAN RULES (kind = "hamiltonian")
+- hamiltonian.H: one expression of the coordinates, momenta and parameters. It must not depend on time (driven or damped systems are kind "ode").
+- hamiltonian.pairs: one {{"q": ..., "p": ...}} per degree of freedom. Declare every q and every p in state_variables with its initial value. Leave equations empty: the app derives dq/dt = dH/dp and dp/dt = -dH/dq itself.
+- Use canonical momenta, not velocities, unless the paper's H is written in velocities with unit mass. If the paper gives a Lagrangian or equations of motion instead, convert to H and record that as an assumption.
+- hamiltonian.section (systems with 2 or more degrees of freedom): the Poincare section the paper uses, e.g. {{"variable": "x", "value": 0}}. Leave null if the paper shows none.
+- Energy is checked automatically; do not add it to conserved. Initial values should reproduce the energy the paper uses (e.g. E = 1/12); record how you chose them.
+- Useful checks: period or amplitude of a coordinate, equilibrium_value of H at a saddle (an escape or separatrix energy), lyapunov.
 
 NAMING RULES (violations cause rejection)
 - Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
@@ -122,7 +131,7 @@ CONFIDENCE
 """
 
 USER_PROMPT = (
-    "Extract the core ODE, 1D PDE or discrete map model from this paper and submit it with the "
+    "Extract the core ODE, Hamiltonian, 1D PDE or discrete map model from this paper and submit it with the "
     f"{TOOL_NAME} tool. Follow every rule in the instructions. "
     f"Respond only with the {TOOL_NAME} call, no prose."
 )
@@ -158,7 +167,7 @@ def chat_prompt(schema: dict[str, Any]) -> str:
         + "\nOUTPUT FORMAT\n"
         "- Reply with exactly one ```json code block containing the spec, and nothing else.\n"
         "- Do not add comments inside the JSON. Use null for missing optional values.\n"
-        "- If the paper has no clean ODE, 1D PDE or discrete map model, still return JSON with extractable=false.\n"
+        "- If the paper has no clean ODE, Hamiltonian, 1D PDE or discrete map model, still return JSON with extractable=false.\n"
         "\nJSON SCHEMA\n```json\n"
         + json.dumps(schema, indent=2)
         + "\n```\n\nThe paper is attached. Extract its core model now.\n"

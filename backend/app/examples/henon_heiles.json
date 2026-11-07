@@ -1,0 +1,126 @@
+{
+  "title": "Hénon-Heiles system (built-in Hamiltonian example, Hénon and Heiles 1964)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "hamiltonian",
+  "hamiltonian": {
+    "H": "(px**2 + py**2)/2 + (x**2 + y**2)/2 + lam*(x**2*y - y**3/3)",
+    "pairs": [
+      {
+        "q": "x",
+        "p": "px"
+      },
+      {
+        "q": "y",
+        "p": "py"
+      }
+    ],
+    "section": {
+      "variable": "x",
+      "value": 0.0
+    }
+  },
+  "pde": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "First coordinate in the galactic plane",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    },
+    {
+      "name": "y",
+      "description": "Second coordinate",
+      "units": "dimensionless",
+      "initial_value": 0.1
+    },
+    {
+      "name": "px",
+      "description": "Momentum conjugate to x",
+      "units": "dimensionless",
+      "initial_value": 0.3966527
+    },
+    {
+      "name": "py",
+      "description": "Momentum conjugate to y",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lam",
+      "description": "Strength of the cubic coupling (1 in the original paper)",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 1.5
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "px"
+    },
+    {
+      "state": "y",
+      "rhs": "py"
+    },
+    {
+      "state": "px",
+      "rhs": "x*(-2*lam*y - 1)"
+    },
+    {
+      "state": "py",
+      "rhs": "-lam*(x**2 - y**2) - y"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 3000.0,
+    "n_points": 4000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "initial point",
+      "value": "x = 0, y = 0.1, py = 0, px from E = 1/12",
+      "reason": "Hénon and Heiles sample orbits at fixed energy E = 1/12 (mostly regular) and E = 1/8 (half chaotic); px is set so that H = 1/12",
+      "reviewed": false
+    },
+    {
+      "target": "Poincaré section",
+      "value": "x = 0 with x increasing, plotted in (y, py)",
+      "reason": "The section used in the paper's figures",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Escape energy: energy of the saddle points of the potential",
+      "expected_value": 0.16667,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Hénon and Heiles (1964), Astron. J. 69, 73: orbits are bounded for E < 1/6",
+      "expression": "(px**2 + py**2)/2 + (x**2 + y**2)/2 + lam*(x**2*y - y**3/3)",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.16667"
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. Energy is checked automatically at every step. To see chaos, raise the energy to E = 1/8: set y(0) = -0.2 and px(0) = 0.4524. The Poincaré section turns from a closed curve into a scattered cloud (Lyapunov exponent about 0.05 instead of about 0)."
+  }
+}

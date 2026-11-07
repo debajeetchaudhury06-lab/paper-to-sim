@@ -275,6 +275,27 @@ class ConservedQuantity(BaseModel):
     tolerance: float = Field(default=1e-4, ge=0, description="Allowed relative drift")
 
 
+class CanonicalPair(BaseModel):
+    q: str = Field(description="Name of a generalized coordinate (must be one of state_variables)")
+    p: str = Field(description="Name of its conjugate momentum (must be one of state_variables)")
+
+
+class PoincareSection(BaseModel):
+    variable: str = Field(description="Coordinate whose crossings define the section, e.g. 'x'")
+    value: float = Field(default=0.0, description="Section at variable = value, crossed in the increasing direction")
+
+
+class HamiltonianSpec(BaseModel):
+    H: str = Field(
+        description="The Hamiltonian H(q, p) as an expression of the coordinates, momenta and parameters, e.g. "
+        "'p**2/(2*m) + k*q**2/2'. Must not depend on time. The equations of motion are derived from it."
+    )
+    pairs: list[CanonicalPair] = Field(min_length=1, max_length=6, description="One (q, p) pair per degree of freedom")
+    section: Optional[PoincareSection] = Field(
+        default=None, description="Poincare section for systems with 2+ degrees of freedom (default: first q = 0)"
+    )
+
+
 class ConfidenceLevel(str, Enum):
     high = "high"
     medium = "medium"
@@ -364,13 +385,16 @@ class ModelSpec(BaseModel):
     title: str
     extractable: bool = True
     not_extractable_reason: Optional[str] = None
-    kind: Literal["ode", "pde1d", "map"] = Field(
+    kind: Literal["ode", "pde1d", "map", "hamiltonian"] = Field(
         default="ode",
         description="'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space "
         "dimension plus time (use pde; leave state_variables and equations empty), 'map' for a discrete map "
         "x[n+1] = f(x[n]) (use state_variables + equations, where each rhs is the NEXT value of that state; "
-        "time_span.t_end is the number of iterations)",
+        "time_span.t_end is the number of iterations), 'hamiltonian' for a conservative system given by its "
+        "Hamiltonian (fill hamiltonian and state_variables with every q and p; leave equations empty, they are "
+        "derived from H)",
     )
+    hamiltonian: Optional[HamiltonianSpec] = None
     pde: Optional[PDESpec] = None
     independent_var: str = "t"
     state_variables: list[StateVariable] = Field(default_factory=list)
@@ -439,6 +463,10 @@ class ModelSpec(BaseModel):
             return self._check_pde()
         if self.pde is not None:
             raise ValueError("pde is only for kind 'pde1d'")
+        if self.kind == "hamiltonian":
+            self._derive_hamiltonian_equations()
+        elif self.hamiltonian is not None:
+            raise ValueError("hamiltonian is only for kind 'hamiltonian'")
         if not self.state_variables:
             raise ValueError("model has no state variables")
 
@@ -484,6 +512,65 @@ class ModelSpec(BaseModel):
             if c.at_x is not None or c.at_time is not None:
                 raise ValueError("at_x / at_time on a reference curve are only for PDE models")
         return self
+
+    def _derive_hamiltonian_equations(self) -> None:
+        """Hamilton's equations from H: dq/dt = dH/dp, dp/dt = -dH/dq.
+
+        Claude only writes H, so the equations of motion cannot have a sign error
+        or an inconsistent term. Any equations sent in are replaced.
+        """
+        import sympy as sp
+
+        from .parser import ParseError, make_symbols, parse_equation
+
+        h = self.hamiltonian
+        if h is None:
+            raise ValueError("kind is 'hamiltonian' but hamiltonian (H and its (q, p) pairs) is missing")
+        names = [s_.name for s_ in self.state_variables]
+        paired = [n for pr in h.pairs for n in (pr.q, pr.p)]
+        unknown = set(paired) - set(names)
+        if unknown:
+            raise ValueError(f"hamiltonian pairs name undeclared state variables: {sorted(unknown)}")
+        if len(set(paired)) != len(paired):
+            raise ValueError("each coordinate and momentum may appear in only one (q, p) pair")
+        unpaired = set(names) - set(paired)
+        if unpaired:
+            raise ValueError(f"every state variable must be a q or a p of some pair; not paired: {sorted(unpaired)}")
+        params = [q.name for q in self.parameters]
+        syms = make_symbols([self.independent_var, *names, *params])
+        try:
+            H = parse_equation(h.H, syms, context="Hamiltonian H")
+        except ParseError as exc:
+            raise ValueError(str(exc)) from None
+        # The parser reads numbers as floats; turn whole numbers back into integers so the derived
+        # equations read "px" and "-x**2 - y + y**2", not "1.0*px**1.0".
+        # Only modest numbers are converted, so the parser's protection against huge exact powers stays.
+        H = H.xreplace({f: sp.nsimplify(f, rational=True) for f in H.atoms(sp.Float) if abs(f) < 1e6})
+        if syms[self.independent_var] in H.free_symbols:
+            raise ValueError(
+                f"H depends on {self.independent_var}: energy is then not conserved. Use kind 'ode' with the "
+                "equations of motion for a driven or time-dependent system"
+            )
+        if h.section is not None and h.section.variable not in names:
+            raise ValueError(f"Poincare section variable '{h.section.variable}' is not a state variable")
+        rhs: dict[str, str] = {}
+        for pr in h.pairs:
+            for state, expr in ((pr.q, sp.diff(H, syms[pr.p])), (pr.p, -sp.diff(H, syms[pr.q]))):
+                # Prefer the simplified form, but simplify can introduce Piecewise etc.; then use the raw one.
+                candidates = ([str(sp.simplify(expr))] if sp.count_ops(expr) < 60 else []) + [str(expr)]
+                for text in candidates:
+                    try:
+                        parse_equation(text, syms, context=f"derived equation for d{state}/dt")
+                        rhs[state] = text
+                        break
+                    except ParseError:
+                        continue
+                else:
+                    raise ValueError(
+                        f"the derivative of H for d{state}/dt ({candidates[-1]}) uses a function the app cannot "
+                        "evaluate; write H with smooth functions only"
+                    )
+        self.equations = [Equation(state=n, rhs=rhs[n]) for n in names]
 
     def _check_pde(self) -> "ModelSpec":
         if self.pde is None:
@@ -599,6 +686,14 @@ class SanityResult(BaseModel):
     note: str = ""
 
 
+class Poincare(BaseModel):
+    section: str
+    axes: list[str]
+    x: list[float]
+    y: list[float]
+    t: list[float]
+
+
 class Cobweb(BaseModel):
     x: list[float]
     fx: list[float]
@@ -620,6 +715,11 @@ class SimulateResponse(BaseModel):
     )
     sanity: list[SanityResult] = Field(default_factory=list)
     cobweb: Optional[Cobweb] = Field(default=None, description="1D maps: f(x) sampled over the orbit's range")
+    energy: list[float] = Field(default_factory=list, description="Hamiltonian models: H along the saved times")
+    poincare: Optional[Poincare] = None
+    derived_equations: list[Equation] = Field(
+        default_factory=list, description="Hamiltonian models: the equations of motion the app derived from H"
+    )
 
 
 class TokenUsage(BaseModel):
