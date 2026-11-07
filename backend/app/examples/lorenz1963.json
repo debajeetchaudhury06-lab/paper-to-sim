@@ -104,18 +104,31 @@
       "reviewed": false
     }
   ],
-  "validation_target": {
-    "quantity": "Value of Z at its first relative maximum (occurs at iteration N = 45, t about 0.45)",
-    "expected_value": 48.3,
-    "units": "dimensionless",
-    "tolerance": 0.02,
-    "location_in_paper": "Section 7, Table 1 and Table 2 (first row: N = 0045, Z printed as 0483, values scaled by 10)",
-    "expression": "Z",
-    "metric": "first_local_max",
-    "at_time": null
-  },
   "confidence": {
     "level": "high",
     "note": "Equations (25)-(27), parameters (sigma = 10, b = 8/3, r = 28), initial condition (0, 1, 0), time step and run length are all stated explicitly in Section 7. The first Z maximum is an early-time quantity, before chaotic divergence sets in, and a high-accuracy solve_ivp run gives Z_max of about 48.37 at t of about 0.446, matching the paper's printed 48.3 at N = 45. Later table entries should not be used for validation because sensitivity to initial conditions and differences in integration scheme make them unreproducible. The steady convection fixed points (+-sqrt(72), +-sqrt(72), 27) are also stated but are unstable at r = 28, so the trajectory does not settle on them."
-  }
+  },
+  "validation_targets": [
+    {
+      "quantity": "Value of Z at its first relative maximum (occurs at iteration N = 45, t about 0.45)",
+      "expected_value": 48.3,
+      "units": "dimensionless",
+      "tolerance": 0.02,
+      "location_in_paper": "Section 7, Table 1 and Table 2 (first row: N = 0045, Z printed as 0483, values scaled by 10)",
+      "expression": "Z",
+      "metric": "first_local_max",
+      "at_time": null
+    },
+    {
+      "quantity": "Time of the first maximum of Z (iteration N = 45 with step 0.01)",
+      "expected_value": 0.45,
+      "units": "dimensionless",
+      "tolerance": 0.025,
+      "tolerance_reason": null,
+      "location_in_paper": "Section 7, Table 1 (first row N = 0045, dt = 0.01)",
+      "expression": "Z",
+      "metric": "time_of_first_local_max",
+      "at_time": null
+    }
+  ]
 }

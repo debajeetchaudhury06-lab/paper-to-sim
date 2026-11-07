@@ -118,18 +118,20 @@
       "reviewed": false
     }
   ],
-  "validation_target": {
-    "quantity": "peak value of the infected variable i",
-    "expected_value": 5.81,
-    "units": "dimensionless",
-    "tolerance": 0.02,
-    "location_in_paper": "Figure 2 caption (SIR instance parametrized by im = 5.81, g = 2.0); peak condition s = g, Section 3.1 / Eq. (14)",
-    "expression": "i",
-    "metric": "max",
-    "at_time": null
-  },
   "confidence": {
     "level": "medium",
     "note": "Clean: the ODE system (Eqs. 4-6) and the Figure 2 values g = 2.0, im = 5.81 are explicit. Uncertain: the paper uses a peak-centred parametrization, so the initial conditions were reconstructed from im and g through the first integral. Eq. (14) appears to have a sign typo; the corrected relation was used. The resulting state is not normalized to s+i+r=1. A test run reproduces a peak of 5.810 at t of about 1.19. The country fits in Tables 1-4 are not usable as simulation targets because of the free amplitude N and the time rescaling."
-  }
+  },
+  "validation_targets": [
+    {
+      "quantity": "peak value of the infected variable i",
+      "expected_value": 5.81,
+      "units": "dimensionless",
+      "tolerance": 0.02,
+      "location_in_paper": "Figure 2 caption (SIR instance parametrized by im = 5.81, g = 2.0); peak condition s = g, Section 3.1 / Eq. (14)",
+      "expression": "i",
+      "metric": "max",
+      "at_time": null
+    }
+  ]
 }

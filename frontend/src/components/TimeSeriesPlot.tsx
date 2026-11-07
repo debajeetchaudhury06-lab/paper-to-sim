@@ -1,103 +1,70 @@
-import { useState } from 'react'
-import type { ModelSpec, SimulateResponse } from '../types'
+import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import { plotBase, SERIES_COLORS } from '../theme'
 import Plot from './Plot'
 
 interface Props {
   spec: ModelSpec
   result: SimulateResponse
+  theme: Theme
+  separate: boolean
+  logY: boolean
 }
 
-const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#db2777']
-
-export default function TimeSeriesPlot({ spec, result }: Props) {
-  // States in very different units (e.g. 32000 susceptibles vs 5 infected)
-  // are unreadable on one axis, so offer one panel per state.
-  const [separate, setSeparate] = useState(false)
-  const [logY, setLogY] = useState(false)
-
+export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: Props) {
+  const base = plotBase(theme)
+  const colors = SERIES_COLORS[theme]
   const names = spec.state_variables.map((s) => s.name)
   const unitsOf = (n: string) => spec.state_variables.find((s) => s.name === n)?.units ?? ''
-  const tLabel = spec.independent_var
   const yType = logY ? 'log' : 'linear'
+  const n = names.length
 
-  const controls = (
-    <div className="plot-controls">
-      <label>
-        <input type="checkbox" checked={separate} onChange={(e) => setSeparate(e.target.checked)} /> one panel per
-        variable
-      </label>
-      <label>
-        <input type="checkbox" checked={logY} onChange={(e) => setLogY(e.target.checked)} /> log y
-      </label>
-    </div>
-  )
+  // "Separate" is one figure with stacked, x-linked subplots, so it still fills
+  // the plot area and zooming in time zooms every panel together.
+  const layout: Record<string, unknown> = {
+    autosize: true,
+    margin: { l: 64, r: 16, t: 28, b: 44 },
+    paper_bgcolor: base.paper_bgcolor,
+    plot_bgcolor: base.plot_bgcolor,
+    font: base.font,
+    hoverlabel: base.hoverlabel,
+    showlegend: !separate,
+    legend: { orientation: 'h', x: 0, y: 1.06 },
+    uirevision: `${spec.title}-${separate}`,
+    hovermode: 'x unified',
+  }
 
-  if (!separate) {
-    return (
-      <section className="card plot-card">
-        <div className="summary-head">
-          <h2>Time series</h2>
-          {controls}
-        </div>
-        <Plot
-          data={names.map((n, i) => ({
-            x: result.t,
-            y: result.states[n],
-            type: 'scatter',
-            mode: 'lines',
-            name: n,
-            line: { color: COLORS[i % COLORS.length], width: 1.6 },
-          }))}
-          layout={{
-            autosize: true,
-            height: 380,
-            margin: { l: 60, r: 20, t: 10, b: 45 },
-            xaxis: { title: { text: tLabel } },
-            yaxis: { type: yType },
-            legend: { orientation: 'h', y: 1.08 },
-            uirevision: spec.title, // keep the user's zoom while sliders move
-          }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%' }}
-          useResizeHandler
-        />
-      </section>
-    )
+  if (separate && n > 1) {
+    layout.grid = { rows: n, columns: 1, pattern: 'coupled', roworder: 'top to bottom' }
+    names.forEach((name, i) => {
+      const key = i === 0 ? 'yaxis' : `yaxis${i + 1}`
+      const u = unitsOf(name)
+      layout[key] = {
+        ...base.axis,
+        type: yType,
+        title: { text: u && u !== 'dimensionless' ? `${name} [${u}]` : name, font: { size: 12 } },
+      }
+    })
+    layout.xaxis = { ...base.axis, title: { text: spec.independent_var } }
+  } else {
+    layout.xaxis = { ...base.axis, title: { text: spec.independent_var } }
+    layout.yaxis = { ...base.axis, type: yType }
   }
 
   return (
-    <section className="card plot-card">
-      <div className="summary-head">
-        <h2>Time series</h2>
-        {controls}
-      </div>
-      {names.map((n, i) => (
-        <Plot
-          key={n}
-          data={[
-            {
-              x: result.t,
-              y: result.states[n],
-              type: 'scatter',
-              mode: 'lines',
-              name: n,
-              line: { color: COLORS[i % COLORS.length], width: 1.6 },
-            },
-          ]}
-          layout={{
-            autosize: true,
-            height: 200,
-            margin: { l: 60, r: 20, t: 8, b: 35 },
-            xaxis: { title: { text: i === names.length - 1 ? tLabel : '' } },
-            yaxis: { type: yType, title: { text: unitsOf(n) ? `${n} [${unitsOf(n)}]` : n } },
-            showlegend: false,
-            uirevision: `${spec.title}-${n}`,
-          }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%' }}
-          useResizeHandler
-        />
-      ))}
-    </section>
+    <Plot
+      data={names.map((name, i) => ({
+        x: result.t,
+        y: result.states[name],
+        type: 'scatter',
+        mode: 'lines',
+        name,
+        line: { color: colors[i % colors.length], width: 1.7 },
+        ...(separate && n > 1 ? { xaxis: 'x', yaxis: i === 0 ? 'y' : `y${i + 1}` } : {}),
+      }))}
+      layout={layout}
+      config={{ responsive: true, displaylogo: false }}
+      style={{ width: '100%', height: '100%' }}
+      useResizeHandler
+    />
   )
 }

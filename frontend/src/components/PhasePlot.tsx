@@ -1,95 +1,84 @@
-import { useState } from 'react'
-import type { ModelSpec, SimulateResponse } from '../types'
+import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import { plotBase } from '../theme'
 import Plot from './Plot'
 
 interface Props {
   spec: ModelSpec
   result: SimulateResponse
+  theme: Theme
+  x: string
+  y: string
+  z: string // '' means 2D
 }
 
-export default function PhasePlot({ spec, result }: Props) {
-  const names = spec.state_variables.map((s) => s.name)
-  const [xVar, setX] = useState(names[0])
-  const [yVar, setY] = useState(names[1])
-  const [zVar, setZ] = useState<string>(names.length >= 3 ? names[2] : '')
-
-  // If the spec changes and the old picks no longer exist, fall back.
-  const x = names.includes(xVar) ? xVar : names[0]
-  const y = names.includes(yVar) ? yVar : names[1]
-  const z = zVar && names.includes(zVar) ? zVar : ''
-
-  const select = (value: string, onChange: (v: string) => void, allowNone = false) => (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
-      {allowNone && <option value="">(2D)</option>}
-      {names.map((n) => (
-        <option key={n} value={n}>
-          {n}
-        </option>
-      ))}
-    </select>
-  )
-
+export default function PhasePlot({ spec, result, theme, x, y, z }: Props) {
+  const base = plotBase(theme)
   // Color the trajectory by time so the direction of motion is visible.
-  const marker = { color: result.t, colorscale: 'Viridis', width: 2 }
+  const colorscale = theme === 'dark' ? 'Plasma' : 'Viridis'
+  const common = {
+    autosize: true,
+    paper_bgcolor: base.paper_bgcolor,
+    plot_bgcolor: base.plot_bgcolor,
+    font: base.font,
+    hoverlabel: base.hoverlabel,
+    uirevision: `${spec.title}-${z ? '3d' : '2d'}`,
+    showlegend: false,
+  }
+
+  if (z) {
+    return (
+      <Plot
+        data={[
+          {
+            x: result.states[x],
+            y: result.states[y],
+            z: result.states[z],
+            type: 'scatter3d',
+            mode: 'lines',
+            line: { color: result.t, colorscale, width: 3 },
+            hovertemplate: `${x}=%{x:.3g}<br>${y}=%{y:.3g}<br>${z}=%{z:.3g}<extra></extra>`,
+          },
+        ]}
+        layout={{
+          ...common,
+          margin: { l: 0, r: 0, t: 0, b: 0 },
+          scene: {
+            xaxis: { ...base.scene.xaxis, title: { text: x } },
+            yaxis: { ...base.scene.yaxis, title: { text: y } },
+            zaxis: { ...base.scene.zaxis, title: { text: z } },
+            aspectmode: 'cube',
+          },
+        }}
+        config={{ responsive: true, displaylogo: false }}
+        style={{ width: '100%', height: '100%' }}
+        useResizeHandler
+      />
+    )
+  }
 
   return (
-    <section className="card plot-card">
-      <div className="summary-head">
-        <h2>Phase space</h2>
-        <div className="plot-controls">
-          <label>x {select(x, setX)}</label>
-          <label>y {select(y, setY)}</label>
-          {names.length >= 3 && <label>z {select(z, setZ, true)}</label>}
-        </div>
-      </div>
-      {z ? (
-        <Plot
-          data={[
-            {
-              x: result.states[x],
-              y: result.states[y],
-              z: result.states[z],
-              type: 'scatter3d',
-              mode: 'lines',
-              line: marker,
-              hoverinfo: 'x+y+z',
-            },
-          ]}
-          layout={{
-            autosize: true,
-            height: 460,
-            margin: { l: 0, r: 0, t: 0, b: 0 },
-            scene: { xaxis: { title: { text: x } }, yaxis: { title: { text: y } }, zaxis: { title: { text: z } } },
-            uirevision: spec.title,
-          }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%' }}
-          useResizeHandler
-        />
-      ) : (
-        <Plot
-          data={[
-            {
-              x: result.states[x],
-              y: result.states[y],
-              type: 'scatter',
-              mode: 'lines',
-              line: { color: '#2563eb', width: 1.2 },
-            },
-          ]}
-          layout={{
-            autosize: true,
-            height: 420,
-            margin: { l: 60, r: 20, t: 10, b: 45 },
-            xaxis: { title: { text: x } },
-            yaxis: { title: { text: y } },
-            uirevision: spec.title,
-          }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%' }}
-          useResizeHandler
-        />
-      )}
-    </section>
+    <Plot
+      data={[
+        {
+          x: result.states[x],
+          y: result.states[y],
+          type: 'scatter',
+          mode: 'lines+markers',
+          // Markers carry the time coloring; the thin line keeps the path readable.
+          line: { color: theme === 'dark' ? 'rgba(148,163,184,0.35)' : 'rgba(100,116,139,0.35)', width: 1 },
+          marker: { color: result.t, colorscale, size: 2.5 },
+          hovertemplate: `${x}=%{x:.3g}<br>${y}=%{y:.3g}<extra></extra>`,
+        },
+      ]}
+      layout={{
+        ...common,
+        margin: { l: 64, r: 16, t: 16, b: 48 },
+        xaxis: { ...base.axis, title: { text: x } },
+        yaxis: { ...base.axis, title: { text: y } },
+      }}
+      config={{ responsive: true, displaylogo: false }}
+      style={{ width: '100%', height: '100%' }}
+      useResizeHandler
+    />
   )
 }

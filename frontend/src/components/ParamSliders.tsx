@@ -11,18 +11,36 @@ interface Props {
   onInitial: (name: string, value: number) => void
   onTEnd: (value: number) => void
   onReset: () => void
+  onCollapse?: () => void
 }
 
-export default function ParamSliders({ spec, params, initial, tEnd, onParam, onInitial, onTEnd, onReset }: Props) {
+export default function ParamSliders({
+  spec,
+  params,
+  initial,
+  tEnd,
+  onParam,
+  onInitial,
+  onTEnd,
+  onReset,
+  onCollapse,
+}: Props) {
   const tStart = spec.time_span?.t_start ?? 0
 
   return (
-    <section className="card">
-      <div className="summary-head">
+    <section className="rail-section">
+      <div className="rail-head">
         <h2>Parameters</h2>
-        <button className="small-btn" onClick={onReset}>
-          Reset
-        </button>
+        <div className="rail-head-actions">
+          <button className="small-btn" onClick={onReset} title="Back to the paper's values">
+            Reset
+          </button>
+          {onCollapse && (
+            <button className="icon-btn" onClick={onCollapse} title="Hide (more room for plots)">
+              «
+            </button>
+          )}
+        </div>
       </div>
 
       {spec.parameters.length === 0 && <p className="muted small">This model has no parameters.</p>}

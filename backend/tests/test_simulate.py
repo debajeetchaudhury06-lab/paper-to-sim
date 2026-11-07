@@ -243,12 +243,13 @@ def test_examples_endpoint():
     assert client.get("/examples/nope").status_code == 404
 
 
-def test_all_examples_pass_their_validation():
+def test_all_examples_validate_as_documented():
     from app.main import EXAMPLES
     from app.validation import validate
 
+    expected = {"lorenz1963": [True, True], "sir_prodanov": [True], "kermack1927": [True, False]}
     for name, spec in EXAMPLES.items():
-        if not spec.extractable or spec.validation_target is None:
+        if not spec.extractable:
             continue
-        r = validate(spec, simulate(spec))
-        assert r.checkable and r.passed, (name, r)
+        results = validate(spec, simulate(spec))
+        assert [r.passed for r in results] == expected.get(name, []), (name, results)

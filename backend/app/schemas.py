@@ -9,12 +9,13 @@ from __future__ import annotations
 import keyword
 import re
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_POINTS = 5000
 LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
+MAX_TARGETS = 3
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 # Names that would clash with whitelisted functions, plus pi.
@@ -202,8 +203,24 @@ class ModelSpec(BaseModel):
     time_span: Optional[TimeSpan] = None
     solver_hints: SolverHints = Field(default_factory=SolverHints)
     assumptions: list[Assumption] = Field(default_factory=list)
-    validation_target: Optional[ValidationTarget] = None
+    validation_targets: list[ValidationTarget] = Field(
+        default_factory=list,
+        max_length=MAX_TARGETS,
+        description=f"1 to {MAX_TARGETS} independent numbers printed in the paper that the simulation "
+        "should reproduce, e.g. a peak's time and its height. Empty if the paper reports none.",
+    )
     confidence: Confidence
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_single_target(cls, data: Any) -> Any:
+        """Specs saved before v2 have one `validation_target`; turn it into a list."""
+        if isinstance(data, dict) and "validation_target" in data:
+            data = dict(data)
+            single = data.pop("validation_target")
+            if "validation_targets" not in data:
+                data["validation_targets"] = [single] if single else []
+        return data
 
     @field_validator("independent_var")
     @classmethod
@@ -264,6 +281,10 @@ class SimulateRequest(BaseModel):
 
 class ValidationResult(BaseModel):
     checkable: bool
+    quantity: str = ""
+    units: str = ""
+    location_in_paper: str = ""
+    at_time: Optional[float] = None
     note: str = ""
     metric: Optional[str] = None
     expression: Optional[str] = None
@@ -284,7 +305,7 @@ class SimulateResponse(BaseModel):
     states: dict[str, list[float]]
     params_used: dict[str, float]
     initial_used: dict[str, float]
-    validation: Optional[ValidationResult] = None
+    validations: list[ValidationResult] = Field(default_factory=list)
 
 
 class TokenUsage(BaseModel):

@@ -17,7 +17,7 @@ import numpy as np
 import sympy as sp
 
 from .parser import ParseError, make_symbols, parse_equation
-from .schemas import LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult
+from .schemas import LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
 from .solver import SimulationResult
 
 DEFAULT_TOLERANCE = 0.05
@@ -93,16 +93,20 @@ def _measure(metric: ValidationMetric, t: np.ndarray, y: np.ndarray, at_time: Op
     raise ValueError(f"unknown metric {metric}")
 
 
-def validate(spec: ModelSpec, result: SimulationResult) -> Optional[ValidationResult]:
-    """Returns None if the spec has no validation target at all."""
-    vt = spec.validation_target
-    if vt is None:
-        return None
+def validate(spec: ModelSpec, result: SimulationResult) -> list[ValidationResult]:
+    """One result per validation target (empty list if the spec has none)."""
+    return [validate_target(spec, vt, result) for vt in spec.validation_targets]
 
+
+def validate_target(spec: ModelSpec, vt: ValidationTarget, result: SimulationResult) -> ValidationResult:
     base = {
         "metric": vt.metric.value if vt.metric else None,
         "expression": vt.expression,
         "expected": vt.expected_value,
+        "quantity": vt.quantity,
+        "units": vt.units,
+        "location_in_paper": vt.location_in_paper,
+        "at_time": vt.at_time,
     }
 
     if vt.expected_value is None:

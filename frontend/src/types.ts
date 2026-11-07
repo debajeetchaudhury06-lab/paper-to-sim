@@ -65,6 +65,10 @@ export interface ValidationTarget {
 
 export interface ValidationResult {
   checkable: boolean
+  quantity: string
+  units: string
+  location_in_paper: string
+  at_time: number | null
   note: string
   metric: string | null
   expression: string | null
@@ -96,7 +100,7 @@ export interface ModelSpec {
   time_span: TimeSpan | null
   solver_hints: SolverHints
   assumptions: Assumption[]
-  validation_target: ValidationTarget | null
+  validation_targets: ValidationTarget[]
   confidence: Confidence
 }
 
@@ -115,7 +119,7 @@ export interface SimulateResponse {
   states: Record<string, number[]>
   params_used: Record<string, number>
   initial_used: Record<string, number>
-  validation: ValidationResult | null
+  validations: ValidationResult[]
 }
 
 export interface ExtractResponse {
@@ -138,3 +142,5 @@ export type SpecSource =
   | { kind: 'pdf'; fileName: string; meta: ExtractResponse }
   | { kind: 'json'; fileName: string }
   | { kind: 'example'; fileName: string }
+
+export type Theme = 'dark' | 'light'

@@ -83,7 +83,7 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         states={k: v.tolist() for k, v in result.states.items()},
         params_used=result.params_used,
         initial_used=result.initial_used,
-        validation=validate(spec, result),
+        validations=validate(spec, result),
     )
 
 

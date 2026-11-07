@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, extractFromPdf, getExample, simulate } from './api'
+import ControlRail from './components/ControlRail'
+import DetailsDrawer from './components/DetailsDrawer'
+import EmptyState from './components/EmptyState'
 import ExtractProgress from './components/ExtractProgress'
-import ModelSummary from './components/ModelSummary'
-import ParamSliders from './components/ParamSliders'
-import PhasePlot from './components/PhasePlot'
-import SpecEditor from './components/SpecEditor'
-import SpecLoader from './components/SpecLoader'
-import TimeSeriesPlot from './components/TimeSeriesPlot'
-import ValidationCard from './components/ValidationCard'
+import PlotArea from './components/PlotArea'
+import TopBar, { type DrawerTab } from './components/TopBar'
+import { useTheme } from './theme'
 import type { ModelSpec, SimulateResponse, SpecSource } from './types'
 
 const DEBOUNCE_MS = 150
@@ -20,6 +19,25 @@ function defaultsOf(spec: ModelSpec) {
   }
 }
 
+type RawSpec = ModelSpec & { validation_target?: ModelSpec['validation_targets'][number] | null }
+
+/** Fill in fields that older saved specs do not have. */
+function normalizeSpec(raw: RawSpec): ModelSpec {
+  const { validation_target, ...s } = raw
+  const targets = s.validation_targets ?? (validation_target ? [validation_target] : [])
+  return {
+    ...s,
+    assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
+    validation_targets: targets.map((t) => ({
+      ...t,
+      expression: t.expression ?? null,
+      metric: t.metric ?? null,
+      at_time: t.at_time ?? null,
+      tolerance_reason: t.tolerance_reason ?? null,
+    })),
+  }
+}
+
 /** Accept a spec file that still has a ```json fence around it. */
 function parseSpecText(text: string): ModelSpec {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/)
@@ -27,24 +45,7 @@ function parseSpecText(text: string): ModelSpec {
   if (!obj || typeof obj !== 'object' || !('title' in obj) || !('confidence' in obj)) {
     throw new Error('This JSON does not look like a model spec (missing title or confidence).')
   }
-  return normalizeSpec(obj as ModelSpec)
-}
-
-/** Fill in fields that specs saved before Phase 4 do not have. */
-function normalizeSpec(s: ModelSpec): ModelSpec {
-  return {
-    ...s,
-    assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
-    validation_target: s.validation_target
-      ? {
-          ...s.validation_target,
-          expression: s.validation_target.expression ?? null,
-          tolerance_reason: s.validation_target.tolerance_reason ?? null,
-          metric: s.validation_target.metric ?? null,
-          at_time: s.validation_target.at_time ?? null,
-        }
-      : null,
-  }
+  return normalizeSpec(obj as RawSpec)
 }
 
 function slug(title: string): string {
@@ -58,6 +59,8 @@ function slug(title: string): string {
 }
 
 export default function App() {
+  const [theme, toggleTheme] = useTheme()
+
   const [spec, setSpec] = useState<ModelSpec | null>(null)
   const [originalSpec, setOriginalSpec] = useState<ModelSpec | null>(null)
   const [source, setSource] = useState<SpecSource | null>(null)
@@ -69,13 +72,19 @@ export default function App() {
   const [simError, setSimError] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
 
-  const [loading, setLoading] = useState<string | null>(null) // message while loading an example
   const [extracting, setExtracting] = useState<{ fileName: string; startedAt: number } | null>(null)
   const extractCtrl = useRef<AbortController | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  const [railCollapsed, setRailCollapsed] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('overview')
+
+  const pdfInput = useRef<HTMLInputElement>(null)
+  const jsonInput = useRef<HTMLInputElement>(null)
+
   const loadSpec = useCallback((raw: ModelSpec, src: SpecSource) => {
-    const s = normalizeSpec(raw)
+    const s = normalizeSpec(raw as RawSpec)
     const d = defaultsOf(s)
     setSpec(s)
     setOriginalSpec(s)
@@ -86,6 +95,11 @@ export default function App() {
     setResult(null)
     setSimError(null)
     setLoadError(null)
+    // A refused paper has nothing to plot: open the explanation straight away.
+    if (!s.extractable) {
+      setDrawerTab('overview')
+      setDrawerOpen(true)
+    }
   }, [])
 
   // ---------- loading ----------
@@ -109,34 +123,34 @@ export default function App() {
     }
   }
 
-  const cancelExtraction = () => extractCtrl.current?.abort()
-
   const handleJson = async (file: File) => {
     setLoadError(null)
     try {
-      const s = parseSpecText(await file.text())
-      loadSpec(s, { kind: 'json', fileName: file.name })
+      loadSpec(parseSpecText(await file.text()), { kind: 'json', fileName: file.name })
     } catch (err) {
       setLoadError(`Could not read ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   const handleExample = async (id: string) => {
-    setLoading('Loading example...')
     setLoadError(null)
     try {
       loadSpec(await getExample(id), { kind: 'example', fileName: id })
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(null)
     }
+  }
+
+  // Reset the input so picking the same file twice still fires onChange.
+  const pick = (cb: (f: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) cb(file)
   }
 
   // ---------- simulation (debounced, latest request wins) ----------
 
   const inflight = useRef<AbortController | null>(null)
-
   // Ticking an assumption as reviewed changes the spec object but not the model,
   // so key the effect on the model content only.
   const simKey = spec ? JSON.stringify({ ...spec, assumptions: [] }) : ''
@@ -221,11 +235,6 @@ export default function App() {
     setTEnd(d.tEnd)
   }
 
-  // Reviewed ticks alone do not count as editing the model.
-  const strip = (s: ModelSpec | null) =>
-    s && JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) })
-  const edited = spec !== null && strip(spec) !== strip(originalSpec)
-
   const resetValues = () => {
     if (!spec) return
     const d = defaultsOf(spec)
@@ -234,80 +243,73 @@ export default function App() {
     setTEnd(d.tEnd)
   }
 
+  // Reviewed ticks alone do not count as editing the model.
+  const strip = (s: ModelSpec | null) =>
+    s && JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) })
+  const edited = spec !== null && strip(spec) !== strip(originalSpec)
+
+  const openDrawer = (tab?: DrawerTab) => {
+    if (tab) setDrawerTab(tab)
+    setDrawerOpen(true)
+  }
+
   // ---------- render ----------
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1>Paper-to-Simulation</h1>
-        <span className="muted">Turn a physics paper's ODE model into a simulation you can explore</span>
-      </header>
+      <TopBar
+        spec={spec}
+        validations={result?.validations ?? []}
+        busy={extracting !== null}
+        theme={theme}
+        edited={edited}
+        onUploadClick={() => pdfInput.current?.click()}
+        onOpenClick={() => jsonInput.current?.click()}
+        onExample={handleExample}
+        onToggleTheme={toggleTheme}
+        onOpenDetails={openDrawer}
+      />
 
-      <div className="layout">
-        <aside className="sidebar">
-          <SpecLoader
-            busy={loading !== null || extracting !== null}
-            onPdf={handlePdf}
-            onJson={handleJson}
-            onExample={handleExample}
+      {extracting && (
+        <ExtractProgress
+          fileName={extracting.fileName}
+          startedAt={extracting.startedAt}
+          onCancel={() => extractCtrl.current?.abort()}
+        />
+      )}
+      {loadError && (
+        <div className="load-error">
+          <pre>{loadError}</pre>
+          <button className="icon-btn" onClick={() => setLoadError(null)} title="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="workspace">
+        {spec?.extractable && (
+          <ControlRail
+            spec={spec}
+            collapsed={railCollapsed}
+            onToggle={() => setRailCollapsed((c) => !c)}
+            params={params}
+            initial={initial}
+            tEnd={tEnd}
+            onParam={(n, v) => setParams((p) => ({ ...p, [n]: v }))}
+            onInitial={(n, v) => setInitial((p) => ({ ...p, [n]: v }))}
+            onTEnd={setTEnd}
+            onReset={resetValues}
           />
+        )}
 
-          {extracting && (
-            <ExtractProgress
-              fileName={extracting.fileName}
-              startedAt={extracting.startedAt}
-              onCancel={cancelExtraction}
-            />
-          )}
-
-          {loading && (
-            <div className="card status">
-              <div className="spinner" /> {loading}
-            </div>
-          )}
-          {loadError && <div className="card error">{loadError}</div>}
-
-          {spec?.extractable && (
-            <ParamSliders
-              spec={spec}
-              params={params}
-              initial={initial}
-              tEnd={tEnd}
-              onParam={(n, v) => setParams((p) => ({ ...p, [n]: v }))}
-              onInitial={(n, v) => setInitial((p) => ({ ...p, [n]: v }))}
-              onTEnd={setTEnd}
-              onReset={resetValues}
-            />
-          )}
-
-          {spec?.extractable && (
-            <SpecEditor
-              key={originalSpec?.title}
-              spec={spec}
-              edited={edited}
-              onChange={updateSpec}
-              onRevert={revertEdits}
-              onExport={exportSpec}
-            />
-          )}
-
-          {spec && source && <ModelSummary spec={spec} source={source} onToggleReviewed={toggleReviewed} />}
-        </aside>
-
-        <main className="main">
-          {!spec && !loading && !extracting && (
-            <div className="card empty">
-              <h2>No model loaded</h2>
-              <p className="muted">
-                Upload a paper whose core model is a system of ODEs (oscillators, Lorenz, SIR, predator-prey, simple
-                circuits), load a saved spec, or open one of the demo models.
-              </p>
-            </div>
+        <main className="stage">
+          {!spec && !extracting && (
+            <EmptyState onExample={handleExample} onUpload={() => pdfInput.current?.click()} />
           )}
 
           {spec && !spec.extractable && (
-            <div className="card empty">
-              <h2>Nothing to simulate</h2>
+            <div className="empty refusal">
+              <h1>Nothing to simulate</h1>
               <p>{spec.not_extractable_reason}</p>
               <p className="muted small">
                 The app only simulates systems of ordinary differential equations. It reports this instead of forcing a
@@ -317,23 +319,37 @@ export default function App() {
           )}
 
           {spec?.extractable && (
-            <>
-              <div className={`sim-status small ${simError ? 'error-text' : 'muted'}`}>
-                {simulating ? 'Simulating...' : simError ? 'Last change failed:' : result?.message}
-              </div>
-              {simError && <pre className="card error">{simError}</pre>}
-
-              {result && (
-                <div className={simulating ? 'plots stale' : 'plots'}>
-                  <ValidationCard spec={spec} validation={result.validation} />
-                  <TimeSeriesPlot spec={spec} result={result} />
-                  {spec.state_variables.length >= 2 && <PhasePlot spec={spec} result={result} />}
-                </div>
-              )}
-            </>
+            <PlotArea
+              spec={spec}
+              result={result}
+              theme={theme}
+              simulating={simulating}
+              status={result?.message ?? ''}
+              simError={simError}
+            />
           )}
         </main>
       </div>
+
+      {spec && source && (
+        <DetailsDrawer
+          open={drawerOpen}
+          tab={drawerTab}
+          onTab={setDrawerTab}
+          onClose={() => setDrawerOpen(false)}
+          spec={spec}
+          source={source}
+          validations={result?.validations ?? []}
+          edited={edited}
+          onChange={updateSpec}
+          onRevert={revertEdits}
+          onExport={exportSpec}
+          onToggleReviewed={toggleReviewed}
+        />
+      )}
+
+      <input ref={pdfInput} type="file" accept="application/pdf,.pdf" hidden onChange={pick(handlePdf)} />
+      <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={pick(handleJson)} />
     </div>
   )
 }

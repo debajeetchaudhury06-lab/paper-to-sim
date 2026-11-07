@@ -1,0 +1,99 @@
+import { useEffect, useState } from 'react'
+import { listExamples } from '../api'
+import type { ExampleInfo, ModelSpec, Theme, ValidationResult } from '../types'
+import ValidationChip from './ValidationChip'
+
+interface Props {
+  spec: ModelSpec | null
+  validations: ValidationResult[]
+  busy: boolean
+  theme: Theme
+  edited: boolean
+  onUploadClick: () => void
+  onOpenClick: () => void
+  onExample: (id: string) => void
+  onToggleTheme: () => void
+  onOpenDetails: (tab?: DrawerTab) => void
+}
+
+export type DrawerTab = 'overview' | 'checks' | 'assumptions' | 'edit'
+
+// Show the classic ones first in the dropdown.
+const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'pendulum', 'heat_rod_pde']
+const rank = (id: string) => (ORDER.indexOf(id) === -1 ? ORDER.length : ORDER.indexOf(id))
+
+export default function TopBar(props: Props) {
+  const { spec, validations, busy, theme, edited } = props
+  const [examples, setExamples] = useState<ExampleInfo[]>([])
+
+  useEffect(() => {
+    listExamples()
+      .then((xs) => setExamples([...xs].sort((a, b) => rank(a.id) - rank(b.id))))
+      .catch(() => setExamples([]))
+  }, [])
+
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
+          <path d="M2 22 Q8 4 14 16 T26 10" fill="none" stroke="currentColor" strokeWidth="3" />
+        </svg>
+        <span>Paper-to-Sim</span>
+      </div>
+
+      <div className="model-title" title={spec?.title}>
+        {spec ? (
+          <>
+            <span className="title-text">{spec.title}</span>
+            <span className={`badge badge-${spec.confidence.level}`}>{spec.confidence.level}</span>
+            {edited && <span className="badge badge-edited">edited</span>}
+          </>
+        ) : (
+          <span className="muted">No model loaded</span>
+        )}
+      </div>
+
+      {spec?.extractable && (
+        <ValidationChip
+          results={validations}
+          hasTargets={spec.validation_targets.length > 0}
+          onOpenDetails={() => props.onOpenDetails('checks')}
+        />
+      )}
+
+      <div className="top-actions">
+        <button className="primary" disabled={busy} onClick={props.onUploadClick}>
+          Upload paper
+        </button>
+        <button disabled={busy} onClick={props.onOpenClick} title="Load a saved .spec.json">
+          Open spec
+        </button>
+        {examples.length > 0 && (
+          <select
+            className="demo-select"
+            disabled={busy}
+            value=""
+            onChange={(e) => e.target.value && props.onExample(e.target.value)}
+            title="Saved demo models"
+          >
+            <option value="">Demos</option>
+            {examples.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+                {x.extractable ? '' : ' (not an ODE model)'}
+              </option>
+            ))}
+          </select>
+        )}
+        {spec && (
+          <button onClick={() => props.onOpenDetails()} title="Equations, assumptions, editing">
+            Details
+          </button>
+        )}
+        <button className="icon-btn" onClick={props.onToggleTheme} title="Toggle light/dark">
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
+      </div>
+    </header>
+  )
+}

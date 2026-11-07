@@ -20,7 +20,7 @@ def sho(target: dict, n_points: int = 300) -> ModelSpec:
             "parameters": [{"name": "k", "default": 1.0, "min": 0.1, "max": 5}],
             "equations": [{"state": "x", "rhs": "v"}, {"state": "v", "rhs": "-k*x"}],
             "time_span": {"t_start": 0, "t_end": 10, "n_points": n_points},
-            "validation_target": {"quantity": "q", **target},
+            "validation_targets": [{"quantity": "q", **target}],
             "confidence": {"level": "high"},
         }
     )
@@ -28,7 +28,7 @@ def sho(target: dict, n_points: int = 300) -> ModelSpec:
 
 def check(target: dict, n_points: int = 300):
     spec = sho(target, n_points)
-    return validate(spec, simulate(spec))
+    return validate(spec, simulate(spec))[0]
 
 
 @pytest.mark.parametrize(
@@ -110,23 +110,57 @@ def test_no_local_max():
             "state_variables": [{"name": "x", "initial_value": 0.0}],
             "equations": [{"state": "x", "rhs": "1"}],
             "time_span": {"t_start": 0, "t_end": 1},
-            "validation_target": {"quantity": "q", "expected_value": 1, "expression": "x", "metric": "first_local_max"},
+            "validation_targets": [
+                {"quantity": "q", "expected_value": 1, "expression": "x", "metric": "first_local_max"}
+            ],
             "confidence": {"level": "high"},
         }
     )
-    r = validate(spec, simulate(spec))
+    r = validate(spec, simulate(spec))[0]
     assert not r.checkable and "no local maximum" in r.note
 
 
-@pytest.mark.parametrize("name", ["lorenz1963", "sir_prodanov", "kermack1927"])
+# Expected verdict for every target in the saved paper specs. Kermack's peak
+# height is a known, documented mismatch: the paper's 890 comes from a series
+# approximation and the exact ODE peaks about 6% higher. The check must say so.
+EXPECTED = {
+    "lorenz1963": [True, True],
+    "sir_prodanov": [True],
+    "kermack1927": [True, False],
+}
+
+
+@pytest.mark.parametrize("name", list(EXPECTED))
 def test_paper_specs_reproduce_reported_values(name):
     path = PAPERS / f"{name}.spec.json"
     if not path.exists():
         pytest.skip(f"{path.name} not in papers/")
     spec = ModelSpec.model_validate(json.loads(path.read_text()))
-    r = validate(spec, simulate(spec))
-    assert r is not None and r.checkable, r and r.note
-    assert r.passed, (r.computed, r.expected, r.error)
+    results = validate(spec, simulate(spec))
+    assert all(r.checkable for r in results), [r.note for r in results]
+    assert [r.passed for r in results] == EXPECTED[name], [(r.quantity, r.computed, r.expected) for r in results]
+
+
+def test_old_single_target_specs_still_load():
+    spec = ModelSpec.model_validate(
+        {
+            "title": "old",
+            "state_variables": [{"name": "x", "initial_value": 1.0}],
+            "equations": [{"state": "x", "rhs": "-x"}],
+            "time_span": {"t_start": 0, "t_end": 1},
+            "validation_target": {"quantity": "q", "expected_value": 1, "expression": "x", "metric": "max"},
+            "confidence": {"level": "high"},
+        }
+    )
+    assert len(spec.validation_targets) == 1
+    assert "validation_target" not in spec.model_dump()
+
+
+def test_at_most_three_targets():
+    t = {"quantity": "q", "expected_value": 1.0, "expression": "x", "metric": "max"}
+    sho(t)  # one target is fine
+    with pytest.raises(Exception):
+        ModelSpec.model_validate({**sho(t).model_dump(), "validation_targets": [t] * 4})
 
 
 def test_loose_tolerance_needs_reason():
@@ -144,5 +178,5 @@ def test_loose_tolerance_with_reason_is_flagged():
             "tolerance_reason": "read off a coarse plot",
         }
     )
-    r = validate(spec, simulate(spec))
+    r = validate(spec, simulate(spec))[0]
     assert r.passed and r.loose_tolerance and r.tolerance_reason == "read off a coarse plot"
