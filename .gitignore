@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+backend/.venv/
+.pytest_cache/
+
+# Secrets
+.env
+backend/.env
+
+# Node
+node_modules/
+frontend/dist/
+
+# Editor / OS
+.vscode/
+.cursor/
+.DS_Store
+
+# Papers (copyrighted PDFs, keep local)
+papers/*.pdf

@@ -1,0 +1,77 @@
+{
+  "title": "Damped driven pendulum (Baker and Gollub form)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "theta",
+      "description": "Angular displacement from the downward vertical",
+      "units": "rad",
+      "initial_value": 0.2
+    },
+    {
+      "name": "omega",
+      "description": "Angular velocity",
+      "units": "rad (dimensionless time)",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "gamma",
+      "description": "Damping coefficient (1/q in Baker and Gollub)",
+      "units": "dimensionless",
+      "default": 0.5,
+      "min": 0.0,
+      "max": 2.0
+    },
+    {
+      "name": "omega0",
+      "description": "Natural frequency of small oscillations",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 3.0
+    },
+    {
+      "name": "A",
+      "description": "Drive amplitude",
+      "units": "dimensionless",
+      "default": 1.15,
+      "min": 0.0,
+      "max": 2.0
+    },
+    {
+      "name": "Omega",
+      "description": "Drive frequency",
+      "units": "dimensionless",
+      "default": 0.6667,
+      "min": 0.1,
+      "max": 2.0
+    }
+  ],
+  "equations": [
+    { "state": "theta", "rhs": "omega" },
+    { "state": "omega", "rhs": "-gamma*omega - omega0^2*sin(theta) + A*cos(Omega*t)" }
+  ],
+  "time_span": { "t_start": 0.0, "t_end": 200.0, "n_points": 4000 },
+  "solver_hints": { "stiff": false, "method": null },
+  "assumptions": [
+    {
+      "target": "units",
+      "value": "dimensionless time t' = omega0 * t",
+      "reason": "Baker and Gollub write the model in scaled units so parameters are pure numbers"
+    },
+    {
+      "target": "initial conditions",
+      "value": "theta = 0.2, omega = 0",
+      "reason": "Small displacement from rest; chaotic regime makes the exact choice matter, so it is editable"
+    }
+  ],
+  "validation_target": null,
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec for Phase 1, not extracted from a paper"
+  }
+}
