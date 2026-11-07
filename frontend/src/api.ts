@@ -1,0 +1,72 @@
+import type { ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
+
+// Vite proxies /api to the FastAPI server (see vite.config.ts).
+const BASE = import.meta.env.VITE_API_URL ?? '/api'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** Turn a FastAPI error body into one readable string. */
+function formatDetail(detail: unknown): string {
+  if (typeof detail === 'string') return detail
+  // Pydantic validation errors: [{loc: [...], msg: "..."}]
+  if (Array.isArray(detail)) {
+    return detail
+      .map((e) => {
+        const loc = Array.isArray(e?.loc) ? e.loc.filter((p: unknown) => p !== 'body').join('.') : ''
+        return loc ? `${loc}: ${e?.msg}` : String(e?.msg ?? JSON.stringify(e))
+      })
+      .join('\n')
+  }
+  // Our /extract failure: {message, errors: [...]}
+  if (detail && typeof detail === 'object' && 'message' in detail) {
+    const d = detail as { message: string; errors?: string[] }
+    return [d.message, ...(d.errors ?? [])].join('\n')
+  }
+  return JSON.stringify(detail)
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, init)
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ApiError(0, 'Cannot reach the backend. Is uvicorn running on port 8000?')
+  }
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`
+    try {
+      const body = await res.json()
+      if (body?.detail !== undefined) message = formatDetail(body.detail)
+    } catch {
+      /* non-JSON error body, keep status text */
+    }
+    throw new ApiError(res.status, message)
+  }
+  return res.json() as Promise<T>
+}
+
+export function simulate(body: SimulateRequest, signal?: AbortSignal): Promise<SimulateResponse> {
+  return request('/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  })
+}
+
+export function extractFromPdf(file: File): Promise<ExtractResponse> {
+  const form = new FormData()
+  form.append('file', file)
+  return request('/extract', { method: 'POST', body: form })
+}
+
+export function getPendulumExample(): Promise<ModelSpec> {
+  return request('/examples/pendulum', { method: 'GET' })
+}
