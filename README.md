@@ -1,6 +1,6 @@
 # Paper-to-Simulation
 
-Upload a physics paper. Claude reads it, extracts the core ODE model, and the app turns it into a live simulation with sliders, then checks the result against a number the paper reports.
+Upload a physics paper. Claude reads it, extracts the core model (a system of ODEs or a PDE in one space dimension), and the app turns it into a live simulation with sliders, then checks the result against numbers the paper reports.
 
 Built for the Claude Builder Club.
 
@@ -16,13 +16,14 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 
 - **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
+- **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
 - **Validate against the paper**: up to three independent checks (e.g. a peak's time *and* height, or a stated equilibrium), shown as a live "2/3 match paper" chip.
 - **Overlay the paper's own curves**: a figure digitised by Claude or a fitted formula printed in the paper, drawn over the simulation with a curve-error score.
 - **Stability analysis**: fixed points found from the extracted equations, classified from the exact Jacobian's eigenvalues, marked on the phase plots, updated as you move sliders.
 - **Ask about the model**: questions answered by Claude using the spec and the numbers currently on screen.
 - **Correct**: edit equations, ranges and checks in the browser; tick off assumptions as reviewed; export the corrected spec.
-- **Refuse honestly**: if the paper's model is not an ODE system (PDE, stochastic, delay equation), it says so instead of forcing one.
+- **Refuse honestly**: if the paper's model is outside what the app can simulate (PDEs in 2D/3D, stochastic, delay equations), it says so instead of forcing one.
 - **Measure it**: an evaluation harness scores extraction against hand-checked answers.
 
 ## Results on test papers
@@ -32,7 +33,9 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Lorenz 1963, *Deterministic Nonperiodic Flow* | first peak of Z (48.3), its time (0.45), steady state Z = 27 | **3/3**, all within 0.2% |
 | Prodanov 2021, SIR model (Fig. 2) | peak of i (5.81) | **1/1**, <0.1% |
 | Kermack & McKendrick 1927, Bombay plague | time of peak deaths (17 wk), peak height (890/wk), fitted curve | **1/2** + curve "fair" (5.4%): the exact ODE is skewed while the paper's 1927 fit is a symmetric approximation, so the peak comes out 6% higher. The app shows this instead of hiding it. |
-| Makhtoumi, 1D heat equation in a rod | | correctly refused: the model is a PDE |
+| Makhtoumi, 1D heat equation in a rod | | refused before v2.6 (PDE); now in scope, re-extract to simulate it |
+| Built-in heat equation (Fourier solution) | midpoint value at t = 1, profile at t = 0.5 | **1/1**, 0.008%; profile curve error 0.0% |
+| Built-in vibrating string (d'Alembert) | pulse arrival time and height at x = 0.8 | **2/2**, within 0.5% |
 
 Evaluation harness on the saved specs: 4/4 papers fully correct, 15/15 criteria (`python -m scripts.eval`).
 
@@ -69,6 +72,8 @@ flowchart LR
 
 **Stability is computed, not asked for.** Fixed points come from numeric root finding seeded along the simulated trajectory (and its mirror image, which finds symmetric partners like Lorenz's C+ and C-). The Jacobian is exact (SymPy), so classification is reliable, and a stated equilibrium can be checked without depending on chaos or the transient.
 
+**PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
+
 **Peaks are refined, not read off the grid.** Peak values and times use a 3-point parabola fit around the grid maximum, so a coarse output grid isn't reported as model error.
 
 **Works across models.** Newer models (e.g. Claude Sonnet 5.5) reject forced `tool_choice`, so the extractor uses `auto` and treats a text-only reply as a repairable attempt.
@@ -79,7 +84,8 @@ flowchart LR
 
 ## Limitations
 
-- Only systems of ODEs. PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
+- Systems of ODEs and PDEs in one space dimension only. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
+- The PDE solver uses central differences, which suit diffusion and smooth waves. Strongly advection-dominated problems or shocks (e.g. inviscid Burgers) would need upwind or shock-capturing schemes, which are not implemented.
 - Units are strings for display; there is no dimensional analysis.
 - Validation compares one number. A match on one quantity does not prove the whole extraction is right, which is why assumptions are listed for review.
 - Chaotic systems can only be validated on early-time or statistical quantities.
@@ -154,6 +160,7 @@ backend/
     solver.py       lambdify + solve_ivp, overrides, timeout
     validation.py   checks vs paper values, peak refinement, curve overlay scoring
     analysis.py     fixed points, exact Jacobian, stability classification
+    pde.py          1D PDEs by the method of lines (finite differences + BDF)
     ask.py          answers grounded in the spec and the current simulation
     extractor.py    Claude call, tool schema, repair loop
     prompts.py      extraction rules
@@ -174,4 +181,5 @@ papers/             test PDFs (gitignored) and their specs
 |---|---|
 | ![Stability](docs/screenshots/v2_stability.png) Fixed points with exact Jacobian and eigenvalues. Drag r below 24.74 and the outer two turn stable. | ![vs Paper](docs/screenshots/v2_vs_paper.png) The paper's printed fitted curve over the exact simulation. |
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
+| ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
 | ![Mismatch](docs/screenshots/lorenz_mismatch.png) Leave the paper's parameters and the checks fail, as they should. | ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. |

@@ -18,6 +18,7 @@ LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
 MAX_TARGETS = 3
 MAX_CURVES = 2
 MAX_CURVE_POINTS = 300
+MAX_GRID = 401
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 # Names that would clash with whitelisted functions, plus pi.
@@ -169,6 +170,9 @@ class ValidationTarget(BaseModel):
         "equilibrium_value (the expression evaluated at the model's fixed point closest to expected_value)",
     )
     at_time: Optional[float] = Field(default=None, description="Only for metric value_at")
+    at_x: Optional[float] = Field(
+        default=None, description="PDE models only: the position where the expression is measured over time"
+    )
 
     @model_validator(mode="after")
     def _at_time(self) -> "ValidationTarget":
@@ -194,6 +198,13 @@ class ReferenceCurve(BaseModel):
     points: list[list[float]] = Field(
         description="[t, value] pairs in the SIMULATION's time units and the spec's variable units, "
         "10 to 40 points spread over the curve"
+    )
+    at_x: Optional[float] = Field(
+        default=None, description="PDE models only: the curve is a time series of the expression at this position"
+    )
+    at_time: Optional[float] = Field(
+        default=None,
+        description="PDE models only: the curve is a profile (points are [x, value]) at this time",
     )
     kind: Literal["digitized", "formula"] = Field(
         description="'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form "
@@ -223,10 +234,90 @@ class Confidence(BaseModel):
     note: str = ""
 
 
+class BoundaryCondition(BaseModel):
+    type: Literal["dirichlet", "neumann", "periodic"] = Field(
+        description="dirichlet: field value fixed; neumann: slope d/dx fixed; periodic: wraps to the other end"
+    )
+    value: str = Field(
+        default="0",
+        description="For dirichlet the value, for neumann the slope, as an expression in t and parameters. "
+        "Ignored for periodic.",
+    )
+
+
+class PDEField(BaseModel):
+    name: str
+    description: str = ""
+    units: str = ""
+    initial: str = Field(description="Initial profile as an expression in the space variable and parameters")
+    left: BoundaryCondition
+    right: BoundaryCondition
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return _check_identifier(v)
+
+    @model_validator(mode="after")
+    def _periodic_both(self) -> "PDEField":
+        if (self.left.type == "periodic") != (self.right.type == "periodic"):
+            raise ValueError(f"field '{self.name}': periodic boundaries must be periodic on both sides")
+        return self
+
+
+class PDEEquation(BaseModel):
+    field: str = Field(description="Name of the field this is the time derivative of")
+    rhs: str = Field(
+        description="d(field)/dt as an expression of the fields, their derivatives <name>_x and <name>_xx, "
+        "the space variable, t and parameters, e.g. 'D*u_xx + r*u*(1 - u)'"
+    )
+
+    @field_validator("rhs")
+    @classmethod
+    def _rhs_len(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("equation rhs is empty")
+        if len(v) > 2000:
+            raise ValueError("equation rhs is too long (max 2000 chars)")
+        return v
+
+
+class PDESpec(BaseModel):
+    space_var: str = "x"
+    x_min: float
+    x_max: float
+    n_grid: int = Field(default=101, ge=11, le=MAX_GRID, description="Grid points in space (101 is usually plenty)")
+    fields: list[PDEField] = Field(min_length=1, max_length=4)
+    equations: list[PDEEquation]
+
+    @model_validator(mode="after")
+    def _check(self) -> "PDESpec":
+        if not IDENT_RE.match(self.space_var):
+            raise ValueError(f"'{self.space_var}' is not a valid space variable name")
+        if self.x_max <= self.x_min:
+            raise ValueError(f"x_max ({self.x_max}) must be greater than x_min ({self.x_min})")
+        names = [f.name for f in self.fields]
+        if len(set(names)) != len(names):
+            raise ValueError(f"duplicate field names: {names}")
+        eq = [e.field for e in self.equations]
+        if sorted(eq) != sorted(names):
+            raise ValueError(f"need exactly one equation per field: fields {names}, equations for {eq}")
+        return self
+
+    def derivative_names(self) -> list[str]:
+        return [f"{f.name}{suffix}" for f in self.fields for suffix in ("_x", "_xx")]
+
+
 class ModelSpec(BaseModel):
     title: str
     extractable: bool = True
     not_extractable_reason: Optional[str] = None
+    kind: Literal["ode", "pde1d"] = Field(
+        default="ode",
+        description="'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space "
+        "dimension plus time (use pde; leave state_variables and equations empty)",
+    )
+    pde: Optional[PDESpec] = None
     independent_var: str = "t"
     state_variables: list[StateVariable] = Field(default_factory=list)
     parameters: list[Parameter] = Field(default_factory=list)
@@ -274,10 +365,14 @@ class ModelSpec(BaseModel):
                 raise ValueError("extractable is false but not_extractable_reason is missing")
             return self
 
-        if not self.state_variables:
-            raise ValueError("model has no state variables")
         if self.time_span is None:
             raise ValueError("model has no time_span")
+        if self.kind == "pde1d":
+            return self._check_pde()
+        if self.pde is not None:
+            raise ValueError("pde is only for kind 'pde1d'")
+        if not self.state_variables:
+            raise ValueError("model has no state variables")
 
         state_names = [s.name for s in self.state_variables]
         param_names = [p.name for p in self.parameters]
@@ -302,6 +397,38 @@ class ModelSpec(BaseModel):
         if missing:
             raise ValueError(f"no equation for states: {sorted(missing)}")
 
+        for vt in self.validation_targets:
+            if vt.at_x is not None:
+                raise ValueError("at_x in a validation target is only for PDE models")
+        for c in self.reference_curves:
+            if c.at_x is not None or c.at_time is not None:
+                raise ValueError("at_x / at_time on a reference curve are only for PDE models")
+        return self
+
+    def _check_pde(self) -> "ModelSpec":
+        if self.pde is None:
+            raise ValueError("kind is 'pde1d' but pde is missing")
+        if self.state_variables or self.equations:
+            raise ValueError("a pde1d model uses pde.fields and pde.equations; leave state_variables and equations empty")
+        p = self.pde
+        field_names = [f.name for f in p.fields]
+        param_names = [q.name for q in self.parameters]
+        taken = field_names + p.derivative_names() + [p.space_var, self.independent_var]
+        clash = set(param_names) & set(taken)
+        if clash:
+            raise ValueError(f"parameter names clash with fields, derivatives or variables: {sorted(clash)}")
+        if len(set(param_names)) != len(param_names):
+            raise ValueError("duplicate parameter names")
+        if p.space_var == self.independent_var:
+            raise ValueError("space and time variables must have different names")
+        for vt in self.validation_targets:
+            if vt.metric != ValidationMetric.equilibrium_value and vt.at_x is None:
+                raise ValueError(f"PDE check '{vt.quantity}' needs at_x: the position where it is measured")
+            if vt.at_x is not None and not (p.x_min <= vt.at_x <= p.x_max):
+                raise ValueError(f"at_x {vt.at_x} is outside the domain [{p.x_min}, {p.x_max}]")
+        for c in self.reference_curves:
+            if (c.at_x is None) == (c.at_time is None):
+                raise ValueError(f"PDE curve '{c.label}' needs exactly one of at_x (time series) or at_time (profile)")
         return self
 
 
@@ -364,7 +491,9 @@ class CurveComparison(BaseModel):
     points_used: int = 0
     paper_t: list[float] = Field(default_factory=list)
     paper_y: list[float] = Field(default_factory=list)
-    sim_y: list[float] = Field(default_factory=list, description="The expression over the full simulated t grid")
+    sim_y: list[float] = Field(default_factory=list, description="The simulated expression along sim_axis")
+    axis: Literal["t", "x"] = "t"
+    sim_axis: list[float] = Field(default_factory=list)
 
 
 class SimulateResponse(BaseModel):
@@ -377,6 +506,10 @@ class SimulateResponse(BaseModel):
     validations: list[ValidationResult] = Field(default_factory=list)
     analysis: Optional[AnalysisResult] = None
     curves: list[CurveComparison] = Field(default_factory=list)
+    x: list[float] = Field(default_factory=list, description="PDE models: the space grid")
+    fields: dict[str, list[list[float]]] = Field(
+        default_factory=dict, description="PDE models: field values, one row per saved time, one column per x"
+    )
 
 
 class TokenUsage(BaseModel):

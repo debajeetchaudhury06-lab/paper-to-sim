@@ -90,6 +90,10 @@ def simulate(
     if not spec.extractable:
         raise SimulationError(f"model is not simulatable: {spec.not_extractable_reason}")
     assert spec.time_span is not None  # guaranteed by ModelSpec validation
+    if spec.kind == "pde1d":
+        from .pde import simulate_pde  # PDE path: method of lines
+
+        return simulate_pde(spec, params=params, t_end=t_end, n_points=n_points)  # type: ignore[return-value]
 
     model = compile_spec(spec)
 

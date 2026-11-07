@@ -51,7 +51,12 @@ def test_history_is_passed_and_capped():
 
 def test_refused_paper_can_still_be_asked_about():
     c = FakeClient("It is a PDE.")
-    res = ask(main_mod.EXAMPLES["heat_rod_pde"], "why no simulation?", {}, {}, None, [], client=c, model="m")
+    from app.schemas import ModelSpec
+
+    spec = ModelSpec.model_validate(
+        {"title": "2D PDE paper", "extractable": False, "not_extractable_reason": "2D PDE", "confidence": {"level": "high"}}
+    )
+    res = ask(spec, "why no simulation?", {}, {}, None, [], client=c, model="m")
     assert res.answer == "It is a PDE." and "no simulatable ODE model" in c.calls[0]["system"]
 
 

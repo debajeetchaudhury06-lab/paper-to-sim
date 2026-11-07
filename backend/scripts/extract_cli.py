@@ -56,7 +56,17 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print(f"\nNOT EXTRACTABLE: {spec.not_extractable_reason}")
         return
 
-    print("\nstates:")
+    if spec.kind == "pde1d" and spec.pde:
+        p = spec.pde
+        print(f"\nPDE on {p.space_var} in [{p.x_min}, {p.x_max}], {p.n_grid} grid points")
+        for f in p.fields:
+            print(f"  field {f.name} [{f.units}]  {f.description}")
+            print(f"    initial: {f.name}({p.space_var},0) = {f.initial}")
+            print(f"    left: {f.left.type} {f.left.value}   right: {f.right.type} {f.right.value}")
+        for e in p.equations:
+            print(f"  d{e.field}/d{spec.independent_var} = {e.rhs}")
+
+    print("\nstates:" if spec.kind == "ode" else "")
     for s in spec.state_variables:
         print(f"  {s.name} = {s.initial_value} [{s.units}]  {s.description}")
     print("parameters:")
@@ -88,6 +98,8 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print("\nsimulation OK, final values:")
         for name, arr in sim.states.items():
             print(f"  {name}(t_end) = {arr[-1]:.6g}   max = {arr.max():.6g}")
+        for name, arr in getattr(sim, "fields", {}).items():
+            print(f"  {name}: final profile range [{arr[-1].min():.6g}, {arr[-1].max():.6g}], overall max {arr.max():.6g}")
         results = validate(spec, sim)
         if not results:
             print("\nvalidation: no targets")

@@ -1,0 +1,181 @@
+{
+  "title": "Heat equation in a rod (built-in example, checked against the exact solution)",
+  "extractable": true,
+  "kind": "pde1d",
+  "independent_var": "t",
+  "pde": {
+    "space_var": "x",
+    "x_min": 0.0,
+    "x_max": 1.0,
+    "n_grid": 101,
+    "fields": [
+      {
+        "name": "u",
+        "description": "Temperature along the rod",
+        "units": "dimensionless",
+        "initial": "sin(pi*x) + 0.5*sin(3*pi*x)",
+        "left": {
+          "type": "dirichlet",
+          "value": "0"
+        },
+        "right": {
+          "type": "dirichlet",
+          "value": "0"
+        }
+      }
+    ],
+    "equations": [
+      {
+        "field": "u",
+        "rhs": "k*u_xx"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "k",
+      "description": "Thermal diffusivity",
+      "units": "length^2/time",
+      "default": 0.1,
+      "min": 0.01,
+      "max": 1.0
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 2.0,
+    "n_points": 201
+  },
+  "solver_hints": {
+    "stiff": true,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "units",
+      "value": "rod length 1, dimensionless temperature",
+      "reason": "Hand-written textbook example",
+      "reviewed": false
+    },
+    {
+      "target": "initial profile",
+      "value": "sin(pi x) + 0.5 sin(3 pi x)",
+      "reason": "Two Fourier modes, so the faster decay of the higher mode is visible",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Temperature at the midpoint at t = 1 (exact: e^{-k pi^2} - 0.5 e^{-9 k pi^2})",
+      "expected_value": 0.37264,
+      "units": "dimensionless",
+      "tolerance": 0.005,
+      "tolerance_reason": null,
+      "location_in_paper": "exact Fourier solution u = e^{-k pi^2 t} sin(pi x) + 0.5 e^{-9 k pi^2 t} sin(3 pi x)",
+      "expression": "u",
+      "metric": "value_at",
+      "at_time": 1.0,
+      "at_x": 0.5
+    }
+  ],
+  "reference_curves": [
+    {
+      "label": "Exact solution u(x, 0.5) from the Fourier series",
+      "expression": "u",
+      "at_time": 0.5,
+      "at_x": null,
+      "points": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.05,
+          0.098177
+        ],
+        [
+          0.1,
+          0.19342
+        ],
+        [
+          0.15,
+          0.282978
+        ],
+        [
+          0.2,
+          0.364444
+        ],
+        [
+          0.25,
+          0.435852
+        ],
+        [
+          0.3,
+          0.495723
+        ],
+        [
+          0.35,
+          0.543036
+        ],
+        [
+          0.4,
+          0.577156
+        ],
+        [
+          0.45,
+          0.597734
+        ],
+        [
+          0.5,
+          0.604608
+        ],
+        [
+          0.55,
+          0.597734
+        ],
+        [
+          0.6,
+          0.577156
+        ],
+        [
+          0.65,
+          0.543036
+        ],
+        [
+          0.7,
+          0.495723
+        ],
+        [
+          0.75,
+          0.435852
+        ],
+        [
+          0.8,
+          0.364444
+        ],
+        [
+          0.85,
+          0.282978
+        ],
+        [
+          0.9,
+          0.19342
+        ],
+        [
+          0.95,
+          0.098177
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "kind": "formula",
+      "source": "exact Fourier solution"
+    }
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. The check is against the exact solution, so it tests the solver itself."
+  }
+}

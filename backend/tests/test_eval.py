@@ -33,8 +33,13 @@ def test_forced_ode_on_pde_paper_is_caught():
     assert [c.passed for c in crit] == [False]
 
 
+REFUSED = ModelSpec.model_validate(
+    {"title": "2D PDE paper", "extractable": False, "not_extractable_reason": "2D PDE", "confidence": {"level": "high"}}
+)
+
+
 def test_wrong_refusal_is_caught():
-    crit = ev.score_spec(EXAMPLES["heat_rod_pde"], LORENZ_EXPECT)
+    crit = ev.score_spec(REFUSED, LORENZ_EXPECT)
     assert crit[0].passed is False and len(crit) == 1
 
 

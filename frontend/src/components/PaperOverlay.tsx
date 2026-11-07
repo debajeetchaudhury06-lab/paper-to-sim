@@ -11,7 +11,7 @@ interface Props {
 const VERDICT_COLOR = { close: 'var(--pass)', fair: 'var(--partial)', poor: 'var(--fail)' } as const
 
 function title(c: CurveComparison) {
-  const what = c.kind === 'digitized' ? 'read off the figure' : 'formula printed in the paper'
+  const what = c.kind === 'digitized' ? 'read off a figure' : 'closed-form formula'
   return `${c.label} (${what})`
 }
 
@@ -31,17 +31,18 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
     hoverlabel: base.hoverlabel,
     legend: { orientation: 'h', x: 0, y: 1.08 },
     uirevision: `${spec.title}-overlay`,
-    hovermode: 'x unified',
+    hovermode: 'closest',
     grid: n > 1 ? { rows: n, columns: 1, pattern: 'independent', roworder: 'top to bottom' } : undefined,
   }
   const data: Record<string, unknown>[] = []
   curves.forEach((c, i) => {
     const xa = i === 0 ? 'x' : `x${i + 1}`
     const ya = i === 0 ? 'y' : `y${i + 1}`
-    layout[i === 0 ? 'xaxis' : `xaxis${i + 1}`] = { ...base.axis, title: { text: spec.independent_var } }
+    const xName = c.axis === 'x' ? (spec.pde?.space_var ?? 'x') : spec.independent_var
+    layout[i === 0 ? 'xaxis' : `xaxis${i + 1}`] = { ...base.axis, title: { text: xName } }
     layout[i === 0 ? 'yaxis' : `yaxis${i + 1}`] = { ...base.axis, title: { text: c.expression } }
     data.push({
-      x: result.t,
+      x: c.sim_axis?.length ? c.sim_axis : result.t,
       y: c.sim_y,
       type: 'scatter',
       mode: 'lines',

@@ -65,6 +65,40 @@ def _evaluate_expression(spec: ModelSpec, result: SimulationResult, expression: 
     return np.broadcast_to(np.asarray(values, dtype=float), result.t.shape)
 
 
+def _pde_values(spec: ModelSpec, result, expression: str) -> np.ndarray:
+    """The expression over the whole (t, x) grid of a PDE solution, shape (n_t, n_x)."""
+    from .pde import pde_symbols
+
+    p = spec.pde
+    syms = pde_symbols(spec)
+    names = [f.name for f in p.fields]
+    params = [q.name for q in spec.parameters]
+    expr = parse_equation(expression, syms, context="validation expression")
+    args = [syms[spec.independent_var], syms[p.space_var], *(syms[n] for n in names)]
+    args += [syms[f"{n}_x"] for n in names] + [syms[f"{n}_xx"] for n in names] + [syms[q] for q in params]
+    f = sp.lambdify(args, expr, modules="numpy")
+    T, X = np.meshgrid(result.t, result.x, indexing="ij")
+    u = [result.fields[n] for n in names]
+    ux = [np.gradient(a, result.x, axis=1) for a in u]
+    uxx = [np.gradient(a, result.x, axis=1) for a in ux]
+    with np.errstate(all="ignore"):
+        v = f(T, X, *u, *ux, *uxx, *(result.params_used[q] for q in params))
+    return np.broadcast_to(np.asarray(v, dtype=float), T.shape)
+
+
+def _at_x(result, values: np.ndarray, x: float) -> np.ndarray:
+    """Time series at position x (linear interpolation between grid points)."""
+    return np.array([np.interp(x, result.x, row) for row in values])
+
+
+def _at_time(result, values: np.ndarray, t: float) -> np.ndarray:
+    """Profile over x at time t (linear interpolation between saved times)."""
+    i = int(np.clip(np.searchsorted(result.t, t), 1, len(result.t) - 1))
+    t0, t1 = result.t[i - 1], result.t[i]
+    w = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
+    return (1 - w) * values[i - 1] + w * values[i]
+
+
 def _measure(metric: ValidationMetric, t: np.ndarray, y: np.ndarray, at_time: Optional[float]) -> float:
     if metric in (ValidationMetric.max, ValidationMetric.time_of_max):
         tp, yp = _refine_peak(t, y, int(np.argmax(y)))
@@ -144,6 +178,23 @@ def validate_target(
             **base,
         )
 
+    if spec.kind == "pde1d":
+        if vt.metric == ValidationMetric.equilibrium_value:
+            return ValidationResult(
+                checkable=False, note="equilibrium_value checks are for ODE models; use final_value at a position", **base
+            )
+        try:
+            y = _at_x(result, _pde_values(spec, result, vt.expression), vt.at_x)
+        except ParseError as exc:
+            return ValidationResult(checkable=False, note=f"Bad validation expression: {exc}", **base)
+        if not np.all(np.isfinite(y)):
+            return ValidationResult(checkable=False, note="The validation expression is NaN or infinite somewhere.", **base)
+        try:
+            computed = _measure(vt.metric, result.t, y, vt.at_time)
+        except ValueError as exc:
+            return ValidationResult(checkable=False, note=str(exc), **base)
+        return _compare(vt, computed, base)
+
     if vt.metric == ValidationMetric.equilibrium_value:
         try:
             computed = _equilibrium_value(spec, result, analysis, vt.expression, vt.expected_value)
@@ -205,37 +256,47 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
     curve sits within a few percent of the figure's height on average.
     """
     out = []
-    t0, t1 = float(result.t[0]), float(result.t[-1])
+    pde = spec.kind == "pde1d"
     for c in spec.reference_curves:
         base = {"label": c.label, "expression": c.expression, "kind": c.kind, "source": c.source}
         pts = np.asarray(c.points, dtype=float)
+        profile = pde and c.at_time is not None  # points are [x, value]
+        axis = result.x if profile else result.t
         try:
-            y = _evaluate_expression(spec, result, c.expression)
+            if pde:
+                vals = _pde_values(spec, result, c.expression)
+                y = _at_time(result, vals, c.at_time) if profile else _at_x(result, vals, c.at_x)
+            else:
+                y = _evaluate_expression(spec, result, c.expression)
         except ParseError as exc:
             out.append(CurveComparison(checkable=False, note=f"Bad curve expression: {exc}", **base))
             continue
-        inside = (pts[:, 0] >= t0) & (pts[:, 0] <= t1)
+        a0, a1 = float(axis[0]), float(axis[-1])
+        inside = (pts[:, 0] >= a0) & (pts[:, 0] <= a1)
         common = {
             "paper_t": pts[:, 0].tolist(),
             "paper_y": pts[:, 1].tolist(),
             "sim_y": np.where(np.isfinite(y), y, np.nan).tolist(),
+            "axis": "x" if profile else "t",
+            "sim_axis": np.asarray(axis, dtype=float).tolist(),
         }
         if inside.sum() < 2:
+            what = "domain" if profile else "simulated time span"
             out.append(
                 CurveComparison(
                     checkable=False,
-                    note=f"The paper's points lie outside the simulated time span [{t0:g}, {t1:g}].",
+                    note=f"The paper's points lie outside the {what} [{a0:g}, {a1:g}].",
                     **base,
                     **common,
                 )
             )
             continue
         ref_t, ref_y = pts[inside, 0], pts[inside, 1]
-        sim_at = np.interp(ref_t, result.t, y)
+        sim_at = np.interp(ref_t, axis, y)
         span = float(ref_y.max() - ref_y.min()) or (abs(float(ref_y.mean())) or 1.0)
         nrmse = float(np.sqrt(np.mean((sim_at - ref_y) ** 2)) / span)
         verdict = "close" if nrmse <= CLOSE else "fair" if nrmse <= FAIR else "poor"
-        note = "" if inside.all() else f"{int((~inside).sum())} point(s) outside the simulated time span were ignored."
+        note = "" if inside.all() else f"{int((~inside).sum())} point(s) outside the simulated range were ignored."
         if c.kind == "digitized":
             note = (note + " " if note else "") + "Points were read off a figure, so expect a few percent of reading error."
         out.append(

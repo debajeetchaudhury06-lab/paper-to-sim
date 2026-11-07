@@ -52,6 +52,33 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except SimulationError as exc:
         return {"simulation_error": str(exc)}
 
+    if spec.kind == "pde1d":
+        mid = len(r.x) // 2
+        fields = {}
+        for name, a in r.fields.items():
+            fields[name] = {
+                "overall_min": float(a.min()),
+                "overall_max": float(a.max()),
+                "initial_profile_range": [float(a[0].min()), float(a[0].max())],
+                "final_profile_range": [float(a[-1].min()), float(a[-1].max())],
+                f"at_{spec.pde.space_var}={float(r.x[mid]):.4g}": {"initial": float(a[0, mid]), "final": float(a[-1, mid])},
+            }
+        out = {
+            "time_span": [float(r.t[0]), float(r.t[-1])],
+            "space_domain": [float(r.x[0]), float(r.x[-1])],
+            "grid_points": len(r.x),
+            "parameter_values": r.params_used,
+            "fields": fields,
+        }
+        out["checks_against_paper"] = [
+            {"quantity": v.quantity, "paper": v.expected, "simulation": v.computed, "passed": v.passed, "note": v.note}
+            for v in validate(spec, r)
+        ]
+        out["paper_curves"] = [
+            {"label": c.label, "verdict": c.verdict, "curve_error": c.nrmse} for c in compare_curves(spec, r)
+        ]
+        return out
+
     states = {}
     for name, y in r.states.items():
         i_max, i_min = int(np.argmax(y)), int(np.argmin(y))

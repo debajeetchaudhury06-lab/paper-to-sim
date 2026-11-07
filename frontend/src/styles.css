@@ -616,7 +616,7 @@ input[type='checkbox'] {
 }
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.6rem;
   margin-top: 0.6rem;
 }
@@ -1123,4 +1123,38 @@ table.vars td:first-child {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+/* ---------- PDE plots ---------- */
+
+.plot-host > .profile-wrap {
+  height: 100%;
+}
+.profile-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.profile-plot {
+  flex: 1;
+  min-height: 0;
+}
+.scrubber {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.4rem 0.8rem 0.2rem;
+}
+.scrubber input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.scrub-label {
+  min-width: 7rem;
+  text-align: right;
+  color: var(--accent);
+}
+.edit-row select {
+  min-width: 7.5rem;
+  flex-shrink: 0;
 }

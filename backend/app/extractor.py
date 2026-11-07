@@ -104,9 +104,16 @@ def _check_spec(raw: dict[str, Any]) -> ModelSpec:
 
     if spec.extractable:
         try:
-            compile_spec(spec)
+            if spec.kind == "pde1d":
+                from .pde import _compile as compile_pde
+
+                compile_pde(spec)
+            else:
+                compile_spec(spec)
         except ParseError as exc:
             raise ValueError(f"equation parsing failed: {exc}") from None
+        except SimulationError as exc:
+            raise ValueError(str(exc)) from None
 
     return spec
 

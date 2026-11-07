@@ -7,7 +7,9 @@ const QUICK = [
   { id: 'lorenz1963', name: 'Lorenz 1963', blurb: 'Chaotic convection, the butterfly attractor' },
   { id: 'sir_prodanov', name: 'SIR epidemic', blurb: 'Prodanov 2021, peak-parametrised SIR' },
   { id: 'kermack1927', name: 'Kermack-McKendrick', blurb: '1927 Bombay plague, parameters back-calculated' },
-  { id: 'heat_rod_pde', name: 'Heat equation', blurb: 'A PDE paper, to see an honest refusal' },
+  { id: 'heat_equation', name: 'Heat equation (PDE)', blurb: 'Diffusion in a rod, checked against the exact solution' },
+  { id: 'wave_string', name: 'Vibrating string (PDE)', blurb: 'Pulses travel, reflect and invert at the ends' },
+  { id: 'pendulum', name: 'Driven pendulum', blurb: 'Chaotic regime of Baker and Gollub' },
 ]
 
 export default function EmptyState({ onExample, onUpload }: Props) {
@@ -15,7 +17,7 @@ export default function EmptyState({ onExample, onUpload }: Props) {
     <div className="empty">
       <h1>Turn a physics paper into a simulation you can explore</h1>
       <p className="muted">
-        Upload a paper whose core model is a system of ODEs. Claude extracts the model, the app solves it, and every run
+        Upload a paper whose core model is a system of ODEs or a 1D PDE. Claude extracts the model, the app solves it, and every run
         is checked against numbers printed in the paper.
       </p>
       <button className="primary big" onClick={onUpload}>

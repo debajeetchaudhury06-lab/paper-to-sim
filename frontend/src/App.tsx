@@ -4,6 +4,7 @@ import ControlRail from './components/ControlRail'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
 import ExtractProgress from './components/ExtractProgress'
+import PdePlotArea from './components/PdePlotArea'
 import PlotArea from './components/PlotArea'
 import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
@@ -27,6 +28,8 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
   const targets = s.validation_targets ?? (validation_target ? [validation_target] : [])
   return {
     ...s,
+    kind: s.kind ?? 'ode',
+    pde: s.pde ?? null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     validation_targets: targets.map((t) => ({
@@ -35,6 +38,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
       metric: t.metric ?? null,
       at_time: t.at_time ?? null,
       tolerance_reason: t.tolerance_reason ?? null,
+      at_x: t.at_x ?? null,
     })),
   }
 }
@@ -342,7 +346,18 @@ export default function App() {
             </div>
           )}
 
-          {spec?.extractable && (
+          {spec?.extractable && spec.kind === 'pde1d' && spec.pde && (
+            <PdePlotArea
+              spec={spec}
+              result={result}
+              theme={theme}
+              simulating={simulating}
+              status={result?.message ?? ''}
+              simError={simError}
+            />
+          )}
+
+          {spec?.extractable && spec.kind !== 'pde1d' && (
             <PlotArea
               spec={spec}
               result={result}

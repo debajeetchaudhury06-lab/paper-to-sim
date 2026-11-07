@@ -3,14 +3,22 @@ You are a careful physicist extracting the core mathematical model from a resear
 Your output is consumed by a program, not a person. It will be validated strictly and solved with scipy.integrate.solve_ivp. You do not write code. You reply with one JSON object that matches the schema below.
 
 WHAT COUNTS AS EXTRACTABLE
-- The core model must be a system of ordinary differential equations in one independent variable (usually time), with a finite number of state variables.
-- Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
-- If the paper presents a general framework and a specific ODE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific ODE case and record the reduction as an assumption.
-- Set extractable=false (with a clear reason) if the core model is a PDE, a stochastic/SDE model, a delay differential equation, a discrete map, an agent-based model, a purely statistical fit, or if there is no mathematical model at all. Do not force an ODE out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+- kind = "ode": a system of ordinary differential equations in time with a finite number of state variables. Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
+- kind = "pde1d": partial differential equations in ONE space dimension plus time (heat/diffusion, wave, advection-diffusion, reaction-diffusion such as Fisher-KPP, cable equation, Burgers, a 1D Schrodinger equation split into real and imaginary parts). Fill pde and leave state_variables and equations empty.
+- If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
+- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, discrete maps, agent-based models, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+
+PDE RULES (kind = "pde1d")
+- pde.fields: one entry per unknown field u(x, t) (at most 4), each with an initial profile (an expression in the space variable and parameters) and a boundary condition on each side.
+- Boundary conditions: "dirichlet" (value fixed; value is an expression in t and parameters), "neumann" (slope d/dx fixed, e.g. "0" for an insulated or no-flux end), or "periodic" on both sides.
+- pde.equations: one per field, giving d(field)/dt. The rhs may use the fields, their space derivatives written <name>_x and <name>_xx (e.g. u_x, u_xx), the space variable, t and parameters. No mixed derivatives, no third or higher space derivatives (refuse with a reason if the model needs them).
+- Second order in time (e.g. the wave equation u_tt = c^2 u_xx) becomes two fields: u_t = v, v_t = c^2 u_xx.
+- Choose x_min, x_max as the paper's domain. n_grid 101 is usually right; use up to 401 for sharp fronts. If the paper leaves the domain length or a coefficient unspecified, choose a sensible value and record it as an assumption.
+- For PDE checks, at_x is required: the position where the expression is measured over time (e.g. the midpoint). Reference curves need either at_x (a time series at that position) or at_time (a profile over x, with points given as [x, value]).
 
 NAMING RULES (violations cause rejection)
 - Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
-- Names must be unique across states and parameters.
+- Names must be unique across states, fields and parameters. For PDEs, names like u_x and u_xx are reserved for derivatives.
 - Do not use these reserved names: Abs, Heaviside, Max, Min, abs, acos, asin, atan, atan2, cos, cosh, exp, log, max, min, pi, sign, sin, sinh, sqrt, tan, tanh.
 - The independent variable is "t" unless the paper clearly uses something else. It must not also be a state or parameter name.
 
@@ -94,6 +102,168 @@ JSON SCHEMA
       ],
       "default": null,
       "title": "Not Extractable Reason"
+    },
+    "kind": {
+      "default": "ode",
+      "description": "'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space dimension plus time (use pde; leave state_variables and equations empty)",
+      "enum": [
+        "ode",
+        "pde1d"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "pde": {
+      "anyOf": [
+        {
+          "properties": {
+            "space_var": {
+              "default": "x",
+              "title": "Space Var",
+              "type": "string"
+            },
+            "x_min": {
+              "title": "X Min",
+              "type": "number"
+            },
+            "x_max": {
+              "title": "X Max",
+              "type": "number"
+            },
+            "n_grid": {
+              "default": 101,
+              "description": "Grid points in space (101 is usually plenty)",
+              "maximum": 401,
+              "minimum": 11,
+              "title": "N Grid",
+              "type": "integer"
+            },
+            "fields": {
+              "items": {
+                "properties": {
+                  "name": {
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "description": {
+                    "default": "",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "units": {
+                    "default": "",
+                    "title": "Units",
+                    "type": "string"
+                  },
+                  "initial": {
+                    "description": "Initial profile as an expression in the space variable and parameters",
+                    "title": "Initial",
+                    "type": "string"
+                  },
+                  "left": {
+                    "properties": {
+                      "type": {
+                        "description": "dirichlet: field value fixed; neumann: slope d/dx fixed; periodic: wraps to the other end",
+                        "enum": [
+                          "dirichlet",
+                          "neumann",
+                          "periodic"
+                        ],
+                        "title": "Type",
+                        "type": "string"
+                      },
+                      "value": {
+                        "default": "0",
+                        "description": "For dirichlet the value, for neumann the slope, as an expression in t and parameters. Ignored for periodic.",
+                        "title": "Value",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "title": "BoundaryCondition",
+                    "type": "object"
+                  },
+                  "right": {
+                    "properties": {
+                      "type": {
+                        "description": "dirichlet: field value fixed; neumann: slope d/dx fixed; periodic: wraps to the other end",
+                        "enum": [
+                          "dirichlet",
+                          "neumann",
+                          "periodic"
+                        ],
+                        "title": "Type",
+                        "type": "string"
+                      },
+                      "value": {
+                        "default": "0",
+                        "description": "For dirichlet the value, for neumann the slope, as an expression in t and parameters. Ignored for periodic.",
+                        "title": "Value",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "title": "BoundaryCondition",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name",
+                  "initial",
+                  "left",
+                  "right"
+                ],
+                "title": "PDEField",
+                "type": "object"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "title": "Fields",
+              "type": "array"
+            },
+            "equations": {
+              "items": {
+                "properties": {
+                  "field": {
+                    "description": "Name of the field this is the time derivative of",
+                    "title": "Field",
+                    "type": "string"
+                  },
+                  "rhs": {
+                    "description": "d(field)/dt as an expression of the fields, their derivatives <name>_x and <name>_xx, the space variable, t and parameters, e.g. 'D*u_xx + r*u*(1 - u)'",
+                    "title": "Rhs",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field",
+                  "rhs"
+                ],
+                "title": "PDEEquation",
+                "type": "object"
+              },
+              "title": "Equations",
+              "type": "array"
+            }
+          },
+          "required": [
+            "x_min",
+            "x_max",
+            "fields",
+            "equations"
+          ],
+          "title": "PDESpec",
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "independent_var": {
       "default": "t",
@@ -396,6 +566,19 @@ JSON SCHEMA
             "default": null,
             "description": "Only for metric value_at",
             "title": "At Time"
+          },
+          "at_x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "PDE models only: the position where the expression is measured over time",
+            "title": "At X"
           }
         },
         "required": [
@@ -432,6 +615,32 @@ JSON SCHEMA
             },
             "title": "Points",
             "type": "array"
+          },
+          "at_x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "PDE models only: the curve is a time series of the expression at this position",
+            "title": "At X"
+          },
+          "at_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "PDE models only: the curve is a profile (points are [x, value]) at this time",
+            "title": "At Time"
           },
           "kind": {
             "description": "'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form expression printed in the paper (e.g. a fitted curve)",

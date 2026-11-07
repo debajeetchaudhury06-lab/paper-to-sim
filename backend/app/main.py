@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import numpy as np
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -95,6 +96,8 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         states={k: v.tolist() for k, v in result.states.items()},
         params_used=result.params_used,
         initial_used=result.initial_used,
+        x=getattr(result, "x", np.array([])).tolist(),
+        fields={k: v.tolist() for k, v in getattr(result, "fields", {}).items()},
         validations=validate(spec, result, analysis),
         analysis=analysis,
         curves=compare_curves(spec, result),

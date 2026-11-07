@@ -73,7 +73,7 @@ export default function ParamSliders({
         )
       })}
 
-      <h3>Initial conditions</h3>
+      <h3>{spec.kind === 'pde1d' ? 'Run length' : 'Initial conditions'}</h3>
       <div className="ic-grid">
         {spec.state_variables.map((s) => (
           <label key={s.name} className="ic">

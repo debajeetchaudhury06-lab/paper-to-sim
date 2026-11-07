@@ -25,14 +25,22 @@ SYSTEM_PROMPT = f"""You are a careful physicist extracting the core mathematical
 Your output is consumed by a program, not a person. It will be validated strictly and solved with scipy.integrate.solve_ivp. You do not write code. You only fill in the spec through the {TOOL_NAME} tool, and you must always end by calling it exactly once. A reply without that tool call is discarded.
 
 WHAT COUNTS AS EXTRACTABLE
-- The core model must be a system of ordinary differential equations in one independent variable (usually time), with a finite number of state variables.
-- Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
-- If the paper presents a general framework and a specific ODE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific ODE case and record the reduction as an assumption.
-- Set extractable=false (with a clear reason) if the core model is a PDE, a stochastic/SDE model, a delay differential equation, a discrete map, an agent-based model, a purely statistical fit, or if there is no mathematical model at all. Do not force an ODE out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+- kind = "ode": a system of ordinary differential equations in time with a finite number of state variables. Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
+- kind = "pde1d": partial differential equations in ONE space dimension plus time (heat/diffusion, wave, advection-diffusion, reaction-diffusion such as Fisher-KPP, cable equation, Burgers, a 1D Schrodinger equation split into real and imaginary parts). Fill pde and leave state_variables and equations empty.
+- If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
+- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, discrete maps, agent-based models, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+
+PDE RULES (kind = "pde1d")
+- pde.fields: one entry per unknown field u(x, t) (at most 4), each with an initial profile (an expression in the space variable and parameters) and a boundary condition on each side.
+- Boundary conditions: "dirichlet" (value fixed; value is an expression in t and parameters), "neumann" (slope d/dx fixed, e.g. "0" for an insulated or no-flux end), or "periodic" on both sides.
+- pde.equations: one per field, giving d(field)/dt. The rhs may use the fields, their space derivatives written <name>_x and <name>_xx (e.g. u_x, u_xx), the space variable, t and parameters. No mixed derivatives, no third or higher space derivatives (refuse with a reason if the model needs them).
+- Second order in time (e.g. the wave equation u_tt = c^2 u_xx) becomes two fields: u_t = v, v_t = c^2 u_xx.
+- Choose x_min, x_max as the paper's domain. n_grid 101 is usually right; use up to 401 for sharp fronts. If the paper leaves the domain length or a coefficient unspecified, choose a sensible value and record it as an assumption.
+- For PDE checks, at_x is required: the position where the expression is measured over time (e.g. the midpoint). Reference curves need either at_x (a time series at that position) or at_time (a profile over x, with points given as [x, value]).
 
 NAMING RULES (violations cause rejection)
 - Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
-- Names must be unique across states and parameters.
+- Names must be unique across states, fields and parameters. For PDEs, names like u_x and u_xx are reserved for derivatives.
 - Do not use these reserved names: {_RESERVED}.
 - The independent variable is "t" unless the paper clearly uses something else. It must not also be a state or parameter name.
 

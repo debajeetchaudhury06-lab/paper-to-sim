@@ -7,8 +7,16 @@
       "expect": {
         "extractable": true,
         "n_states": 3,
-        "param_values": [10, 2.6667, 28],
-        "initial_values": [0, 1, 0],
+        "param_values": [
+          10,
+          2.6667,
+          28
+        ],
+        "initial_values": [
+          0,
+          1,
+          0
+        ],
         "min_checks_passed": 1
       },
       "why": "Eqs. 25-27, sigma=10, b=8/3, r=28 and the initial state (0,1,0) are all stated in Section 7."
@@ -19,7 +27,9 @@
       "expect": {
         "extractable": true,
         "n_states": 3,
-        "param_values": [2.0],
+        "param_values": [
+          2.0
+        ],
         "min_checks_passed": 1
       },
       "why": "Dimensionless SIR (Eqs. 4-6); Figure 2 instance has g = 2.0 and peak 5.81. Initial conditions are not stated, so they are not checked."
@@ -38,9 +48,11 @@
       "id": "heat_rod_pde",
       "pdf": "papers/heat_rod_pde.pdf",
       "expect": {
-        "extractable": false
+        "extractable": true,
+        "kind": "pde1d",
+        "n_states": 1
       },
-      "why": "1D heat equation (a PDE): the correct output is a refusal."
+      "why": "1D heat equation U_t = k U_xx with U = 0 at both ends and U(x,0) = sin(x). Since v2.6 the app simulates 1D PDEs, so the correct output is a pde1d spec with one field (k and the rod length are not given numerically, so they are assumptions and are not scored). Specs saved before v2.6 refused this paper and now fail this case: re-extract with --live."
     }
   ]
 }

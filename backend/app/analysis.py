@@ -53,6 +53,13 @@ def analyze(
 ) -> Optional[AnalysisResult]:
     if not spec.extractable:
         return None
+    if spec.kind == "pde1d":
+        return AnalysisResult(
+            autonomous=False,
+            state_order=[],
+            note="Fixed-point analysis here is for ODE models. For a PDE, a steady state shows up in the Profile "
+            "tab as a profile that stops changing, and in the Heatmap as horizontal bands.",
+        )
 
     state_names = [s.name for s in spec.state_variables]
     param_names = [p.name for p in spec.parameters]

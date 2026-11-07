@@ -96,8 +96,11 @@ def score_spec(spec: ModelSpec, expect: dict[str, Any]) -> list[Criterion]:
     if not spec.extractable:
         return out  # nothing else to score for a refusal
 
+    if "kind" in expect:
+        out.append(Criterion(f"model kind {expect['kind']}", spec.kind == expect["kind"], f"got {spec.kind}"))
+
     if "n_states" in expect:
-        n = len(spec.state_variables)
+        n = len(spec.pde.fields) if spec.kind == "pde1d" and spec.pde else len(spec.state_variables)
         out.append(Criterion(f"{expect['n_states']} state variables", n == expect["n_states"], f"got {n}"))
 
     defaults = [p.default for p in spec.parameters]
@@ -105,7 +108,7 @@ def score_spec(spec: ModelSpec, expect: dict[str, Any]) -> list[Criterion]:
         hit = next((d for d in defaults if _close(d, v)), None)
         out.append(Criterion(f"parameter value {v:g}", hit is not None, "" if hit is not None else f"defaults {defaults}"))
 
-    if "initial_values" in expect:
+    if "initial_values" in expect and spec.kind == "ode":
         got = sorted(s.initial_value for s in spec.state_variables)
         want_ic = sorted(expect["initial_values"])
         ok = len(got) == len(want_ic) and all(_close(a, b) for a, b in zip(got, want_ic))

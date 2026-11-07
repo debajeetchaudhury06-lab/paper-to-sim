@@ -36,12 +36,14 @@
 3. Open **Kermack**, tab **vs Paper**: "That's the fitted curve printed in the 1927 paper over our exact simulation. The paper's curve is symmetric because it's an approximation; the real epidemic is skewed. That's the 6% the check flags."
 4. Optional: **Details → Ask** and click "What do the fixed points tell me?"
 
-## 4. Honesty (40 s)
+## 4. PDEs and honesty (40 s)
 
-1. Pick **"Numerical Solutions of Heat Diffusion..."** from the demo dropdown.
-   "This paper's model is a PDE. The app says so and explains why, instead of inventing an ODE."
-2. Pick **Kermack-McKendrick**. Open **Assumptions**.
-   "This 1927 paper never states its parameter values. Claude back-calculated them from the fitted curve, and every guess is listed here for a human to tick off."
+1. Upload `heat_rod_pde.pdf` live, or pick **Heat equation** from the demos if you want to save time.
+   "Earlier versions refused this paper because it's a PDE. Now it's turned into an ODE system on a grid and solved."
+   Show the **Heatmap**, then **Profile ▶** and press play.
+2. Pick **Vibrating string**: drag **c** up and watch the arrival-time check fail while the height check still passes. Speed changes when the pulse arrives, not how tall it is.
+3. Pick **Kermack-McKendrick** and open **Assumptions**.
+   "This 1927 paper never states its parameter values. Claude back-calculated them, and every guess is listed for a human to tick off."
 
 ## 5. What I learned about trusting AI output (30 s)
 
@@ -57,4 +59,4 @@ Two real failures from testing, both now caught by design:
 - **What if the extraction is wrong?** The confidence level, the assumptions list and the validation card are all there to catch it, and everything is editable in the browser.
 - **Which models?** Tested with Claude Sonnet 5.5. Opus works the same way at higher cost.
 - **Cost per paper?** About 40 to 60k input tokens (mostly the PDF) and 1 to 4k output tokens.
-- **What doesn't work?** PDEs, delay and stochastic models, no unit checking, and chaotic systems can only be validated on early-time quantities.
+- **What doesn't work?** 2D/3D PDEs, delay and stochastic models, shocks (central differences only), no unit checking, and chaotic systems can only be validated on early-time quantities.

@@ -1,0 +1,127 @@
+{
+  "title": "Vibrating string (built-in example, checked against the exact solution)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "pde1d",
+  "pde": {
+    "space_var": "x",
+    "x_min": 0.0,
+    "x_max": 1.0,
+    "n_grid": 101,
+    "fields": [
+      {
+        "name": "u",
+        "description": "String displacement",
+        "units": "length",
+        "initial": "exp(-200*(x - 0.3)**2)",
+        "left": {
+          "type": "dirichlet",
+          "value": "0"
+        },
+        "right": {
+          "type": "dirichlet",
+          "value": "0"
+        }
+      },
+      {
+        "name": "v",
+        "description": "String velocity du/dt",
+        "units": "length/time",
+        "initial": "0",
+        "left": {
+          "type": "dirichlet",
+          "value": "0"
+        },
+        "right": {
+          "type": "dirichlet",
+          "value": "0"
+        }
+      }
+    ],
+    "equations": [
+      {
+        "field": "u",
+        "rhs": "v"
+      },
+      {
+        "field": "v",
+        "rhs": "c**2*u_xx - gamma*v"
+      }
+    ]
+  },
+  "independent_var": "t",
+  "state_variables": [],
+  "parameters": [
+    {
+      "name": "c",
+      "description": "Wave speed",
+      "units": "length/time",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 3.0
+    },
+    {
+      "name": "gamma",
+      "description": "Damping",
+      "units": "1/time",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 2.0
+    }
+  ],
+  "equations": [],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 2.0,
+    "n_points": 201
+  },
+  "solver_hints": {
+    "stiff": true,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "model form",
+      "value": "u_tt = c^2 u_xx - gamma u_t written as two fields u, v",
+      "reason": "Second order in time becomes first order with a velocity field",
+      "reviewed": false
+    },
+    {
+      "target": "initial pulse",
+      "value": "Gaussian bump at x = 0.3, released from rest",
+      "reason": "Splits into two pulses travelling at speed c that reflect (inverted) off the fixed ends",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Time the right-moving half-pulse reaches x = 0.8 (exact: 0.5 / c)",
+      "expected_value": 0.5,
+      "units": "time",
+      "tolerance": 0.02,
+      "tolerance_reason": null,
+      "location_in_paper": "d'Alembert solution: each half travels at speed c",
+      "expression": "u",
+      "metric": "time_of_max",
+      "at_time": null,
+      "at_x": 0.8
+    },
+    {
+      "quantity": "Peak height of each half-pulse at x = 0.8 (exact: half the initial bump, 0.5)",
+      "expected_value": 0.5,
+      "units": "length",
+      "tolerance": 0.03,
+      "tolerance_reason": null,
+      "location_in_paper": "d'Alembert solution",
+      "expression": "u",
+      "metric": "max",
+      "at_time": null,
+      "at_x": 0.8
+    }
+  ],
+  "reference_curves": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. The checks follow from d'Alembert's solution, so they test the solver."
+  }
+}

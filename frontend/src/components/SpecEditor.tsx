@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ModelSpec, Parameter, ValidationMetric, ValidationTarget } from '../types'
+import type { BoundaryCondition, ModelSpec, PDEField, Parameter, ValidationMetric, ValidationTarget } from '../types'
 import { VALIDATION_METRICS } from '../types'
 import NumberField from './NumberField'
 
@@ -42,6 +42,7 @@ const NEW_TARGET: ValidationTarget = {
   expression: null,
   metric: 'max',
   at_time: null,
+  at_x: null,
 }
 
 export default function SpecEditor({ spec, edited, onChange, onRevert, onExport }: Props) {
@@ -63,13 +64,40 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     onChange({ ...spec, parameters: spec.parameters.map((q) => (q.name === name ? next : q)) })
   }
 
+  const isPde = spec.kind === 'pde1d' && spec.pde !== null
+  const setPdeEquation = (field: string, rhs: string) => {
+    if (!rhs || !spec.pde) return
+    onChange({ ...spec, pde: { ...spec.pde, equations: spec.pde.equations.map((e) => (e.field === field ? { ...e, rhs } : e)) } })
+  }
+  const setPdeField = (name: string, patch: Partial<PDEField>) => {
+    if (!spec.pde) return
+    onChange({ ...spec, pde: { ...spec.pde, fields: spec.pde.fields.map((f) => (f.name === name ? { ...f, ...patch } : f)) } })
+  }
+  const setBC = (f: PDEField, side: 'left' | 'right', patch: Partial<BoundaryCondition>) => {
+    const next = { ...f[side], ...patch }
+    // Periodic only makes sense on both ends; switching one end switches both.
+    if (patch.type === 'periodic') setPdeField(f.name, { left: { ...f.left, type: 'periodic' }, right: { ...f.right, type: 'periodic' } })
+    else if (f[side].type === 'periodic' && patch.type) {
+      const other = side === 'left' ? 'right' : 'left'
+      setPdeField(f.name, { [side]: next, [other]: { ...f[other], type: patch.type } } as Partial<PDEField>)
+    } else setPdeField(f.name, { [side]: next } as Partial<PDEField>)
+  }
+  const metrics = VALIDATION_METRICS.filter((m) => !(isPde && m === 'equilibrium_value'))
+
   const targets = spec.validation_targets
   const setTarget = (i: number, patch: Partial<ValidationTarget>) => {
     const next = { ...targets[i], ...patch }
     if (next.metric === 'value_at' && next.at_time === null) next.at_time = spec.time_span?.t_start ?? 0
     onChange({ ...spec, validation_targets: targets.map((t, j) => (j === i ? next : t)) })
   }
-  const addTarget = () => onChange({ ...spec, validation_targets: [...targets, { ...NEW_TARGET }] })
+  const addTarget = () =>
+    onChange({
+      ...spec,
+      validation_targets: [
+        ...targets,
+        { ...NEW_TARGET, at_x: isPde && spec.pde ? (spec.pde.x_min + spec.pde.x_max) / 2 : null },
+      ],
+    })
   const removeTarget = (i: number) =>
     onChange({ ...spec, validation_targets: targets.filter((_, j) => j !== i) })
 
@@ -80,15 +108,54 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
         the plots.
       </p>
 
-      <h3>Equations</h3>
-      {spec.equations.map((e) => (
-        <label key={e.state} className="edit-row">
-          <span className="mono edit-label">
-            d{e.state}/d{spec.independent_var} =
-          </span>
-          <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
-        </label>
-      ))}
+      {isPde && spec.pde ? (
+        <>
+          <h3>Equations</h3>
+          {spec.pde.equations.map((e) => (
+            <label key={e.field} className="edit-row">
+              <span className="mono edit-label">
+                ∂{e.field}/∂{spec.independent_var} =
+              </span>
+              <TextField value={e.rhs} onCommit={(v) => setPdeEquation(e.field, v)} />
+            </label>
+          ))}
+          {spec.pde.fields.map((f) => (
+            <div key={f.name} className="target-card">
+              <label className="edit-row">
+                <span className="mono edit-label">
+                  {f.name}({spec.pde!.space_var},0) =
+                </span>
+                <TextField value={f.initial} onCommit={(v) => v && setPdeField(f.name, { initial: v })} />
+              </label>
+              {(['left', 'right'] as const).map((side) => (
+                <div key={side} className="edit-row">
+                  <span className="small muted edit-label">{side}</span>
+                  <select value={f[side].type} onChange={(e) => setBC(f, side, { type: e.target.value as BoundaryCondition['type'] })}>
+                    <option value="dirichlet">fixed value</option>
+                    <option value="neumann">fixed slope</option>
+                    <option value="periodic">periodic</option>
+                  </select>
+                  {f[side].type !== 'periodic' && (
+                    <TextField value={f[side].value} onCommit={(v) => setBC(f, side, { value: v || '0' })} />
+                  )}
+                </div>
+              ))}
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <h3>Equations</h3>
+          {spec.equations.map((e) => (
+            <label key={e.state} className="edit-row">
+              <span className="mono edit-label">
+                d{e.state}/d{spec.independent_var} =
+              </span>
+              <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
+            </label>
+          ))}
+        </>
+      )}
 
       <h3>Parameters (default / min / max)</h3>
       {spec.parameters.map((p) => (
@@ -116,7 +183,7 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
             <label>
               <span className="small muted">measure</span>
               <select value={vt.metric ?? ''} onChange={(e) => setTarget(i, { metric: e.target.value as ValidationMetric })}>
-                {VALIDATION_METRICS.map((m) => (
+                {metrics.map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
@@ -127,6 +194,12 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
               <span className="small muted">of expression</span>
               <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget(i, { expression: v || null })} />
             </label>
+            {isPde && (
+              <label>
+                <span className="small muted">at position {spec.pde?.space_var}</span>
+                <NumberField value={vt.at_x ?? 0} onChange={(v) => setTarget(i, { at_x: v })} />
+              </label>
+            )}
             {vt.metric === 'value_at' && (
               <label>
                 <span className="small muted">at time</span>

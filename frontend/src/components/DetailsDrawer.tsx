@@ -101,7 +101,7 @@ export default function DetailsDrawer(props: Props) {
                       </div>
                       <div className="vrow-q">{c.label}</div>
                       <div className="muted small">
-                        {c.kind === 'digitized' ? 'digitised from' : 'formula printed in'} {c.source}. See the "vs
+                        {c.kind === 'digitized' ? 'Read off' : 'Closed-form formula from'} {c.source}. See the "vs
                         Paper" tab.
                       </div>
                     </div>

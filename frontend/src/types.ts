@@ -62,6 +62,7 @@ export interface ValidationTarget {
   expression: string | null
   metric: ValidationMetric | null
   at_time: number | null
+  at_x: number | null
 }
 
 export interface ValidationResult {
@@ -90,10 +91,35 @@ export interface Confidence {
   note: string
 }
 
+export interface BoundaryCondition {
+  type: 'dirichlet' | 'neumann' | 'periodic'
+  value: string
+}
+
+export interface PDEField {
+  name: string
+  description: string
+  units: string
+  initial: string
+  left: BoundaryCondition
+  right: BoundaryCondition
+}
+
+export interface PDESpec {
+  space_var: string
+  x_min: number
+  x_max: number
+  n_grid: number
+  fields: PDEField[]
+  equations: { field: string; rhs: string }[]
+}
+
 export interface ModelSpec {
   title: string
   extractable: boolean
   not_extractable_reason: string | null
+  kind: 'ode' | 'pde1d'
+  pde: PDESpec | null
   independent_var: string
   state_variables: StateVariable[]
   parameters: Parameter[]
@@ -124,6 +150,8 @@ export interface SimulateResponse {
   validations: ValidationResult[]
   analysis: AnalysisResult | null
   curves: CurveComparison[]
+  x: number[]
+  fields: Record<string, number[][]>
 }
 
 export interface ReferenceCurve {
@@ -132,6 +160,8 @@ export interface ReferenceCurve {
   points: [number, number][]
   kind: 'digitized' | 'formula'
   source: string
+  at_x?: number | null
+  at_time?: number | null
 }
 
 export interface CurveComparison {
@@ -147,6 +177,8 @@ export interface CurveComparison {
   paper_t: number[]
   paper_y: number[]
   sim_y: (number | null)[]
+  axis: 't' | 'x'
+  sim_axis: number[]
 }
 
 export interface FixedPoint {

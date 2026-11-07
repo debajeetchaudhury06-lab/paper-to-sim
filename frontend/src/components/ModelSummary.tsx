@@ -51,7 +51,56 @@ export default function ModelSummary({ spec, source }: Props) {
           </p>
         ))}
 
-      {spec.extractable ? (
+      {spec.extractable && spec.kind === 'pde1d' && spec.pde ? (
+        <>
+          <h3>Partial differential equations</h3>
+          <div className="equations">
+            {spec.pde.equations.map((e) => (
+              <div key={e.field} className="eq">
+                <span className="eq-lhs">
+                  ∂{e.field}/∂{tv}
+                </span>
+                <span className="eq-eq">=</span>
+                <span className="eq-rhs">{e.rhs}</span>
+              </div>
+            ))}
+          </div>
+          <p className="muted small">
+            {spec.pde.space_var} in [{spec.pde.x_min}, {spec.pde.x_max}], {spec.pde.n_grid} grid points. Subscripts are
+            space derivatives: u_x = ∂u/∂{spec.pde.space_var}, u_xx = ∂²u/∂{spec.pde.space_var}².
+          </p>
+
+          <h3>Fields, initial profiles and boundaries</h3>
+          <table className="vars">
+            <tbody>
+              {spec.pde.fields.map((f) => (
+                <tr key={f.name}>
+                  <td className="mono">{f.name}</td>
+                  <td>
+                    {f.description} <span className="muted">{f.units}</span>
+                    <div className="mono small">
+                      {f.name}({spec.pde!.space_var}, 0) = {f.initial}
+                    </div>
+                    <div className="small muted">
+                      left: {f.left.type}
+                      {f.left.type !== 'periodic' && ` = ${f.left.value}`} · right: {f.right.type}
+                      {f.right.type !== 'periodic' && ` = ${f.right.value}`}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {spec.parameters.map((p) => (
+                <tr key={p.name}>
+                  <td className="mono">{p.name}</td>
+                  <td>
+                    {p.description} <span className="muted">{p.units}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : spec.extractable ? (
         <>
           <h3>Equations</h3>
           <div className="equations">
