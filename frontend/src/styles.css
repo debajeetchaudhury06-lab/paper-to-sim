@@ -365,3 +365,189 @@ table.vars td:first-child {
   max-width: 560px;
   margin: 0.75rem auto 0;
 }
+
+/* ---------- validation ---------- */
+
+.validation {
+  border-left-width: 4px;
+}
+.validation.pass {
+  border-left-color: #16a34a;
+  background: #f0fdf4;
+}
+.validation.fail {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+.validation.neutral {
+  border-left-color: #9ca3af;
+  font-size: 0.9rem;
+}
+.validation p {
+  margin: 0.4rem 0 0;
+}
+.validation-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.verdict {
+  font-weight: 700;
+}
+.validation.pass .verdict {
+  color: #166534;
+}
+.validation.fail .verdict {
+  color: #991b1b;
+}
+.validation-numbers {
+  display: flex;
+  gap: 2rem;
+  margin-top: 0.6rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.validation-numbers .big {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-family: var(--mono);
+}
+.validation-what {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* ---------- editor ---------- */
+
+.editor > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+.editor > summary::before {
+  content: '▸';
+  color: var(--muted);
+}
+.editor[open] > summary::before {
+  content: '▾';
+}
+.badge-edited {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+input.text {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  width: 100%;
+  min-width: 0;
+}
+input.text.mono {
+  font-family: var(--mono);
+}
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+.edit-label {
+  font-size: 0.82rem;
+  white-space: nowrap;
+  min-width: 3.2rem;
+}
+.param-edit input.num {
+  min-width: 0;
+}
+.target-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.target-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.editor-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* ---------- assumptions ---------- */
+
+.assumption-list {
+  list-style: none;
+  padding-left: 0 !important;
+}
+.assumption-list label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.assumption-list input {
+  margin-top: 0.2rem;
+}
+.assumption-list .reason {
+  display: block;
+}
+.assumption-list li.reviewed > label > span {
+  opacity: 0.55;
+}
+
+/* ---------- phase 5 ---------- */
+
+.demo-select {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.5rem;
+}
+.status-card .status {
+  align-items: flex-start;
+}
+.stages {
+  margin: 0.75rem 0;
+  padding-left: 1.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.stages li {
+  margin-bottom: 0.2rem;
+}
+.stages li.done {
+  color: #16a34a;
+}
+.stages li.done::marker {
+  content: '✓  ';
+}
+.stages li.active {
+  color: var(--text);
+  font-weight: 600;
+}
+.status-card p {
+  margin: 0.5rem 0 0;
+}
+.repairs {
+  margin: 0.4rem 0;
+}
+.repairs summary {
+  cursor: pointer;
+  color: #3730a3;
+}
+.repairs pre {
+  white-space: pre-wrap;
+  font-size: 0.75rem;
+  margin: 0.2rem 0;
+  font-family: var(--mono);
+}
+.span-2 {
+  grid-column: span 2;
+}

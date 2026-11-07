@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, extractFromPdf, getPendulumExample, simulate } from './api'
+import { ApiError, extractFromPdf, getExample, simulate } from './api'
+import ExtractProgress from './components/ExtractProgress'
 import ModelSummary from './components/ModelSummary'
 import ParamSliders from './components/ParamSliders'
 import PhasePlot from './components/PhasePlot'
+import SpecEditor from './components/SpecEditor'
 import SpecLoader from './components/SpecLoader'
 import TimeSeriesPlot from './components/TimeSeriesPlot'
+import ValidationCard from './components/ValidationCard'
 import type { ModelSpec, SimulateResponse, SpecSource } from './types'
 
 const DEBOUNCE_MS = 150
@@ -24,11 +27,39 @@ function parseSpecText(text: string): ModelSpec {
   if (!obj || typeof obj !== 'object' || !('title' in obj) || !('confidence' in obj)) {
     throw new Error('This JSON does not look like a model spec (missing title or confidence).')
   }
-  return obj as ModelSpec
+  return normalizeSpec(obj as ModelSpec)
+}
+
+/** Fill in fields that specs saved before Phase 4 do not have. */
+function normalizeSpec(s: ModelSpec): ModelSpec {
+  return {
+    ...s,
+    assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
+    validation_target: s.validation_target
+      ? {
+          ...s.validation_target,
+          expression: s.validation_target.expression ?? null,
+          tolerance_reason: s.validation_target.tolerance_reason ?? null,
+          metric: s.validation_target.metric ?? null,
+          at_time: s.validation_target.at_time ?? null,
+        }
+      : null,
+  }
+}
+
+function slug(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 50) || 'model'
+  )
 }
 
 export default function App() {
   const [spec, setSpec] = useState<ModelSpec | null>(null)
+  const [originalSpec, setOriginalSpec] = useState<ModelSpec | null>(null)
   const [source, setSource] = useState<SpecSource | null>(null)
   const [params, setParams] = useState<Record<string, number>>({})
   const [initial, setInitial] = useState<Record<string, number>>({})
@@ -38,12 +69,16 @@ export default function App() {
   const [simError, setSimError] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
 
-  const [loading, setLoading] = useState<string | null>(null) // message while extracting / loading
+  const [loading, setLoading] = useState<string | null>(null) // message while loading an example
+  const [extracting, setExtracting] = useState<{ fileName: string; startedAt: number } | null>(null)
+  const extractCtrl = useRef<AbortController | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  const loadSpec = useCallback((s: ModelSpec, src: SpecSource) => {
+  const loadSpec = useCallback((raw: ModelSpec, src: SpecSource) => {
+    const s = normalizeSpec(raw)
     const d = defaultsOf(s)
     setSpec(s)
+    setOriginalSpec(s)
     setSource(src)
     setParams(d.params)
     setInitial(d.initial)
@@ -56,17 +91,25 @@ export default function App() {
   // ---------- loading ----------
 
   const handlePdf = async (file: File) => {
-    setLoading(`Reading ${file.name} with Claude. This usually takes 30 to 90 seconds...`)
+    const ctrl = new AbortController()
+    extractCtrl.current = ctrl
+    setExtracting({ fileName: file.name, startedAt: Date.now() })
     setLoadError(null)
     try {
-      const res = await extractFromPdf(file)
+      const res = await extractFromPdf(file, ctrl.signal)
       loadSpec(res.spec, { kind: 'pdf', fileName: file.name, meta: res })
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : String(err))
+      if ((err as Error).name === 'AbortError') setLoadError('Extraction cancelled.')
+      else setLoadError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(null)
+      if (extractCtrl.current === ctrl) {
+        extractCtrl.current = null
+        setExtracting(null)
+      }
     }
   }
+
+  const cancelExtraction = () => extractCtrl.current?.abort()
 
   const handleJson = async (file: File) => {
     setLoadError(null)
@@ -78,11 +121,11 @@ export default function App() {
     }
   }
 
-  const handleExample = async () => {
+  const handleExample = async (id: string) => {
     setLoading('Loading example...')
     setLoadError(null)
     try {
-      loadSpec(await getPendulumExample(), { kind: 'example', fileName: 'pendulum' })
+      loadSpec(await getExample(id), { kind: 'example', fileName: id })
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -93,6 +136,10 @@ export default function App() {
   // ---------- simulation (debounced, latest request wins) ----------
 
   const inflight = useRef<AbortController | null>(null)
+
+  // Ticking an assumption as reviewed changes the spec object but not the model,
+  // so key the effect on the model content only.
+  const simKey = spec ? JSON.stringify({ ...spec, assumptions: [] }) : ''
 
   useEffect(() => {
     if (!spec || !spec.extractable) return
@@ -118,7 +165,66 @@ export default function App() {
     }, DEBOUNCE_MS)
 
     return () => clearTimeout(timer)
-  }, [spec, params, initial, tEnd])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simKey, params, initial, tEnd])
+
+  // ---------- editing ----------
+
+  /** Apply an edited spec without resetting the user's slider positions. */
+  const updateSpec = (next: ModelSpec) => {
+    if (spec) {
+      setParams((cur) => {
+        const out: Record<string, number> = {}
+        for (const p of next.parameters) {
+          const before = spec.parameters.find((q) => q.name === p.name)
+          // A changed default moves the slider to it; otherwise keep the slider, clamped to the new range.
+          const v = before && before.default !== p.default ? p.default : (cur[p.name] ?? p.default)
+          out[p.name] = Math.min(p.max, Math.max(p.min, v))
+        }
+        return out
+      })
+    }
+    setSpec(next)
+  }
+
+  const toggleReviewed = (i: number) => {
+    if (!spec) return
+    setSpec({
+      ...spec,
+      assumptions: spec.assumptions.map((a, j) => (j === i ? { ...a, reviewed: !a.reviewed } : a)),
+    })
+  }
+
+  const exportSpec = () => {
+    if (!spec) return
+    const out: ModelSpec = {
+      ...spec,
+      parameters: spec.parameters.map((p) => ({ ...p, default: params[p.name] ?? p.default })),
+      state_variables: spec.state_variables.map((s) => ({ ...s, initial_value: initial[s.name] ?? s.initial_value })),
+      time_span: spec.time_span ? { ...spec.time_span, t_end: tEnd } : null,
+    }
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${slug(spec.title)}.spec.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const revertEdits = () => {
+    if (!originalSpec) return
+    const d = defaultsOf(originalSpec)
+    setSpec(originalSpec)
+    setParams(d.params)
+    setInitial(d.initial)
+    setTEnd(d.tEnd)
+  }
+
+  // Reviewed ticks alone do not count as editing the model.
+  const strip = (s: ModelSpec | null) =>
+    s && JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) })
+  const edited = spec !== null && strip(spec) !== strip(originalSpec)
 
   const resetValues = () => {
     if (!spec) return
@@ -139,7 +245,20 @@ export default function App() {
 
       <div className="layout">
         <aside className="sidebar">
-          <SpecLoader busy={loading !== null} onPdf={handlePdf} onJson={handleJson} onExample={handleExample} />
+          <SpecLoader
+            busy={loading !== null || extracting !== null}
+            onPdf={handlePdf}
+            onJson={handleJson}
+            onExample={handleExample}
+          />
+
+          {extracting && (
+            <ExtractProgress
+              fileName={extracting.fileName}
+              startedAt={extracting.startedAt}
+              onCancel={cancelExtraction}
+            />
+          )}
 
           {loading && (
             <div className="card status">
@@ -161,16 +280,27 @@ export default function App() {
             />
           )}
 
-          {spec && source && <ModelSummary spec={spec} source={source} />}
+          {spec?.extractable && (
+            <SpecEditor
+              key={originalSpec?.title}
+              spec={spec}
+              edited={edited}
+              onChange={updateSpec}
+              onRevert={revertEdits}
+              onExport={exportSpec}
+            />
+          )}
+
+          {spec && source && <ModelSummary spec={spec} source={source} onToggleReviewed={toggleReviewed} />}
         </aside>
 
         <main className="main">
-          {!spec && !loading && (
+          {!spec && !loading && !extracting && (
             <div className="card empty">
               <h2>No model loaded</h2>
               <p className="muted">
                 Upload a paper whose core model is a system of ODEs (oscillators, Lorenz, SIR, predator-prey, simple
-                circuits), load a saved spec, or start with the pendulum example.
+                circuits), load a saved spec, or open one of the demo models.
               </p>
             </div>
           )}
@@ -195,6 +325,7 @@ export default function App() {
 
               {result && (
                 <div className={simulating ? 'plots stale' : 'plots'}>
+                  <ValidationCard spec={spec} validation={result.validation} />
                   <TimeSeriesPlot spec={spec} result={result} />
                   {spec.state_variables.length >= 2 && <PhasePlot spec={spec} result={result} />}
                 </div>

@@ -14,6 +14,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_POINTS = 5000
+LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 # Names that would clash with whitelisted functions, plus pi.
@@ -121,14 +122,62 @@ class Assumption(BaseModel):
     target: str = Field(description="What this applies to, e.g. 'initial value of theta'")
     value: str = Field(description="The assumed value or choice")
     reason: str
+    reviewed: bool = Field(
+        default=False, description="Set by the user in the app after checking it. Always false when extracting."
+    )
+
+
+class ValidationMetric(str, Enum):
+    max = "max"
+    min = "min"
+    time_of_max = "time_of_max"
+    time_of_min = "time_of_min"
+    first_local_max = "first_local_max"
+    time_of_first_local_max = "time_of_first_local_max"
+    final_value = "final_value"
+    value_at = "value_at"
 
 
 class ValidationTarget(BaseModel):
-    quantity: str = Field(description="What is being compared, e.g. 'period of small oscillations'")
+    quantity: str = Field(description="What is being compared, in words, e.g. 'peak number of infected'")
     expected_value: Optional[float] = None
     units: str = ""
-    tolerance: Optional[float] = Field(default=None, description="Relative tolerance, e.g. 0.05 for 5%")
+    tolerance: Optional[float] = Field(
+        default=None,
+        description="Relative tolerance matching the paper's printed precision, e.g. 0.01. Absolute if "
+        "expected_value is 0. Above 0.05 requires tolerance_reason.",
+    )
+    tolerance_reason: Optional[str] = Field(
+        default=None,
+        description="Required if tolerance > 0.05: why the paper's own number is that imprecise "
+        "(e.g. read off a coarse plot). Never use it to cover a known model mismatch.",
+    )
     location_in_paper: str = ""
+    expression: Optional[str] = Field(
+        default=None,
+        description="What to measure on the simulated trajectory: a state name ('I') or an expression of "
+        "states, parameters and t ('l*y', 'X**2 + Y**2'). Same rules as equation rhs.",
+    )
+    metric: Optional[ValidationMetric] = Field(
+        default=None,
+        description="How to reduce the expression over time: max, min, time_of_max, time_of_min, "
+        "first_local_max, time_of_first_local_max, final_value, value_at (needs at_time)",
+    )
+    at_time: Optional[float] = Field(default=None, description="Only for metric value_at")
+
+    @model_validator(mode="after")
+    def _at_time(self) -> "ValidationTarget":
+        if self.metric == ValidationMetric.value_at and self.at_time is None:
+            raise ValueError("validation metric value_at needs at_time")
+        if self.tolerance is not None and self.tolerance < 0:
+            raise ValueError("validation tolerance must be >= 0")
+        if self.tolerance is not None and self.tolerance > LOOSE_TOLERANCE and not (self.tolerance_reason or "").strip():
+            raise ValueError(
+                f"validation tolerance {self.tolerance} is above {LOOSE_TOLERANCE}; give tolerance_reason "
+                "explaining why the paper's number is that imprecise, or use a tighter tolerance. If the "
+                "simulation is expected to differ from the paper, say so in the confidence note instead."
+            )
+        return self
 
 
 class ConfidenceLevel(str, Enum):
@@ -213,6 +262,21 @@ class SimulateRequest(BaseModel):
     n_points: Optional[int] = Field(default=None, ge=2, le=MAX_POINTS)
 
 
+class ValidationResult(BaseModel):
+    checkable: bool
+    note: str = ""
+    metric: Optional[str] = None
+    expression: Optional[str] = None
+    expected: Optional[float] = None
+    computed: Optional[float] = None
+    error: Optional[float] = Field(default=None, description="Relative error, or absolute if expected is 0")
+    error_kind: Optional[str] = Field(default=None, description="'relative' or 'absolute'")
+    tolerance: Optional[float] = None
+    loose_tolerance: bool = False
+    tolerance_reason: Optional[str] = None
+    passed: Optional[bool] = None
+
+
 class SimulateResponse(BaseModel):
     success: bool
     message: str
@@ -220,6 +284,7 @@ class SimulateResponse(BaseModel):
     states: dict[str, list[float]]
     params_used: dict[str, float]
     initial_used: dict[str, float]
+    validation: Optional[ValidationResult] = None
 
 
 class TokenUsage(BaseModel):
@@ -233,3 +298,12 @@ class ExtractResponse(BaseModel):
     model: str
     usage: TokenUsage
     warnings: list[str] = Field(default_factory=list)
+    attempt_errors: list[str] = Field(
+        default_factory=list, description="What went wrong on earlier attempts that Claude then fixed"
+    )
+
+
+class ExampleInfo(BaseModel):
+    id: str
+    title: str
+    extractable: bool

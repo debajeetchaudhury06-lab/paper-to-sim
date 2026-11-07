@@ -209,3 +209,46 @@ def test_seir_names_E_and_I_allowed():
     total = res.states["S"] + res.states["E"] + res.states["I"] + res.states["R"]
     assert np.allclose(total, 1.0, atol=1e-6)  # population conserved
     assert res.states["I"].max() > 0.05  # an epidemic actually happened
+
+
+def test_solver_timeout(monkeypatch):
+    # Van der Pol with mu = 1e5 is extremely stiff; RK45 crawls. With a tiny
+    # time budget the solve must stop with a clear message instead of hanging.
+    import app.solver as solver_mod
+
+    monkeypatch.setattr(solver_mod, "SOLVE_TIMEOUT_S", 0.3)
+    spec = ModelSpec.model_validate(
+        {
+            "title": "stiff van der Pol",
+            "state_variables": [{"name": "x", "initial_value": 2.0}, {"name": "v", "initial_value": 0.0}],
+            "parameters": [{"name": "mu", "default": 1e5, "min": 1, "max": 1e6}],
+            "equations": [{"state": "x", "rhs": "v"}, {"state": "v", "rhs": "mu*(1 - x**2)*v - x"}],
+            "time_span": {"t_start": 0, "t_end": 3000, "n_points": 200},
+            "confidence": {"level": "high"},
+        }
+    )
+    import time
+
+    start = time.monotonic()
+    with pytest.raises(SimulationError, match="stopped after .*stiff"):
+        simulate(spec)
+    assert time.monotonic() - start < 3
+
+
+def test_examples_endpoint():
+    items = client.get("/examples").json()
+    ids = {i["id"] for i in items}
+    assert {"pendulum", "lorenz1963", "sir_prodanov", "kermack1927", "heat_rod_pde"} <= ids
+    assert client.get("/examples/lorenz1963").json()["title"].startswith("Deterministic")
+    assert client.get("/examples/nope").status_code == 404
+
+
+def test_all_examples_pass_their_validation():
+    from app.main import EXAMPLES
+    from app.validation import validate
+
+    for name, spec in EXAMPLES.items():
+        if not spec.extractable or spec.validation_target is None:
+            continue
+        r = validate(spec, simulate(spec))
+        assert r.checkable and r.passed, (name, r)

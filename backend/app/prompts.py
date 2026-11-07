@@ -22,7 +22,7 @@ _RESERVED = ", ".join(sorted(RESERVED_NAMES))
 
 SYSTEM_PROMPT = f"""You are a careful physicist extracting the core mathematical model from a research paper so it can be simulated numerically.
 
-Your output is consumed by a program, not a person. It will be validated strictly and solved with scipy.integrate.solve_ivp. You do not write code. You only fill in the spec through the {TOOL_NAME} tool.
+Your output is consumed by a program, not a person. It will be validated strictly and solved with scipy.integrate.solve_ivp. You do not write code. You only fill in the spec through the {TOOL_NAME} tool, and you must always end by calling it exactly once. A reply without that tool call is discarded.
 
 WHAT COUNTS AS EXTRACTABLE
 - The core model must be a system of ordinary differential equations in one independent variable (usually time), with a finite number of state variables.
@@ -57,8 +57,18 @@ TIME SPAN AND SOLVER
 - Set solver_hints.stiff=true if timescales differ by orders of magnitude (e.g. fast chemistry with slow transport). Leave method null unless you have a reason.
 
 VALIDATION TARGET
-- Pick one concrete numeric result the paper reports that this simulation should reproduce: a period, a peak value, the time of a peak, a final size, a fixed point, an equilibrium population, etc.
-- Give expected_value as a number, its units, a relative tolerance (e.g. 0.05), and location_in_paper (section, equation, table or figure).
+- Pick one concrete numeric result the paper reports that this simulation, run with the default values, should reproduce: a peak value, the time of a peak, a final size, an equilibrium value, a value at a given time, etc.
+- expected_value must be a number printed in the paper itself (text, table, figure caption, or clearly readable from a labelled figure). Never compute it yourself from the model or from a formula in the paper: a value derived from the same equations makes the check circular and proves nothing.
+- Choose the parameter defaults and initial conditions from the configuration that reported number belongs to, even if the paper's main fitting section uses something else. Record that choice as an assumption.
+- The app computes it automatically, so you must say exactly what to measure:
+  - expression: a state name or an expression of states, parameters and t, with the same rules as equation rhs (e.g. "I", "l*y", "X**2 + Y**2").
+  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at. For value_at also give at_time.
+- Make sure the time span covers the event (e.g. t_end beyond the peak).
+- Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
+- Give expected_value as a number, its units, a relative tolerance, and location_in_paper (section, equation, table or figure).
+- The tolerance must reflect how precisely the paper states the number, not how well you expect the simulation to match. A value printed as 48.3 supports roughly 0.002 to 0.01; a value read off a plot may need 0.05. Above 0.05 you must give tolerance_reason.
+- Never widen the tolerance to make a known discrepancy pass. If you expect the exact ODE to differ from the paper's number (e.g. the paper used an approximation), keep the honest tolerance, explain the expected gap in the confidence note, or pick a more robust quantity (e.g. the time of a peak instead of its height).
+- Leave every assumption's reviewed field false.
 - If the paper reports no usable number, set validation_target to null and explain in the confidence note.
 
 CONFIDENCE
@@ -70,7 +80,13 @@ CONFIDENCE
 
 USER_PROMPT = (
     "Extract the core ODE model from this paper and submit it with the "
-    f"{TOOL_NAME} tool. Follow every rule in the instructions."
+    f"{TOOL_NAME} tool. Follow every rule in the instructions. "
+    f"Respond only with the {TOOL_NAME} call, no prose."
+)
+
+NO_TOOL_PROMPT = (
+    f"You replied without calling {TOOL_NAME}. The program reading your answer only accepts that tool call. "
+    f"Call {TOOL_NAME} now with the complete spec (or extractable=false with a reason)."
 )
 
 
@@ -90,7 +106,8 @@ def chat_prompt(schema: dict[str, Any]) -> str:
     tool call, and embeds the schema so the output matches ModelSpec.
     """
     rules = SYSTEM_PROMPT.replace(
-        f"You do not write code. You only fill in the spec through the {TOOL_NAME} tool.",
+        f"You do not write code. You only fill in the spec through the {TOOL_NAME} tool, and you must always "
+        "end by calling it exactly once. A reply without that tool call is discarded.",
         "You do not write code. You reply with one JSON object that matches the schema below.",
     )
     return (

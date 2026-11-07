@@ -36,14 +36,46 @@ export interface Assumption {
   target: string
   value: string
   reason: string
+  reviewed: boolean
 }
+
+export const VALIDATION_METRICS = [
+  'max',
+  'min',
+  'time_of_max',
+  'time_of_min',
+  'first_local_max',
+  'time_of_first_local_max',
+  'final_value',
+  'value_at',
+] as const
+export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
 
 export interface ValidationTarget {
   quantity: string
   expected_value: number | null
   units: string
   tolerance: number | null
+  tolerance_reason: string | null
   location_in_paper: string
+  expression: string | null
+  metric: ValidationMetric | null
+  at_time: number | null
+}
+
+export interface ValidationResult {
+  checkable: boolean
+  note: string
+  metric: string | null
+  expression: string | null
+  expected: number | null
+  computed: number | null
+  error: number | null
+  error_kind: 'relative' | 'absolute' | null
+  tolerance: number | null
+  loose_tolerance: boolean
+  tolerance_reason: string | null
+  passed: boolean | null
 }
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low'
@@ -83,6 +115,7 @@ export interface SimulateResponse {
   states: Record<string, number[]>
   params_used: Record<string, number>
   initial_used: Record<string, number>
+  validation: ValidationResult | null
 }
 
 export interface ExtractResponse {
@@ -91,6 +124,13 @@ export interface ExtractResponse {
   model: string
   usage: { input_tokens: number; output_tokens: number }
   warnings: string[]
+  attempt_errors: string[]
+}
+
+export interface ExampleInfo {
+  id: string
+  title: string
+  extractable: boolean
 }
 
 /** Where the currently loaded spec came from. */

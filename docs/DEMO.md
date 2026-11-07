@@ -1,0 +1,53 @@
+# Demo script (about 3 minutes)
+
+## Before you start
+
+- Backend running (`uvicorn app.main:app --reload`), frontend running (`npm run dev`), browser open at http://localhost:5173.
+- Check credits in the Console. Do one throwaway extraction 10 minutes before, so you know the key works on the venue Wi-Fi.
+- Have `papers/lorenz1963.pdf` ready in a folder you can reach quickly from the file picker.
+- Fallback if the API or Wi-Fi fails: every step below also works from the **"Or open a saved demo model"** dropdown. Say "here's the result I extracted earlier" and carry on.
+
+## 1. The problem (20 s)
+
+"Papers give you equations and a few static plots. To explore the model yourself you have to rebuild it: find the equations, sort parameters from variables, guess what the paper leaves out, write a solver, and check you got it right. That's hours per paper."
+
+## 2. Live extraction (60 s)
+
+1. Click **Upload paper (PDF)** and choose `lorenz1963.pdf`.
+2. While it runs (30 to 60 s), explain what's happening:
+   - "Claude is reading the PDF directly, equations and tables included."
+   - "It doesn't write code. It fills in a structured spec through a tool, and the schema comes straight from my Pydantic models."
+   - "Every spec gets validated, compiled and test-solved. If anything fails, the exact error goes back to Claude to fix."
+3. When it loads, point at:
+   - the **equations** (Lorenz's eqs. 25 to 27)
+   - the **green card**: paper 48.3, simulation 48.35. "That number is printed in Table 2 of a 1963 paper, and Claude even worked out that the table prints values ×10."
+   - the **3D attractor** (drag to rotate)
+
+## 3. Explore and break it (30 s)
+
+1. Drag **r** from 28 down to about 12. The attractor collapses to a fixed point and the card turns **red**.
+   "Below about 24.7 the convection settles down. The check fails because we're no longer at the paper's parameters, which is exactly what it should do."
+2. Click **Reset**: green again.
+
+## 4. Honesty (40 s)
+
+1. Pick **"Numerical Solutions of Heat Diffusion..."** from the demo dropdown.
+   "This paper's model is a PDE. The app says so and explains why, instead of inventing an ODE."
+2. Pick **Kermack-McKendrick**. Open **Assumptions**.
+   "This 1927 paper never states its parameter values. Claude back-calculated them from the fitted curve, and every guess is listed here for a human to tick off."
+
+## 5. What I learned about trusting AI output (30 s)
+
+Two real failures from testing, both now caught by design:
+- "On the SIR paper, the first run computed its own 'expected' value from the paper's formula. It passed, but it was checking the model against itself. Now the target must be a number printed in the paper."
+- "On Kermack, the model knew its answer would be 6% off and set a 10% tolerance so it would pass. Now loose tolerances need a written reason and get flagged."
+
+"The design principle: Claude does the reading and understanding, and deterministic code does the checking, so you can see exactly why to trust a result."
+
+## Likely questions
+
+- **Why not let Claude write Python?** Safety (no arbitrary code runs), reproducibility, and errors land in a validator instead of hiding inside generated code.
+- **What if the extraction is wrong?** The confidence level, the assumptions list and the validation card are all there to catch it, and everything is editable in the browser.
+- **Which models?** Tested with Claude Sonnet 5.5. Opus works the same way at higher cost.
+- **Cost per paper?** About 40 to 60k input tokens (mostly the PDF) and 1 to 4k output tokens.
+- **What doesn't work?** PDEs, delay and stochastic models, no unit checking, and chaotic systems can only be validated on early-time quantities.

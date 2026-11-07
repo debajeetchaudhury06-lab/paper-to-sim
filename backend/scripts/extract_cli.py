@@ -36,6 +36,7 @@ from app.extractor import (  # noqa: E402
 from app.prompts import chat_prompt  # noqa: E402
 from app.schemas import ModelSpec  # noqa: E402
 from app.solver import SimulationError, simulate  # noqa: E402
+from app.validation import validate  # noqa: E402
 
 
 def load_pasted_json(path: Path) -> dict:
@@ -83,6 +84,17 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print("\nsimulation OK, final values:")
         for name, arr in sim.states.items():
             print(f"  {name}(t_end) = {arr[-1]:.6g}   max = {arr.max():.6g}")
+        v = validate(spec, sim)
+        if v is None:
+            print("\nvalidation: no target")
+        elif not v.checkable:
+            print(f"\nvalidation: not checkable ({v.note})")
+        else:
+            verdict = "PASS" if v.passed else "FAIL"
+            print(
+                f"\nvalidation: {verdict}  {v.metric}({v.expression}) = {v.computed:.6g}, "
+                f"paper {v.expected:.6g}, {v.error_kind} error {v.error:.2%} (tol {v.tolerance:.2%})"
+            )
     except SimulationError as exc:
         print(f"\nsimulation failed: {exc}")
 
@@ -121,12 +133,30 @@ def run_live(pdf: Path, model: str | None) -> int:
             print(e)
         return 2
 
-    out = pdf.with_suffix(".spec.json")
-    out.write_text(res.spec.model_dump_json(indent=2))
+    # Save first, but never lose a paid extraction to a file problem.
+    out = save_spec(pdf.with_suffix(".spec.json"), res.spec.model_dump_json(indent=2))
+
     print(f"\nmodel: {res.model} | attempts: {res.attempts} | tokens in/out: {res.input_tokens}/{res.output_tokens}")
+    for err in res.attempt_errors:
+        print(f"  fixed after: {err.splitlines()[0]}")
     print_summary(res.spec, res.warnings)
-    print(f"\nsaved: {out}")
+    print(f"\nsaved: {out}" if out else "\nNOT SAVED: see the message above; the spec JSON is printed below.")
+    if not out:
+        print(res.spec.model_dump_json(indent=2))
     return 0
+
+
+def save_spec(path: Path, text: str) -> Path | None:
+    """Write the spec; on failure try a .recovered.json next to it, then give up gracefully."""
+    for target in (path, path.with_name(path.name.replace(".spec.json", ".spec.recovered.json"))):
+        try:
+            target.write_text(text)
+            if target != path:
+                print(f"could not write {path.name}, saved to {target.name} instead")
+            return target
+        except OSError as exc:
+            print(f"could not write {target}: {exc}")
+    return None
 
 
 def main() -> int:

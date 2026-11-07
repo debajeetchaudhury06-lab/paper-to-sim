@@ -1,0 +1,20 @@
+{
+  "title": "Numerical Solutions of Heat Diffusion Equation Over One Dimensional Rod Region (Makhtoumi, IJSAT 2017)",
+  "extractable": false,
+  "not_extractable_reason": "The core model is the 1D heat diffusion PDE dU/dt = k d2U/dx2 on a rod with Dirichlet boundary conditions U(0,t)=U(L,t)=0 and initial condition U(x,0)=sin(x) (Eqs. 2, 8, 34-36). The paper compares a Fourier series exact solution, a finite difference scheme (applied only to the steady-state boundary value problem u_xx = sin(x), Eqs. 12-20) and a homotopy perturbation series (Eqs. 37-48). There is no finite system of time ODEs in the paper. A single Fourier mode reduction (da/dt = -k*a) would be trivial, the paper never states it as a model, and the domain length L and diffusivity k are never given numerically, so building one would mean making the model up rather than extracting it.",
+  "independent_var": "t",
+  "state_variables": [],
+  "parameters": [],
+  "equations": [],
+  "time_span": null,
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [],
+  "validation_target": null,
+  "confidence": {
+    "level": "high",
+    "note": "The paper clearly gives the model as a parabolic PDE (the 1D heat equation) and solves it with HPM, Fourier series and FDM. It is not an ODE system, so it is out of scope. Table 1 reports U at t=0.1 for x=0.25, 0.5, 0.75, but k and L are unspecified and the listed exact values look inconsistent (x=0.25 and x=0.75 share the same value), so no reliable validation number exists anyway."
+  }
+}

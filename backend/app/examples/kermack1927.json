@@ -1,0 +1,131 @@
+{
+  "title": "Kermack-McKendrick (1927) constant-rate SIR epidemic model, fitted to the 1905-06 Bombay plague",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "Number of susceptible (uninfected) individuals",
+      "units": "individuals",
+      "initial_value": 32016.0
+    },
+    {
+      "name": "y",
+      "description": "Number of infected (infective) individuals",
+      "units": "individuals",
+      "initial_value": 1.978
+    },
+    {
+      "name": "z",
+      "description": "Cumulative number removed by recovery or death",
+      "units": "individuals",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "kappa",
+      "description": "Infectivity (mass-action transmission) rate, constant phi(theta) = kappa",
+      "units": "1/(individual*week)",
+      "default": 0.000074934,
+      "min": 0.000015,
+      "max": 0.000375
+    },
+    {
+      "name": "l",
+      "description": "Removal rate (recovery plus death), constant psi(theta) = l",
+      "units": "1/week",
+      "default": 2.0,
+      "min": 0.4,
+      "max": 10.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "-kappa*x*y"
+    },
+    {
+      "state": "y",
+      "rhs": "kappa*x*y - l*y"
+    },
+    {
+      "state": "z",
+      "rhs": "l*y"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 40.0,
+    "n_points": 2000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "model form",
+      "value": "Constant-rate special case (Section B, eq. 29) of the general integral-equation model",
+      "reason": "The paper's general model has infectivity and removal rates depending on age of infection (integral equations). It reduces to this ODE system when phi = kappa and psi = l are constants, which is the case the paper fits to the Bombay plague data.",
+      "reviewed": false
+    },
+    {
+      "target": "time unit",
+      "value": "weeks",
+      "reason": "The Bombay plague fit dz/dt = 890 sech^2(0.2 t - 3.4) uses deaths per week and t in weeks.",
+      "reviewed": false
+    },
+    {
+      "target": "removal rate l",
+      "value": "2.0 per week (mean infectious period 3.5 days)",
+      "reason": "The paper never states kappa, l, x0, y0 numerically. The fitted curve gives only three constants (amplitude 890, rate 0.2, phase 3.4) for four unknowns, so one must be fixed. l = 2/week is a plausible infectious period for plague in rats and keeps kappa*z/l moderately small so the paper's series approximation stays reasonable.",
+      "reviewed": false
+    },
+    {
+      "target": "kappa, x0, y0",
+      "value": "kappa = 7.4934e-5 per individual per week, x0 = 32016, y0 = 1.978",
+      "reason": "Back-calculated from eq. 31: dz/dt = (l^3 alpha^2/(2 kappa^2 x0)) sech^2(alpha*l*t/2 - phi), with alpha*l/2 = 0.2, l^3 alpha^2/(2 kappa^2 x0) = 890, phi = 3.4 = atanh((kappa*x0/l - 1)/alpha), and alpha^2 = (kappa*x0/l - 1)^2 + 2*x0*y0*kappa^2/l^2. Gives R0 = kappa*x0/l about 1.2.",
+      "reviewed": false
+    },
+    {
+      "target": "initial value of z",
+      "value": "0",
+      "reason": "The paper assumes z0 = 0 in deriving eq. 30-31.",
+      "reviewed": false
+    },
+    {
+      "target": "interpretation of deaths",
+      "value": "dz/dt taken as the weekly death count",
+      "reason": "The paper states 80 to 90 percent of plague cases were fatal, so removals approximate deaths; it also treats human plague as a reflection of rat plague.",
+      "reviewed": false
+    },
+    {
+      "target": "time span",
+      "value": "0 to 40 weeks",
+      "reason": "The data span about 31 weeks (Dec 17, 1905 to Jul 21, 1906); 40 weeks shows the full wave and its tail.",
+      "reviewed": false
+    },
+    {
+      "target": "approximation mismatch",
+      "value": "Exact ODE peak dz/dt about 944/week at about 17.4 weeks vs the paper's approximate 890/week at 17 weeks",
+      "reason": "The paper's closed form comes from a second-order expansion of exp(-kappa*z/l); the exact ODE with these back-calculated parameters gives a slightly higher, slightly later peak.",
+      "reviewed": false
+    }
+  ],
+  "validation_target": {
+    "quantity": "time of peak removal (death) rate dz/dt, equal to 3.4/0.2 from the fitted sech^2 curve",
+    "expected_value": 17.0,
+    "units": "weeks",
+    "tolerance": 0.05,
+    "location_in_paper": "Section B (Constant Rates), eq. 31 and the Bombay plague chart: dz/dt = 890 sech^2(0.2t - 3.4)",
+    "expression": "l*y",
+    "metric": "time_of_max",
+    "at_time": null
+  },
+  "confidence": {
+    "level": "medium",
+    "note": "The ODE system (eq. 29) is stated explicitly and is clean. The paper gives no direct numerical values for kappa, l, x0 or y0, only the fitted approximate curve 890 sech^2(0.2t - 3.4). Parameters were back-calculated from eq. 31 after fixing l = 2/week, which is a free choice. The peak time (17 weeks) holds up well under that choice. The peak height (890/week) is about 6 percent off in the exact ODE because the paper's formula is a series approximation."
+  }
+}

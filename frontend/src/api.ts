@@ -1,4 +1,4 @@
-import type { ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
+import type { ExampleInfo, ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
 
 // Vite proxies /api to the FastAPI server (see vite.config.ts).
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
@@ -61,12 +61,16 @@ export function simulate(body: SimulateRequest, signal?: AbortSignal): Promise<S
   })
 }
 
-export function extractFromPdf(file: File): Promise<ExtractResponse> {
+export function extractFromPdf(file: File, signal?: AbortSignal): Promise<ExtractResponse> {
   const form = new FormData()
   form.append('file', file)
-  return request('/extract', { method: 'POST', body: form })
+  return request('/extract', { method: 'POST', body: form, signal })
 }
 
-export function getPendulumExample(): Promise<ModelSpec> {
-  return request('/examples/pendulum', { method: 'GET' })
+export function listExamples(): Promise<ExampleInfo[]> {
+  return request('/examples', { method: 'GET' })
+}
+
+export function getExample(id: string): Promise<ModelSpec> {
+  return request(`/examples/${encodeURIComponent(id)}`, { method: 'GET' })
 }

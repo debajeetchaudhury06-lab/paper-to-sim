@@ -76,27 +76,32 @@
     {
       "target": "model form",
       "value": "Equations (25)-(27) of the paper in dimensionless time tau, written here with t as the independent variable",
-      "reason": "The paper truncates the Rayleigh convection PDEs (17)-(18) to three Fourier modes, giving the three-variable ODE system it integrates numerically; the PDE origin is not part of the simulated model"
+      "reason": "The paper truncates the Rayleigh convection PDEs (17)-(18) to three Fourier modes, giving the three-variable ODE system it integrates numerically; the PDE origin is not part of the simulated model",
+      "reviewed": false
     },
     {
       "target": "time span",
       "value": "t_end = 60 (dimensionless)",
-      "reason": "The paper reports the first 6000 iterations with time step 0.01, i.e. dimensionless time 0 to 60, which covers the early transient, the growing oscillations near steady convection, and the onset of irregular switching near step 1650 (t about 16.5)"
+      "reason": "The paper reports the first 6000 iterations with time step 0.01, i.e. dimensionless time 0 to 60, which covers the early transient, the growing oscillations near steady convection, and the onset of irregular switching near step 1650 (t about 16.5)",
+      "reviewed": false
     },
     {
       "target": "integration scheme",
       "value": "scipy solve_ivp adaptive integrator instead of the paper's double-approximation (Heun-type) scheme with dt = 0.01",
-      "reason": "The specific numerical scheme is not part of the model. Because the flow is chaotic, trajectories will diverge from the paper's Table 2 after roughly t = 15 to 20, so only early-time values are expected to match exactly"
+      "reason": "The specific numerical scheme is not part of the model. Because the flow is chaotic, trajectories will diverge from the paper's Table 2 after roughly t = 15 to 20, so only early-time values are expected to match exactly",
+      "reviewed": false
     },
     {
       "target": "parameter slider ranges",
       "value": "sigma 2 to 50, r 0.5 to 140, b 0.533 to 13.33",
-      "reason": "Roughly 0.2x to 5x the defaults; r range spans the no-convection regime (r < 1), stable steady convection (1 < r < 24.74) and the chaotic regime the paper studies"
+      "reason": "Roughly 0.2x to 5x the defaults; r range spans the no-convection regime (r < 1), stable steady convection (1 < r < 24.74) and the chaotic regime the paper studies",
+      "reviewed": false
     },
     {
       "target": "default value of b",
       "value": "8/3 written as 2.6666666666666665",
-      "reason": "The paper sets a^2 = 1/2 so b = 4/(1+a^2) = 8/3; JSON requires a decimal number"
+      "reason": "The paper sets a^2 = 1/2 so b = 4/(1+a^2) = 8/3; JSON requires a decimal number",
+      "reviewed": false
     }
   ],
   "validation_target": {
@@ -104,7 +109,10 @@
     "expected_value": 48.3,
     "units": "dimensionless",
     "tolerance": 0.02,
-    "location_in_paper": "Section 7, Table 1 and Table 2 (first row: N = 0045, Z printed as 0483, values scaled by 10)"
+    "location_in_paper": "Section 7, Table 1 and Table 2 (first row: N = 0045, Z printed as 0483, values scaled by 10)",
+    "expression": "Z",
+    "metric": "first_local_max",
+    "at_time": null
   },
   "confidence": {
     "level": "high",

@@ -4,8 +4,10 @@ Flow:
 1. PDF goes in as a base64 document block, so Claude reads the real equations,
    tables and captions instead of our own lossy text extraction.
 2. One tool, submit_model_spec, whose input schema is generated from the
-   Pydantic ModelSpec. tool_choice forces Claude to call it, so the reply is
-   always JSON in our shape, never free text.
+   Pydantic ModelSpec. Claude is told to answer only by calling it, so the
+   reply is JSON in our shape. tool_choice stays "auto": newer models
+   (e.g. Sonnet 5.5) reject forced tool use. If Claude answers in text
+   instead, that counts as a failed attempt and it is told to call the tool.
 3. The tool input is validated with Pydantic and the equations are compiled
    with the Phase 1 safe parser.
 4. If that fails, the exact error goes back to Claude as a tool_result and it
@@ -26,13 +28,13 @@ import anthropic
 from pydantic import ValidationError
 
 from .parser import ParseError
-from .prompts import SYSTEM_PROMPT, TOOL_DESCRIPTION, TOOL_NAME, USER_PROMPT, repair_prompt
+from .prompts import NO_TOOL_PROMPT, SYSTEM_PROMPT, TOOL_DESCRIPTION, TOOL_NAME, USER_PROMPT, repair_prompt
 from .schemas import ModelSpec
 from .solver import SimulationError, compile_spec, simulate
 
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 3  # first try + up to two repairs (bad spec or no tool call)
 MAX_PDF_BYTES = 20 * 1024 * 1024  # base64 adds ~33%, API request limit is 32 MB
-MAX_TOKENS = 8000
+MAX_TOKENS = 16000  # thinking-by-default models spend part of this before the tool call
 
 
 class ExtractionError(Exception):
@@ -55,6 +57,7 @@ class ExtractionResult:
     input_tokens: int = 0
     output_tokens: int = 0
     warnings: list[str] = field(default_factory=list)
+    attempt_errors: list[str] = field(default_factory=list)
 
 
 def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
@@ -195,7 +198,9 @@ def extract_spec(
                 max_tokens=MAX_TOKENS,
                 system=SYSTEM_PROMPT,
                 tools=[tool],
-                tool_choice={"type": "tool", "name": TOOL_NAME},
+                # Forced tool_choice ("tool"/"any") is rejected by some models,
+                # so leave it on auto and enforce the call ourselves below.
+                tool_choice={"type": "auto"},
                 messages=messages,
             )
         except anthropic.APIStatusError as exc:
@@ -208,8 +213,13 @@ def extract_spec(
 
         block = _find_tool_use(response)
         if block is None:
-            errors.append(f"attempt {attempt}: Claude did not call {TOOL_NAME}")
-            break
+            reason = getattr(response, "stop_reason", None)
+            errors.append(f"attempt {attempt}: Claude answered without calling {TOOL_NAME} (stop_reason={reason})")
+            if attempt == MAX_ATTEMPTS:
+                break
+            messages.append({"role": "assistant", "content": response.content})
+            messages.append({"role": "user", "content": NO_TOOL_PROMPT})
+            continue
         if getattr(response, "stop_reason", None) == "max_tokens":
             errors.append(f"attempt {attempt}: response hit max_tokens, spec is truncated")
             # A truncated spec will fail validation below anyway; the repair
@@ -245,6 +255,7 @@ def extract_spec(
             input_tokens=in_tok,
             output_tokens=out_tok,
             warnings=_smoke_test(spec),
+            attempt_errors=errors,
         )
 
     raise ExtractionError(f"could not get a valid spec after {MAX_ATTEMPTS} attempts", errors)

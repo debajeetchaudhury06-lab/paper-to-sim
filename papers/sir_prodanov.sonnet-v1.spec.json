@@ -1,0 +1,97 @@
+{
+  "title": "Normalized SIR epidemic model (Prodanov 2021)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "s",
+      "description": "susceptible fraction",
+      "units": "dimensionless",
+      "initial_value": 0.99
+    },
+    {
+      "name": "i",
+      "description": "infected fraction (incidence)",
+      "units": "dimensionless",
+      "initial_value": 0.01
+    },
+    {
+      "name": "r",
+      "description": "removed fraction",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "g",
+      "description": "gamma/beta = 1/R0 (dimensionless recovery rate)",
+      "units": "dimensionless",
+      "default": 0.75,
+      "min": 0.15,
+      "max": 2.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "s",
+      "rhs": "-s*i"
+    },
+    {
+      "state": "i",
+      "rhs": "s*i - g*i"
+    },
+    {
+      "state": "r",
+      "rhs": "g*i"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 150.0,
+    "n_points": 1500
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "model form",
+      "value": "Dimensionless SIR, Eqs. (4)-(6), time tau = beta*t",
+      "reason": "Paper's normalized model; the only ODE system in the paper"
+    },
+    {
+      "target": "g",
+      "value": "0.75",
+      "reason": "Paper uses 0.75 (R0=1.33) as initial estimate in fitting; Table 1 values are similar (0.37-0.74)"
+    },
+    {
+      "target": "initial conditions",
+      "value": "s0=0.99, i0=0.01, r0=0",
+      "reason": "Not specified in the paper (typical IC s+i+r=1); chosen as small seed infection"
+    },
+    {
+      "target": "time span",
+      "value": "0 to 150 dimensionless time",
+      "reason": "Long enough to include the whole outbreak wave"
+    },
+    {
+      "target": "validation",
+      "value": "Peak i = 1 - g + g*log(g/(1-i0)) = 0.0418",
+      "reason": "Derived from paper's first integral Eq. (18) with s=g at the peak; paper reports no numeric peak for this configuration"
+    }
+  ],
+  "validation_target": {
+    "quantity": "peak infected fraction",
+    "expected_value": 0.04178,
+    "units": "dimensionless",
+    "tolerance": 0.02,
+    "location_in_paper": "Eq. (14) and Eq. (18), Section 3 (derived)"
+  },
+  "confidence": {
+    "level": "medium",
+    "note": "Equations explicit; initial conditions and g chosen by me since paper does not give an IVP configuration. Validation value derived analytically from the paper's first integral, not a reported number. Note the validation is expressed via expression 'i' with metric max."
+  }
+}

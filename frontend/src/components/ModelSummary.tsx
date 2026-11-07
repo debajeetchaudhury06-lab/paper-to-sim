@@ -1,9 +1,9 @@
 import type { ModelSpec, SpecSource } from '../types'
-import { fmt } from '../format'
 
 interface Props {
   spec: ModelSpec
   source: SpecSource
+  onToggleReviewed: (index: number) => void
 }
 
 function sourceLabel(source: SpecSource): string {
@@ -17,9 +17,9 @@ function sourceLabel(source: SpecSource): string {
   }
 }
 
-export default function ModelSummary({ spec, source }: Props) {
+export default function ModelSummary({ spec, source, onToggleReviewed }: Props) {
   const tv = spec.independent_var
-  const vt = spec.validation_target
+  const reviewed = spec.assumptions.filter((a) => a.reviewed).length
 
   return (
     <section className="card">
@@ -35,6 +35,21 @@ export default function ModelSummary({ spec, source }: Props) {
           {source.meta.usage.input_tokens.toLocaleString()} in / {source.meta.usage.output_tokens.toLocaleString()} out
           tokens
         </p>
+      )}
+      {source.kind === 'pdf' && source.meta.attempt_errors.length > 0 && (
+        <details className="repairs">
+          <summary className="small">
+            Claude fixed {source.meta.attempt_errors.length} problem{source.meta.attempt_errors.length > 1 ? 's' : ''}{' '}
+            caught by the validator
+          </summary>
+          <ol className="small">
+            {source.meta.attempt_errors.map((e, i) => (
+              <li key={i}>
+                <pre>{e}</pre>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       {source.kind === 'pdf' &&
         source.meta.warnings.map((w) => (
@@ -82,36 +97,25 @@ export default function ModelSummary({ spec, source }: Props) {
         </details>
       )}
 
-      {vt && (
-        <>
-          <h3>Paper reports</h3>
-          <p className="small">
-            {vt.quantity}
-            {vt.expected_value !== null && (
-              <>
-                {' = '}
-                <strong>
-                  {fmt(vt.expected_value)} {vt.units}
-                </strong>
-              </>
-            )}
-            <br />
-            <span className="muted">{vt.location_in_paper}</span>
-          </p>
-          <p className="muted small">Automatic comparison with the simulation comes in the next version.</p>
-        </>
-      )}
-
       {spec.assumptions.length > 0 && (
-        <details className="assumptions">
+        <details className="assumptions" open>
           <summary>
-            {spec.assumptions.length} assumption{spec.assumptions.length > 1 ? 's' : ''} made during extraction
+            Assumptions made during extraction ({reviewed}/{spec.assumptions.length} reviewed)
           </summary>
-          <ul>
+          <p className="muted small">
+            Values the paper did not state directly. Tick each one once you have checked it against the paper; edit the
+            values themselves with the sliders or under "Edit model".
+          </p>
+          <ul className="assumption-list">
             {spec.assumptions.map((a, i) => (
-              <li key={i}>
-                <strong>{a.target}:</strong> {a.value}
-                <div className="muted">{a.reason}</div>
+              <li key={i} className={a.reviewed ? 'reviewed' : ''}>
+                <label>
+                  <input type="checkbox" checked={a.reviewed} onChange={() => onToggleReviewed(i)} />
+                  <span>
+                    <strong>{a.target}:</strong> {a.value}
+                    <span className="muted reason">{a.reason}</span>
+                  </span>
+                </label>
               </li>
             ))}
           </ul>

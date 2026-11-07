@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -15,6 +17,16 @@ from .schemas import ModelSpec
 
 class SimulationError(ValueError):
     """Raised for bad overrides or when the solver fails / blows up."""
+
+
+class _Timeout(Exception):
+    """Raised from inside the RHS to abort solve_ivp."""
+
+
+# Wall-clock limit per solve. A stiff system integrated with an explicit method
+# can take millions of steps; without this one request could tie up a worker
+# for minutes. Checked inside the RHS, so it needs no threads or processes.
+SOLVE_TIMEOUT_S = float(os.getenv("SOLVE_TIMEOUT_S", "10"))
 
 
 @dataclass
@@ -95,7 +107,15 @@ def simulate(
     p_vals = [p[name] for name in model.param_names]
     y0 = np.array([y0_map[name] for name in model.state_names], dtype=float)
 
+    deadline = time.monotonic() + SOLVE_TIMEOUT_S
+    calls = 0
+
     def f(t: float, y: np.ndarray) -> np.ndarray:
+        nonlocal calls
+        calls += 1
+        # time.monotonic() is cheap, but no need to call it on every step.
+        if calls % 200 == 0 and time.monotonic() > deadline:
+            raise _Timeout
         return np.asarray(model.rhs(t, *y, *p_vals), dtype=float)
 
     method = spec.solver_hints.method or ("LSODA" if spec.solver_hints.stiff else "RK45")
@@ -104,6 +124,15 @@ def simulate(
     with np.errstate(all="ignore"):
         try:
             sol = solve_ivp(f, (t0, t1), y0, method=method, t_eval=t_eval, rtol=1e-8, atol=1e-10)
+        except _Timeout:
+            hint = (
+                " The system is probably stiff: set solver_hints.stiff to true (uses LSODA)."
+                if method in ("RK45", "RK23", "DOP853")
+                else ""
+            )
+            raise SimulationError(
+                f"solver stopped after {SOLVE_TIMEOUT_S:g} s with {method} ({calls} RHS evaluations).{hint}"
+            ) from None
         except (ValueError, ZeroDivisionError, OverflowError, TypeError) as exc:
             raise SimulationError(f"solver crashed: {exc}") from None
 
