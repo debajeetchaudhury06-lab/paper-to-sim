@@ -1,0 +1,169 @@
+"""Fixed points and their linear stability, computed from the extracted equations.
+
+Root finding is numeric and seeded from the simulated trajectory (plus the
+origin and the initial condition), so it works for non-polynomial right-hand
+sides like sin(theta) where symbolic solving can hang. The Jacobian is exact
+(SymPy), and stability comes from its eigenvalues at each fixed point.
+
+What this deliberately does not try to do: prove that every fixed point was
+found. Seeds come from where the system actually goes, which finds the ones
+that matter for the dynamics on screen; the note says so.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import numpy as np
+import sympy as sp
+from scipy.optimize import root
+
+from .parser import make_symbols, parse_equation
+from .schemas import AnalysisResult, FixedPoint, ModelSpec
+from .solver import SimulationResult
+
+MAX_STATES = 10
+MAX_POINTS = 8
+N_TRAJECTORY_SEEDS = 20
+
+
+def _classify(eig: np.ndarray) -> tuple[str, str, bool]:
+    """Returns (classification, stability, hyperbolic)."""
+    scale = 1.0 + float(np.max(np.abs(eig))) if eig.size else 1.0
+    tol = 1e-7 * scale
+    re, im = eig.real, eig.imag
+    complex_pair = bool(np.any(np.abs(im) > tol))
+    zero = np.abs(re) <= tol
+
+    if np.any(zero):
+        if len(eig) == 2 and np.all(zero) and complex_pair:
+            return "center (linear)", "marginal", False
+        return "non-hyperbolic", "marginal", False
+    if len(eig) == 1:
+        return ("stable" if re[0] < 0 else "unstable"), ("stable" if re[0] < 0 else "unstable"), True
+    if np.all(re < 0):
+        return ("stable focus" if complex_pair else "stable node"), "stable", True
+    if np.all(re > 0):
+        return ("unstable focus" if complex_pair else "unstable node"), "unstable", True
+    return ("saddle-focus" if complex_pair else "saddle"), "unstable", True
+
+
+def analyze(
+    spec: ModelSpec, params: dict[str, float], result: Optional[SimulationResult] = None
+) -> Optional[AnalysisResult]:
+    if not spec.extractable:
+        return None
+
+    state_names = [s.name for s in spec.state_variables]
+    param_names = [p.name for p in spec.parameters]
+    tvar = spec.independent_var
+    syms = make_symbols([tvar, *state_names, *param_names])
+    xs = [syms[n] for n in state_names]
+
+    rhs = {e.state: e.rhs for e in spec.equations}
+    exprs = [parse_equation(rhs[n], syms, context=f"equation for d{n}/d{tvar}") for n in state_names]
+    jac_sym = sp.Matrix(exprs).jacobian(xs)
+    jac_strings = [[str(jac_sym[i, j]) for j in range(len(xs))] for i in range(len(xs))]
+
+    if len(xs) > MAX_STATES:
+        return AnalysisResult(
+            autonomous=True,
+            state_order=state_names,
+            jacobian=jac_strings,
+            note=f"Skipped: more than {MAX_STATES} state variables.",
+        )
+
+    if any(syms[tvar] in e.free_symbols for e in exprs):
+        return AnalysisResult(
+            autonomous=False,
+            state_order=state_names,
+            jacobian=jac_strings,
+            note=f"The equations depend explicitly on {tvar} (e.g. a periodic drive), so there are no fixed "
+            "points in the usual sense. Look for periodic orbits instead (a Poincaré section is the standard tool).",
+        )
+
+    subs = {syms[n]: sp.Float(params[n]) for n in param_names}
+    f_num = sp.lambdify(xs, [e.subs(subs) for e in exprs], modules="numpy")
+    j_num = sp.lambdify(xs, jac_sym.subs(subs), modules="numpy")
+
+    def F(x: np.ndarray) -> np.ndarray:
+        return np.asarray(f_num(*x), dtype=float)
+
+    def J(x: np.ndarray) -> np.ndarray:
+        return np.asarray(j_num(*x), dtype=float).reshape(len(xs), len(xs))
+
+    seeds: list[np.ndarray] = [np.zeros(len(xs))]
+    seeds.append(np.array([s.initial_value for s in spec.state_variables], dtype=float))
+    if result is not None:
+        traj = np.vstack([result.states[n] for n in state_names]).T
+        idx = np.linspace(0, len(traj) - 1, N_TRAJECTORY_SEEDS).astype(int)
+        seeds.extend(traj[idx])
+        # Many physical models are symmetric under x -> -x (Lorenz, Duffing,
+        # pendulum). The trajectory may visit only one wing, so also try the
+        # mirror images; that finds the partner fixed point cheaply.
+        seeds.extend(-traj[idx])
+
+    found: list[np.ndarray] = []
+    with np.errstate(all="ignore"):
+        for x0 in seeds:
+            try:
+                sol = root(F, x0, jac=J, method="hybr")
+            except Exception:  # singular Jacobian, overflow, etc.
+                continue
+            x = sol.x
+            if not np.all(np.isfinite(x)):
+                continue
+            scale = 1.0 + float(np.max(np.abs(x)))
+            if float(np.max(np.abs(F(x)))) > 1e-8 * scale:
+                continue
+            if any(np.max(np.abs(x - y)) <= 1e-6 * scale for y in found):
+                continue
+            found.append(x)
+
+    points: list[FixedPoint] = []
+    for x in sorted(found, key=lambda v: float(np.linalg.norm(v))):
+        eig = np.linalg.eigvals(J(x))
+        cls, stab, hyp = _classify(eig)
+        points.append(
+            FixedPoint(
+                coords={n: float(v) for n, v in zip(state_names, x)},
+                eigenvalues=[[float(e.real), float(e.imag)] for e in eig],
+                classification=cls,
+                stability=stab,
+                hyperbolic=hyp,
+            )
+        )
+
+    # Many non-hyperbolic points usually means a whole line/plane of equilibria
+    # (e.g. SIR: every state with I = 0 is at rest). Report a few, not dozens.
+    non_hyp = [p for p in points if not p.hyperbolic]
+    continuum = len(non_hyp) > 3
+    note = "Fixed points found by numeric root finding seeded along the simulated trajectory."
+    if continuum:
+        note += (
+            " Many non-isolated equilibria were found: the model has a continuum of rest states "
+            "(for example, every state with no infected individuals). A few representatives are shown."
+        )
+        # Prefer representatives near where the trajectory actually ends up.
+        if result is not None:
+            end = {n: float(result.states[n][-1]) for n in state_names}
+            non_hyp.sort(key=lambda p: sum((p.coords[n] - end[n]) ** 2 for n in state_names))
+        reps: list[FixedPoint] = []
+        for p in non_hyp:
+            scale = 1.0 + max(abs(v) for v in p.coords.values())
+            if all(max(abs(p.coords[n] - q.coords[n]) for n in state_names) > 1e-3 * scale for q in reps):
+                reps.append(p)
+            if len(reps) == 2:
+                break
+        points = [p for p in points if p.hyperbolic] + reps
+    if not points:
+        note += " None found near the trajectory."
+
+    return AnalysisResult(
+        autonomous=True,
+        state_order=state_names,
+        jacobian=jac_strings,
+        fixed_points=points[:MAX_POINTS],
+        continuum=continuum,
+        note=note,
+    )

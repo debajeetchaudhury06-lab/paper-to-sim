@@ -1,4 +1,4 @@
-import type { ExampleInfo, ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
+import type { AskResponse, ChatMessage, ExampleInfo, ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
 
 // Vite proxies /api to the FastAPI server (see vite.config.ts).
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
@@ -73,4 +73,19 @@ export function listExamples(): Promise<ExampleInfo[]> {
 
 export function getExample(id: string): Promise<ModelSpec> {
   return request(`/examples/${encodeURIComponent(id)}`, { method: 'GET' })
+}
+
+export function askAboutModel(body: {
+  spec: ModelSpec
+  question: string
+  params: Record<string, number>
+  initial: Record<string, number>
+  t_end: number
+  history: ChatMessage[]
+}): Promise<AskResponse> {
+  return request('/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import AnalysisPanel from './AnalysisPanel'
+import PaperOverlay from './PaperOverlay'
 import PhasePlot from './PhasePlot'
 import TimeSeriesPlot from './TimeSeriesPlot'
 
@@ -12,7 +14,7 @@ interface Props {
   simError: string | null
 }
 
-type Tab = 'time' | 'phase'
+type Tab = 'time' | 'phase' | 'analysis' | 'paper'
 
 export default function PlotArea({ spec, result, theme, simulating, status, simError }: Props) {
   const names = spec.state_variables.map((s) => s.name)
@@ -24,6 +26,8 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
   const [py, setPy] = useState(names[1] ?? names[0])
   const [pz, setPz] = useState(names[2] ?? '')
   const hostRef = useRef<HTMLDivElement>(null)
+  const fpCount = result?.analysis?.fixed_points.length ?? 0
+  const hasCurves = spec.reference_curves.length > 0
   const [fullscreen, setFullscreen] = useState(false)
 
   // New model: reset the phase-space axes to its first three variables.
@@ -31,7 +35,7 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
     setPx(names[0])
     setPy(names[1] ?? names[0])
     setPz(names[2] ?? '')
-    if (!hasPhase) setTab('time')
+    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' ? 'time' : t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.title])
 
@@ -69,10 +73,19 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
               Phase space {pz ? '3D' : ''}
             </button>
           )}
+          {hasCurves && (
+            <button role="tab" className={tab === 'paper' ? 'tab active' : 'tab'} onClick={() => setTab('paper')}>
+              vs Paper
+            </button>
+          )}
+          <button role="tab" className={tab === 'analysis' ? 'tab active' : 'tab'} onClick={() => setTab('analysis')}>
+            Stability
+            {fpCount > 0 && <span className="tab-count">{fpCount}</span>}
+          </button>
         </div>
 
         <div className="tab-tools">
-          {tab === 'time' ? (
+          {tab === 'analysis' || tab === 'paper' ? null : tab === 'time' ? (
             <>
               <label>
                 <input type="checkbox" checked={separate} onChange={(e) => setSeparate(e.target.checked)} /> split
@@ -104,10 +117,14 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
           <div className="plot-placeholder">
             <span className="dot pulse" /> Solving...
           </div>
+        ) : tab === 'paper' && hasCurves ? (
+          <PaperOverlay spec={spec} result={result} theme={theme} />
+        ) : tab === 'analysis' ? (
+          <AnalysisPanel spec={spec} analysis={result.analysis} />
         ) : tab === 'time' || !hasPhase ? (
           <TimeSeriesPlot spec={spec} result={result} theme={theme} separate={separate} logY={logY} />
         ) : (
-          <PhasePlot spec={spec} result={result} theme={theme} x={px} y={py} z={pz} />
+          <PhasePlot spec={spec} result={result} theme={theme} x={px} y={py} z={pz} analysis={result.analysis} />
         )}
       </div>
     </div>

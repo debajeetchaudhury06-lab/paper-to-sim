@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, extractFromPdf, getExample, simulate } from './api'
+import { ApiError, askAboutModel, extractFromPdf, getExample, simulate } from './api'
 import ControlRail from './components/ControlRail'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
@@ -7,7 +7,7 @@ import ExtractProgress from './components/ExtractProgress'
 import PlotArea from './components/PlotArea'
 import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
-import type { ModelSpec, SimulateResponse, SpecSource } from './types'
+import type { ChatMessage, ModelSpec, SimulateResponse, SpecSource } from './types'
 
 const DEBOUNCE_MS = 150
 
@@ -28,6 +28,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
   return {
     ...s,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
+    reference_curves: s.reference_curves ?? [],
     validation_targets: targets.map((t) => ({
       ...t,
       expression: t.expression ?? null,
@@ -80,6 +81,10 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('overview')
 
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [chatPending, setChatPending] = useState(false)
+  const [chatError, setChatError] = useState<string | null>(null)
+
   const pdfInput = useRef<HTMLInputElement>(null)
   const jsonInput = useRef<HTMLInputElement>(null)
 
@@ -95,6 +100,8 @@ export default function App() {
     setResult(null)
     setSimError(null)
     setLoadError(null)
+    setChat([]) // a conversation belongs to one model
+    setChatError(null)
     // A refused paper has nothing to plot: open the explanation straight away.
     if (!s.extractable) {
       setDrawerTab('overview')
@@ -248,6 +255,23 @@ export default function App() {
     s && JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) })
   const edited = spec !== null && strip(spec) !== strip(originalSpec)
 
+  const askQuestion = async (question: string) => {
+    if (!spec) return
+    const history = chat
+    setChat([...history, { role: 'user', content: question }])
+    setChatPending(true)
+    setChatError(null)
+    try {
+      const res = await askAboutModel({ spec, question, params, initial, t_end: tEnd, history })
+      setChat((c) => [...c, { role: 'assistant', content: res.answer }])
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : String(err))
+      setChat(history) // drop the unanswered question so it can be retried
+    } finally {
+      setChatPending(false)
+    }
+  }
+
   const openDrawer = (tab?: DrawerTab) => {
     if (tab) setDrawerTab(tab)
     setDrawerOpen(true)
@@ -340,11 +364,20 @@ export default function App() {
           spec={spec}
           source={source}
           validations={result?.validations ?? []}
+          curves={result?.curves ?? []}
           edited={edited}
           onChange={updateSpec}
           onRevert={revertEdits}
           onExport={exportSpec}
           onToggleReviewed={toggleReviewed}
+          chat={chat}
+          chatPending={chatPending}
+          chatError={chatError}
+          onAsk={askQuestion}
+          onClearChat={() => {
+            setChat([])
+            setChatError(null)
+          }}
         />
       )}
 

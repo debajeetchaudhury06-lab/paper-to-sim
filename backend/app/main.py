@@ -15,6 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from .extractor import MAX_PDF_BYTES, ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
 from .parser import ParseError  # noqa: E402
 from .schemas import (  # noqa: E402
+    AskRequest,
+    AskResponse,
     ExampleInfo,
     ExtractResponse,
     ModelSpec,
@@ -23,7 +25,9 @@ from .schemas import (  # noqa: E402
     TokenUsage,
 )
 from .solver import SimulationError, simulate  # noqa: E402
-from .validation import validate  # noqa: E402
+from .analysis import analyze  # noqa: E402
+from .ask import ask  # noqa: E402
+from .validation import compare_curves, validate  # noqa: E402
 
 EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
 
@@ -76,6 +80,14 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
     except (ParseError, SimulationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
+    # Stability analysis is cheap (a few dozen small root solves) and depends on
+    # the slider values, so it runs with every simulation.
+    try:
+        analysis = analyze(spec, result.params_used, result)
+    except Exception as exc:  # never let analysis break the plot
+        analysis = None
+        print(f"analysis failed: {exc!r}")
+
     return SimulateResponse(
         success=result.success,
         message=result.message,
@@ -83,7 +95,9 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         states={k: v.tolist() for k, v in result.states.items()},
         params_used=result.params_used,
         initial_used=result.initial_used,
-        validations=validate(spec, result),
+        validations=validate(spec, result, analysis),
+        analysis=analysis,
+        curves=compare_curves(spec, result),
     )
 
 
@@ -113,4 +127,20 @@ def run_extraction(file: UploadFile = File(...)) -> ExtractResponse:
         usage=TokenUsage(input_tokens=result.input_tokens, output_tokens=result.output_tokens),
         warnings=result.warnings,
         attempt_errors=result.attempt_errors,
+    )
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask_about_model(req: AskRequest) -> AskResponse:
+    # Works for refused papers too: "why can't this be simulated?" is a fair question.
+    try:
+        res = ask(req.spec, req.question, req.params, req.initial, req.t_end, req.history)
+    except ClaudeAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    except (ParseError, SimulationError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return AskResponse(
+        answer=res.answer,
+        model=res.model,
+        usage=TokenUsage(input_tokens=res.input_tokens, output_tokens=res.output_tokens),
     )

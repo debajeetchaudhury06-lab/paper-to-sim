@@ -247,7 +247,7 @@ def test_all_examples_validate_as_documented():
     from app.main import EXAMPLES
     from app.validation import validate
 
-    expected = {"lorenz1963": [True, True], "sir_prodanov": [True], "kermack1927": [True, False]}
+    expected = {"lorenz1963": [True, True, True], "sir_prodanov": [True], "kermack1927": [True, False]}
     for name, spec in EXAMPLES.items():
         if not spec.extractable:
             continue

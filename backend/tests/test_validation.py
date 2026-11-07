@@ -124,7 +124,7 @@ def test_no_local_max():
 # height is a known, documented mismatch: the paper's 890 comes from a series
 # approximation and the exact ODE peaks about 6% higher. The check must say so.
 EXPECTED = {
-    "lorenz1963": [True, True],
+    "lorenz1963": [True, True, True],
     "sir_prodanov": [True],
     "kermack1927": [True, False],
 }

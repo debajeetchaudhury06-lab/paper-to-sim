@@ -20,14 +20,21 @@
    - "Every spec gets validated, compiled and test-solved. If anything fails, the exact error goes back to Claude to fix."
 3. When it loads, point at:
    - the **equations** (Lorenz's eqs. 25 to 27)
-   - the **green card**: paper 48.3, simulation 48.35. "That number is printed in Table 2 of a 1963 paper, and Claude even worked out that the table prints values ×10."
+   - the **green chip, 3/3 match paper**: click it. "48.3 is printed in Table 2 of a 1963 paper, and Claude worked out that the table prints values ×10. The other two checks are the time of that peak and the steady state Z = 27."
    - the **3D attractor** (drag to rotate)
 
 ## 3. Explore and break it (30 s)
 
-1. Drag **r** from 28 down to about 12. The attractor collapses to a fixed point and the card turns **red**.
+1. Drag **r** from 28 down to about 12. The attractor collapses to a fixed point and the chip turns **red**.
    "Below about 24.7 the convection settles down. The check fails because we're no longer at the paper's parameters, which is exactly what it should do."
 2. Click **Reset**: green again.
+
+## 3b. Stability and the paper's own curve (40 s, if you have time)
+
+1. Back on Lorenz, open the **Stability** tab: "These fixed points are computed from the extracted equations. P2 and P3 are saddle-foci with a tiny positive real part, which is exactly why Lorenz is chaotic at r = 28."
+2. Drag **r** below 24.7: they turn into stable foci (green markers in Phase space).
+3. Open **Kermack**, tab **vs Paper**: "That's the fitted curve printed in the 1927 paper over our exact simulation. The paper's curve is symmetric because it's an approximation; the real epidemic is skewed. That's the 6% the check flags."
+4. Optional: **Details → Ask** and click "What do the fixed points tell me?"
 
 ## 4. Honesty (40 s)
 

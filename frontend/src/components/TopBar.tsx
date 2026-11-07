@@ -16,7 +16,7 @@ interface Props {
   onOpenDetails: (tab?: DrawerTab) => void
 }
 
-export type DrawerTab = 'overview' | 'checks' | 'assumptions' | 'edit'
+export type DrawerTab = 'overview' | 'checks' | 'assumptions' | 'edit' | 'ask'
 
 // Show the classic ones first in the dropdown.
 const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'pendulum', 'heat_rod_pde']

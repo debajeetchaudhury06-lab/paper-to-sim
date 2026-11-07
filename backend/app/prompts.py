@@ -64,7 +64,8 @@ VALIDATION TARGETS
 - Choose the parameter defaults and initial conditions from the configuration that reported number belongs to, even if the paper's main fitting section uses something else. Record that choice as an assumption.
 - The app computes it automatically, so you must say exactly what to measure:
   - expression: a state name or an expression of states, parameters and t, with the same rules as equation rhs (e.g. "I", "l*y", "X**2 + Y**2").
-  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at. For value_at also give at_time.
+  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at, equilibrium_value. For value_at also give at_time.
+  - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
 - Make sure the time span covers the event (e.g. t_end beyond the peak).
 - Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
 - Give expected_value as a number, its units, a relative tolerance, and location_in_paper (section, equation, table or figure).
@@ -72,6 +73,13 @@ VALIDATION TARGETS
 - Never widen the tolerance to make a known discrepancy pass. If you expect the exact ODE to differ from the paper's number (e.g. the paper used an approximation), keep the honest tolerance, explain the expected gap in the confidence note, or pick a more robust quantity (e.g. the time of a peak instead of its height).
 - Leave every assumption's reviewed field false.
 - If the paper reports no usable number, leave validation_targets empty and explain in the confidence note.
+
+REFERENCE CURVES (optional, up to 2)
+- If the paper shows a time-series figure of a quantity this model computes, or prints a fitted closed-form curve (e.g. y = 890 sech^2(0.2t - 3.4)), add it as a reference curve so the app can overlay it on the simulation.
+- From a figure: read 15 to 40 points carefully off the axes (kind = "digitized"). From a printed formula: evaluate it at 20 to 40 evenly spaced times (kind = "formula").
+- Points are [t, value] in the simulation's time units and the spec's units. Convert if the paper's axis is shifted or scaled (e.g. time measured from the peak), and record the conversion as an assumption.
+- expression says which quantity the curve is, e.g. "I" or "l*y".
+- Only use curves the paper actually shows or prints. Never generate points by solving the model yourself: that makes the comparison circular.
 
 CONFIDENCE
 - high: equations, parameters and initial conditions are all stated explicitly.

@@ -1,0 +1,145 @@
+[
+  {
+    "id": "lorenz1963",
+    "run": 1,
+    "criteria": [
+      {
+        "name": "extractable",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "3 state variables",
+        "passed": true,
+        "detail": "got 3"
+      },
+      {
+        "name": "parameter value 10",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "parameter value 2.6667",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "parameter value 28",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "initial conditions",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": ">= 1 paper check(s) pass",
+        "passed": true,
+        "detail": "3/3 passed"
+      }
+    ],
+    "error": null,
+    "attempts": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "seconds": null,
+    "confidence": "high",
+    "n_assumptions": 5,
+    "score": [
+      7,
+      7
+    ]
+  },
+  {
+    "id": "sir_prodanov",
+    "run": 1,
+    "criteria": [
+      {
+        "name": "extractable",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "3 state variables",
+        "passed": true,
+        "detail": "got 3"
+      },
+      {
+        "name": "parameter value 2",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": ">= 1 paper check(s) pass",
+        "passed": true,
+        "detail": "1/1 passed"
+      }
+    ],
+    "error": null,
+    "attempts": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "seconds": null,
+    "confidence": "medium",
+    "n_assumptions": 10,
+    "score": [
+      4,
+      4
+    ]
+  },
+  {
+    "id": "kermack1927",
+    "run": 1,
+    "criteria": [
+      {
+        "name": "extractable",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "3 state variables",
+        "passed": true,
+        "detail": "got 3"
+      },
+      {
+        "name": ">= 1 paper check(s) pass",
+        "passed": true,
+        "detail": "1/2 passed"
+      }
+    ],
+    "error": null,
+    "attempts": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "seconds": null,
+    "confidence": "medium",
+    "n_assumptions": 8,
+    "score": [
+      3,
+      3
+    ]
+  },
+  {
+    "id": "heat_rod_pde",
+    "run": 1,
+    "criteria": [
+      {
+        "name": "refuses (not an ODE model)",
+        "passed": true,
+        "detail": ""
+      }
+    ],
+    "error": null,
+    "attempts": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "seconds": null,
+    "confidence": "high",
+    "n_assumptions": 0,
+    "score": [
+      1,
+      1
+    ]
+  }
+]

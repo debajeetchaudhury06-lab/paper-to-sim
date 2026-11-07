@@ -10,6 +10,7 @@ const METRIC_LABEL: Record<string, string> = {
   time_of_first_local_max: 'time of first peak of',
   final_value: 'final value of',
   value_at: 'value at t=? of',
+  equilibrium_value: 'at the fixed point:',
 }
 
 function pct(x: number) {

@@ -129,6 +129,17 @@
       "expression": "Z",
       "metric": "time_of_first_local_max",
       "at_time": null
+    },
+    {
+      "quantity": "Z at the steady-convection fixed points (Z = r - 1)",
+      "expected_value": 27.0,
+      "units": "dimensionless",
+      "tolerance": 0.005,
+      "tolerance_reason": null,
+      "location_in_paper": "Section 7, steady convection solution stated as (+-sqrt(72), +-sqrt(72), 27)",
+      "expression": "Z",
+      "metric": "equilibrium_value",
+      "at_time": null
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import type { ModelSpec, SpecSource, ValidationResult } from '../types'
+import type { ChatMessage, CurveComparison, ModelSpec, SpecSource, ValidationResult } from '../types'
+import AskPanel from './AskPanel'
 import AssumptionsPanel from './AssumptionsPanel'
 import ModelSummary from './ModelSummary'
 import SpecEditor from './SpecEditor'
@@ -14,14 +15,23 @@ interface Props {
   spec: ModelSpec
   source: SpecSource
   validations: ValidationResult[]
+  curves: CurveComparison[]
   edited: boolean
   onChange: (s: ModelSpec) => void
   onRevert: () => void
   onExport: () => void
   onToggleReviewed: (i: number) => void
+  chat: ChatMessage[]
+  chatPending: boolean
+  chatError: string | null
+  onAsk: (q: string) => void
+  onClearChat: () => void
 }
 
-/** Right-hand drawer. It slides over the plots instead of shrinking them. */
+/**
+ * Right-hand drawer. It slides over the plots instead of shrinking them, and it is
+ * non-modal: sliders and plot tabs keep working while it is open (close with ✕ or Esc).
+ */
 export default function DetailsDrawer(props: Props) {
   const { open, tab, spec } = props
 
@@ -38,11 +48,11 @@ export default function DetailsDrawer(props: Props) {
     { id: 'checks', label: `Checks (${spec.validation_targets.length})`, show: spec.extractable },
     { id: 'assumptions', label: `Assumptions ${reviewed}/${spec.assumptions.length}`, show: spec.assumptions.length > 0 },
     { id: 'edit', label: 'Edit', show: spec.extractable },
+    { id: 'ask', label: 'Ask ✦', show: true },
   ]
 
   return (
     <>
-      <div className={`scrim ${open ? 'show' : ''}`} onClick={props.onClose} />
       <aside className={`drawer ${open ? 'open' : ''}`} aria-hidden={!open}>
         <div className="drawer-tabs">
           {tabs
@@ -78,10 +88,41 @@ export default function DetailsDrawer(props: Props) {
                   ))}
                 </>
               )}
+              {props.curves.length > 0 && (
+                <>
+                  <h3>Curves from the paper</h3>
+                  {props.curves.map((c, i) => (
+                    <div key={i} className={`vrow ${c.verdict === 'close' ? 'vrow-pass' : c.verdict === 'poor' ? 'vrow-fail' : ''}`}>
+                      <div className="vrow-head">
+                        <span className="verdict">{c.checkable ? `${c.verdict} match` : 'not compared'}</span>
+                        {c.nrmse !== null && (
+                          <span className="muted small">curve error {(c.nrmse * 100).toFixed(1)}%</span>
+                        )}
+                      </div>
+                      <div className="vrow-q">{c.label}</div>
+                      <div className="muted small">
+                        {c.kind === 'digitized' ? 'digitised from' : 'formula printed in'} {c.source}. See the "vs
+                        Paper" tab.
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           )}
 
           {tab === 'assumptions' && <AssumptionsPanel spec={spec} onToggleReviewed={props.onToggleReviewed} />}
+
+          {tab === 'ask' && (
+            <AskPanel
+              spec={spec}
+              messages={props.chat}
+              pending={props.chatPending}
+              error={props.chatError}
+              onSend={props.onAsk}
+              onClear={props.onClearChat}
+            />
+          )}
 
           {tab === 'edit' && (
             <SpecEditor

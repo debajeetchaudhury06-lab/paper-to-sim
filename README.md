@@ -4,7 +4,7 @@ Upload a physics paper. Claude reads it, extracts the core ODE model, and the ap
 
 Built for the Claude Builder Club.
 
-![Lorenz 1963 extracted and validated](docs/screenshots/lorenz.png)
+![Lorenz 1963 extracted, validated against the paper, with its fixed points marked](docs/screenshots/v2_lorenz_3d.png)
 
 ## Why
 
@@ -14,21 +14,27 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 
 ## What it does
 
-- **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, a validation target, a confidence level).
-- **Simulate**: solve it with SciPy and plot time series and phase space (2D or 3D).
-- **Explore**: one slider per parameter; edits to initial conditions and run length; re-solves about 150 ms after you stop dragging.
-- **Validate**: measure the quantity the paper reports (e.g. "first peak of Z") on the simulation and show paper vs simulation with the error.
-- **Correct**: edit equations, ranges and the validation target in the browser; tick assumptions off as reviewed; export the corrected spec.
+- **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
+- **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
+- **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
+- **Validate against the paper**: up to three independent checks (e.g. a peak's time *and* height, or a stated equilibrium), shown as a live "2/3 match paper" chip.
+- **Overlay the paper's own curves**: a figure digitised by Claude or a fitted formula printed in the paper, drawn over the simulation with a curve-error score.
+- **Stability analysis**: fixed points found from the extracted equations, classified from the exact Jacobian's eigenvalues, marked on the phase plots, updated as you move sliders.
+- **Ask about the model**: questions answered by Claude using the spec and the numbers currently on screen.
+- **Correct**: edit equations, ranges and checks in the browser; tick off assumptions as reviewed; export the corrected spec.
 - **Refuse honestly**: if the paper's model is not an ODE system (PDE, stochastic, delay equation), it says so instead of forcing one.
+- **Measure it**: an evaluation harness scores extraction against hand-checked answers.
 
 ## Results on test papers
 
-| Paper | Measured | Paper value | Simulation | Error |
-|---|---|---|---|---|
-| Lorenz 1963, *Deterministic Nonperiodic Flow* | first peak of Z | 48.3 | 48.35 | 0.1% |
-| Prodanov 2021, SIR model (Fig. 2) | peak of i | 5.81 | 5.81 | <0.1% |
-| Kermack & McKendrick 1927, Bombay plague | time of peak death rate | 17 weeks | 17.36 weeks | 2.1% |
-| Makhtoumi, 1D heat equation in a rod | correctly refused: the model is a PDE | | | |
+| Paper | Checks against the paper | Result |
+|---|---|---|
+| Lorenz 1963, *Deterministic Nonperiodic Flow* | first peak of Z (48.3), its time (0.45), steady state Z = 27 | **3/3**, all within 0.2% |
+| Prodanov 2021, SIR model (Fig. 2) | peak of i (5.81) | **1/1**, <0.1% |
+| Kermack & McKendrick 1927, Bombay plague | time of peak deaths (17 wk), peak height (890/wk), fitted curve | **1/2** + curve "fair" (5.4%): the exact ODE is skewed while the paper's 1927 fit is a symmetric approximation, so the peak comes out 6% higher. The app shows this instead of hiding it. |
+| Makhtoumi, 1D heat equation in a rod | | correctly refused: the model is a PDE |
+
+Evaluation harness on the saved specs: 4/4 papers fully correct, 15/15 criteria (`python -m scripts.eval`).
 
 ## Architecture
 
@@ -41,9 +47,12 @@ flowchart LR
         V -->|error fed back, up to 3 attempts| C
         V -->|valid spec| S["/simulate"]
         S --> P[AST whitelist parser] --> L[SymPy lambdify] --> SOL[SciPy solve_ivp]
-        SOL --> VAL[validation vs paper value]
+        SOL --> VAL[checks + curve overlay vs paper]
+        P --> FP[exact Jacobian + fixed points]
+        ASK["/ask"] -->|spec + current numbers| C
     end
-    S <-->|spec + slider values / trajectories + verdict| FE[React + Plotly frontend]
+    S <-->|spec + slider values / trajectories, checks, fixed points| FE[React + Plotly frontend]
+    FE -->|question| ASK
 ```
 
 ## Design decisions
@@ -55,6 +64,10 @@ flowchart LR
 **The check is against the paper, not against itself.** Two failure modes showed up in testing and are now blocked:
 - On the SIR paper, the model once *computed* its own expected value from the paper's formula. Comparing a simulation with a formula derived from the same equations always passes and proves nothing. The prompt now requires a number printed in the paper.
 - On Kermack-McKendrick, the model knew its result would be 6% off and set a 10% tolerance so it would pass anyway. Tolerances above 5% now need a written reason, are flagged in the UI, and the prompt says a known mismatch belongs in the confidence note.
+
+**One number is not proof.** A run on the Kermack paper matched the peak's timing while getting its size wrong by 25x, and still showed a green tick. So specs carry up to three independent checks, plus optional curves from the paper, and the chip shows how many match.
+
+**Stability is computed, not asked for.** Fixed points come from numeric root finding seeded along the simulated trajectory (and its mirror image, which finds symmetric partners like Lorenz's C+ and C-). The Jacobian is exact (SymPy), so classification is reliable, and a stated equilibrium can be checked without depending on chaos or the transient.
 
 **Peaks are refined, not read off the grid.** Peak values and times use a 3-point parabola fit around the grid maximum, so a coarse output grid isn't reported as model error.
 
@@ -113,6 +126,16 @@ python -m scripts.extract_cli --from-json ../papers/<name>.spec.json
 
 and open it in the app with **Load spec (.json)**. The same validation runs either way.
 
+### Evaluation harness
+
+```bash
+python -m scripts.eval                                   # score saved specs in papers/ (free)
+python -m scripts.eval --live --model claude-sonnet-5-5   # extract every PDF live, then score
+python -m scripts.eval --live --repeat 3                  # stability of extraction across runs
+```
+
+Expectations live in `backend/eval/cases.json`: only facts checked by hand in each paper (state count, parameter values, initial conditions, how many checks must pass, or that the paper must be refused). Reports go to `backend/eval/results/` as Markdown and JSON, with attempts, tokens and time per paper.
+
 ### CLI
 
 ```bash
@@ -129,11 +152,14 @@ backend/
     schemas.py      Pydantic models: the spec Claude must return, API types
     parser.py       AST-whitelist equation parser (no eval)
     solver.py       lambdify + solve_ivp, overrides, timeout
-    validation.py   metrics, peak refinement, comparison with the paper value
+    validation.py   checks vs paper values, peak refinement, curve overlay scoring
+    analysis.py     fixed points, exact Jacobian, stability classification
+    ask.py          answers grounded in the spec and the current simulation
     extractor.py    Claude call, tool schema, repair loop
     prompts.py      extraction rules
     examples/       demo specs served by /examples
-  scripts/extract_cli.py
+  eval/cases.json  hand-checked expectations for the evaluation harness
+  scripts/extract_cli.py, scripts/eval.py
   tests/            offline tests (Claude is mocked)
 frontend/src/
   App.tsx           state, debounced simulation
@@ -146,5 +172,6 @@ papers/             test PDFs (gitignored) and their specs
 
 | | |
 |---|---|
-| ![Validation fails when you leave the paper's parameters](docs/screenshots/lorenz_mismatch.png) Drag `r` from 28 to 12: the attractor collapses to a fixed point and the check fails. | ![Kermack-McKendrick](docs/screenshots/kermack.png) Kermack-McKendrick, one panel per variable. |
-| ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. | ![Repairs](docs/screenshots/repairs.png) Problems Claude fixed during extraction are listed. |
+| ![Stability](docs/screenshots/v2_stability.png) Fixed points with exact Jacobian and eigenvalues. Drag r below 24.74 and the outer two turn stable. | ![vs Paper](docs/screenshots/v2_vs_paper.png) The paper's printed fitted curve over the exact simulation. |
+| ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
+| ![Mismatch](docs/screenshots/lorenz_mismatch.png) Leave the paper's parameters and the checks fail, as they should. | ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. |
