@@ -14,7 +14,7 @@ PDE RULES (kind = "pde1d")
 - pde.equations: one per field, giving d(field)/dt. The rhs may use the fields, their space derivatives written <name>_x and <name>_xx (e.g. u_x, u_xx), the space variable, t and parameters. No mixed derivatives, no third or higher space derivatives (refuse with a reason if the model needs them).
 - Second order in time (e.g. the wave equation u_tt = c^2 u_xx) becomes two fields: u_t = v, v_t = c^2 u_xx.
 - Choose x_min, x_max as the paper's domain. n_grid 101 is usually right; use up to 401 for sharp fronts. If the paper leaves the domain length or a coefficient unspecified, choose a sensible value and record it as an assumption.
-- For PDE checks, at_x is required: the position where the expression is measured over time (e.g. the midpoint). Reference curves need either at_x (a time series at that position) or at_time (a profile over x, with points given as [x, value]).
+- For PDE checks, at_x is required: the position where the expression is measured over time (e.g. the midpoint). Two exceptions need no at_x: equilibrium_value and front_speed. Reference curves need either at_x (a time series at that position) or at_time (a profile over x, with points given as [x, value]).
 
 NAMING RULES (violations cause rejection)
 - Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
@@ -50,22 +50,38 @@ VALIDATION TARGETS
 - Choose the parameter defaults and initial conditions from the configuration that reported number belongs to, even if the paper's main fitting section uses something else. Record that choice as an assumption.
 - The app computes it automatically, so you must say exactly what to measure:
   - expression: a state name or an expression of states, parameters and t, with the same rules as equation rhs (e.g. "I", "l*y", "X**2 + Y**2").
-  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at, equilibrium_value. For value_at also give at_time.
+  - metric, one of:
+    - peaks and timing: max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max
+    - values: final_value, value_at (give at_time), equilibrium_value
+    - oscillations: period, frequency (cycles per time unit), angular_frequency (radians per time unit), amplitude (half of peak-to-trough), oscillation_count (number of full cycles in the window)
+    - growth: growth_rate, decay_rate (the rate r in e^(r t) or e^(-r t); for an oscillating signal the app fits the envelope of the peaks)
+    - averages: time_average, rms
+    - front_speed (pde1d only): speed of the point where the expression crosses level (e.g. level 0.5 for a front going from 1 to 0). Requires level.
+    - lyapunov (ode only): the largest Lyapunov exponent of the whole system. Use only when the paper prints its value; expression can be any state.
+  - t_window [a, b] (optional): measure only inside this time interval. Use it to skip a transient before a period, amplitude or average (e.g. [50, 100] for a limit cycle reached by t = 50), to pick one passage of a wave, or to match the interval the paper measured over. Period, frequency, amplitude and oscillation_count skip the first 25% of the run by default if no window is given.
+  - level (optional): the crossing level for front_speed, and for period if the oscillation is not centred on its mean.
   - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
 - Make sure the time span covers the event (e.g. t_end beyond the peak).
 - Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
 - Give expected_value as a number, its units, a relative tolerance, and location_in_paper (section, equation, table or figure).
-- The tolerance must reflect how precisely the paper states the number, not how well you expect the simulation to match. A value printed as 48.3 supports roughly 0.002 to 0.01; a value read off a plot may need 0.05. Above 0.05 you must give tolerance_reason.
+- printed_value: the number exactly as printed in the paper, as a string, digits unchanged (e.g. "48.3", "6.6633", "2.0e-3"). The app uses the number of printed digits to set a minimum fair tolerance, so "0.37" is not held to 0.1%. Leave it null if the value was read off a plot.
+- The tolerance must reflect how precisely the paper states the number, not how well you expect the simulation to match. A value printed as 48.3 supports roughly 0.002 to 0.01; a value read off a plot may need 0.05. Above 0.05 you must give tolerance_reason. If you are unsure, leave tolerance null and give printed_value: the app then derives the tolerance from the printed digits.
 - Never widen the tolerance to make a known discrepancy pass. If you expect the exact ODE to differ from the paper's number (e.g. the paper used an approximation), keep the honest tolerance, explain the expected gap in the confidence note, or pick a more robust quantity (e.g. the time of a peak instead of its height).
 - Leave every assumption's reviewed field false.
 - If the paper reports no usable number, leave validation_targets empty and explain in the confidence note.
 
-REFERENCE CURVES (optional, up to 2)
+REFERENCE CURVES (optional, up to 4)
 - If the paper shows a time-series figure of a quantity this model computes, or prints a fitted closed-form curve (e.g. y = 890 sech^2(0.2t - 3.4)), add it as a reference curve so the app can overlay it on the simulation.
 - From a figure: read 15 to 40 points carefully off the axes (kind = "digitized"). From a printed formula: evaluate it at 20 to 40 evenly spaced times (kind = "formula").
+- From a printed table of values over time (or over x for a PDE profile): copy the rows exactly (kind = "table"). A table is a pass/fail check with a default relative tolerance of 0.02; set tolerance only if the table's printed precision is coarser than that. Do not use a table that the authors computed from a different model or approximation.
 - Points are [t, value] in the simulation's time units and the spec's units. Convert if the paper's axis is shifted or scaled (e.g. time measured from the peak), and record the conversion as an assumption.
 - expression says which quantity the curve is, e.g. "I" or "l*y".
 - Only use curves the paper actually shows or prints. Never generate points by solving the model yourself: that makes the comparison circular.
+
+SANITY CHECKS (no number from the paper needed)
+- conserved (up to 4): quantities that the model's own equations keep constant, e.g. S + I + R in a closed SIR model, total energy in an undamped oscillator, the integral of u with insulated (Neumann 0) ends for a pure diffusion PDE. Give label and expression; for pde1d the app integrates the expression over x. Only list a quantity if the equations as written conserve it exactly: no damping, forcing, births, deaths or flux through the boundary. Leave tolerance at its default unless the quantity involves space derivatives on a coarse grid.
+- nonnegative: names of states or fields that cannot be negative physically (populations, concentrations, densities, probabilities). Do not list quantities that oscillate around zero (positions, velocities, currents).
+- These checks catch sign errors and missing terms, so include them whenever they apply.
 
 CONFIDENCE
 - high: equations, parameters and initial conditions are all stated explicitly.
@@ -76,7 +92,7 @@ CONFIDENCE
 OUTPUT FORMAT
 - Reply with exactly one ```json code block containing the spec, and nothing else.
 - Do not add comments inside the JSON. Use null for missing optional values.
-- If the paper has no clean ODE model, still return JSON with extractable=false.
+- If the paper has no clean ODE or 1D PDE model, still return JSON with extractable=false.
 
 JSON SCHEMA
 ```json
@@ -542,7 +558,18 @@ JSON SCHEMA
                   "time_of_first_local_max",
                   "final_value",
                   "value_at",
-                  "equilibrium_value"
+                  "equilibrium_value",
+                  "period",
+                  "frequency",
+                  "angular_frequency",
+                  "amplitude",
+                  "growth_rate",
+                  "decay_rate",
+                  "time_average",
+                  "rms",
+                  "oscillation_count",
+                  "front_speed",
+                  "lyapunov"
                 ],
                 "title": "ValidationMetric",
                 "type": "string"
@@ -579,6 +606,48 @@ JSON SCHEMA
             "default": null,
             "description": "PDE models only: the position where the expression is measured over time",
             "title": "At X"
+          },
+          "t_window": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "[start, end] of the time window to measure in. Default: the whole run, except period, frequency, amplitude and oscillation_count skip the first 25% as transient.",
+            "title": "T Window"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "period/frequency: the crossing level (default: the mean). front_speed: the value whose position is tracked (required), e.g. 0.5 for a front from 1 to 0.",
+            "title": "Level"
+          },
+          "printed_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The number exactly as printed in the paper (e.g. '48.3' or '6.66'), in the spec's units. Its last digit sets a minimum tolerance.",
+            "title": "Printed Value"
           }
         },
         "required": [
@@ -643,13 +712,27 @@ JSON SCHEMA
             "title": "At Time"
           },
           "kind": {
-            "description": "'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form expression printed in the paper (e.g. a fitted curve)",
+            "description": "'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form expression printed in the paper (e.g. a fitted curve), 'table' if the points are rows of a table printed in the paper. Tables are pass/fail checks; the others are shown with a match score.",
             "enum": [
               "digitized",
-              "formula"
+              "formula",
+              "table"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tables only: allowed RMS difference as a fraction of the table's value range (default 0.02)",
+            "title": "Tolerance"
           },
           "source": {
             "description": "Where in the paper, e.g. 'Fig. 3' or 'eq. 31'",
@@ -667,8 +750,49 @@ JSON SCHEMA
         "title": "ReferenceCurve",
         "type": "object"
       },
-      "maxItems": 2,
+      "maxItems": 4,
       "title": "Reference Curves",
+      "type": "array"
+    },
+    "conserved": {
+      "description": "Quantities the model itself conserves (by its own equations, not because the paper reports a number). Used as automatic sanity checks.",
+      "items": {
+        "properties": {
+          "label": {
+            "description": "e.g. 'total population' or 'energy'",
+            "title": "Label",
+            "type": "string"
+          },
+          "expression": {
+            "description": "ODE: an expression of states and parameters that should stay constant (e.g. 'S + I + R'). PDE: an expression whose integral over the domain should stay constant (e.g. 'u' for total heat with insulated ends).",
+            "title": "Expression",
+            "type": "string"
+          },
+          "tolerance": {
+            "default": 0.0001,
+            "description": "Allowed relative drift",
+            "minimum": 0,
+            "title": "Tolerance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "expression"
+        ],
+        "title": "ConservedQuantity",
+        "type": "object"
+      },
+      "maxItems": 4,
+      "title": "Conserved",
+      "type": "array"
+    },
+    "nonnegative": {
+      "description": "States or fields that must never go negative (populations, concentrations, densities).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Nonnegative",
       "type": "array"
     },
     "confidence": {
@@ -704,5 +828,5 @@ JSON SCHEMA
 }
 ```
 
-The paper is attached. Extract its core ODE model now.
+The paper is attached. Extract its core model now.
 

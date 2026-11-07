@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import type { ChatMessage, CurveComparison, ModelSpec, SpecSource, ValidationResult } from '../types'
+import type { ChatMessage, CurveComparison, ModelSpec, SanityResult, SpecSource, ValidationResult } from '../types'
 import AskPanel from './AskPanel'
 import AssumptionsPanel from './AssumptionsPanel'
+import { CurveRow, SanityRow, TableRow } from './CheckRows'
 import ModelSummary from './ModelSummary'
 import SpecEditor from './SpecEditor'
 import type { DrawerTab } from './TopBar'
@@ -16,6 +17,9 @@ interface Props {
   source: SpecSource
   validations: ValidationResult[]
   curves: CurveComparison[]
+  sanity: SanityResult[]
+  refine: { running: boolean; result: SanityResult | null; error: string | null } | null
+  onRefine: () => void
   edited: boolean
   onChange: (s: ModelSpec) => void
   onRevert: () => void
@@ -43,9 +47,12 @@ export default function DetailsDrawer(props: Props) {
   }, [open, props])
 
   const reviewed = spec.assumptions.filter((a) => a.reviewed).length
+  const tables = props.curves.filter((c) => c.is_check)
+  const overlays = props.curves.filter((c) => !c.is_check)
+  const nChecks = spec.validation_targets.length + spec.reference_curves.filter((c) => c.kind === 'table').length
   const tabs: { id: DrawerTab; label: string; show: boolean }[] = [
     { id: 'overview', label: 'Overview', show: true },
-    { id: 'checks', label: `Checks (${spec.validation_targets.length})`, show: spec.extractable },
+    { id: 'checks', label: `Checks (${nChecks})`, show: spec.extractable },
     { id: 'assumptions', label: `Assumptions ${reviewed}/${spec.assumptions.length}`, show: spec.assumptions.length > 0 },
     { id: 'edit', label: 'Edit', show: spec.extractable },
     { id: 'ask', label: 'Ask ✦', show: true },
@@ -72,10 +79,9 @@ export default function DetailsDrawer(props: Props) {
 
           {tab === 'checks' && (
             <div className="drawer-section">
-              {props.validations.length === 0 ? (
-                <p className="muted">
-                  No value from the paper to compare against. Add one in the Edit tab.
-                </p>
+              <h3>Against the paper</h3>
+              {props.validations.length === 0 && tables.length === 0 ? (
+                <p className="muted">No value from the paper to compare against. Add one in the Edit tab.</p>
               ) : (
                 <>
                   <p className="muted small">
@@ -86,27 +92,45 @@ export default function DetailsDrawer(props: Props) {
                   {props.validations.map((r, i) => (
                     <ValidationRow key={i} result={r} />
                   ))}
-                </>
-              )}
-              {props.curves.length > 0 && (
-                <>
-                  <h3>Curves from the paper</h3>
-                  {props.curves.map((c, i) => (
-                    <div key={i} className={`vrow ${c.verdict === 'close' ? 'vrow-pass' : c.verdict === 'poor' ? 'vrow-fail' : ''}`}>
-                      <div className="vrow-head">
-                        <span className="verdict">{c.checkable ? `${c.verdict} match` : 'not compared'}</span>
-                        {c.nrmse !== null && (
-                          <span className="muted small">curve error {(c.nrmse * 100).toFixed(1)}%</span>
-                        )}
-                      </div>
-                      <div className="vrow-q">{c.label}</div>
-                      <div className="muted small">
-                        {c.kind === 'digitized' ? 'Read off' : 'Closed-form formula from'} {c.source}. See the "vs
-                        Paper" tab.
-                      </div>
-                    </div>
+                  {tables.map((c, i) => (
+                    <TableRow key={`t${i}`} curve={c} />
                   ))}
                 </>
+              )}
+
+              {overlays.length > 0 && (
+                <>
+                  <h3>Curves from the paper</h3>
+                  {overlays.map((c, i) => (
+                    <CurveRow key={i} curve={c} />
+                  ))}
+                </>
+              )}
+
+              <h3>Sanity checks</h3>
+              <p className="muted small">
+                These need no number from the paper. A conserved quantity that drifts or a population that goes
+                negative usually means a sign error or a missing term in the extracted equations.
+              </p>
+              {props.sanity.length === 0 && spec.kind !== 'pde1d' && (
+                <p className="muted small">None declared for this model. Add conserved quantities in the spec JSON.</p>
+              )}
+              {props.sanity.map((s, i) => (
+                <SanityRow key={i} result={s} />
+              ))}
+
+              {spec.kind === 'pde1d' && (
+                <div className="refine">
+                  {props.refine?.result && <SanityRow result={props.refine.result} />}
+                  {props.refine?.error && <div className="warning small">{props.refine.error}</div>}
+                  <button disabled={props.refine?.running} onClick={props.onRefine}>
+                    {props.refine?.running ? 'Solving on a finer grid…' : props.refine?.result ? 'Run again' : 'Run grid-refinement check'}
+                  </button>
+                  <p className="muted small">
+                    Solves again on a grid about twice as fine and reports how much the answer moves. Runs only when
+                    you ask because it is slower; changing any slider clears the result.
+                  </p>
+                </div>
               )}
             </div>
           )}

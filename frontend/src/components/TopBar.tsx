@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { listExamples } from '../api'
-import type { ExampleInfo, ModelSpec, Theme, ValidationResult } from '../types'
+import type { CurveComparison, ExampleInfo, ModelSpec, SanityResult, Theme, ValidationResult } from '../types'
 import ValidationChip from './ValidationChip'
 
 interface Props {
   spec: ModelSpec | null
   validations: ValidationResult[]
+  curves: CurveComparison[]
+  sanity: SanityResult[]
   busy: boolean
   theme: Theme
   edited: boolean
@@ -19,7 +21,7 @@ interface Props {
 export type DrawerTab = 'overview' | 'checks' | 'assumptions' | 'edit' | 'ask'
 
 // Show the classic ones first in the dropdown.
-const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'heat_equation', 'wave_string', 'pendulum']
+const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'van_der_pol', 'heat_equation', 'wave_string', 'fisher_kpp', 'pendulum']
 const rank = (id: string) => (ORDER.indexOf(id) === -1 ? ORDER.length : ORDER.indexOf(id))
 
 export default function TopBar(props: Props) {
@@ -56,7 +58,9 @@ export default function TopBar(props: Props) {
       {spec?.extractable && (
         <ValidationChip
           results={validations}
-          hasTargets={spec.validation_targets.length > 0}
+          tables={props.curves.filter((c) => c.is_check)}
+          sanity={props.sanity}
+          hasTargets={spec.validation_targets.length > 0 || spec.reference_curves.some((c) => c.kind === 'table')}
           onOpenDetails={() => props.onOpenDetails('checks')}
         />
       )}
@@ -80,7 +84,7 @@ export default function TopBar(props: Props) {
             {examples.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
-                {x.extractable ? '' : ' (not an ODE model)'}
+                {x.extractable ? '' : ' (no model to simulate)'}
               </option>
             ))}
           </select>

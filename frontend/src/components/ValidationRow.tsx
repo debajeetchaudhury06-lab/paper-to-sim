@@ -11,6 +11,21 @@ const METRIC_LABEL: Record<string, string> = {
   final_value: 'final value of',
   value_at: 'value at t=? of',
   equilibrium_value: 'at the fixed point:',
+  period: 'period of',
+  frequency: 'frequency of',
+  angular_frequency: 'angular frequency of',
+  amplitude: 'amplitude of',
+  oscillation_count: 'number of cycles of',
+  growth_rate: 'growth rate of',
+  decay_rate: 'decay rate of',
+  time_average: 'time average of',
+  rms: 'RMS of',
+  front_speed: 'front speed of',
+  lyapunov: 'largest Lyapunov exponent',
+}
+
+const SOURCE_NOTE: Record<string, string> = {
+  default: 'default tolerance (the spec gave none)',
 }
 
 function pct(x: number) {
@@ -26,9 +41,11 @@ interface Props {
 export default function ValidationRow({ result: r, compact = false }: Props) {
   const units = r.units && r.units !== 'dimensionless' ? r.units : ''
   const measured =
-    r.metric && r.expression
-      ? `${(METRIC_LABEL[r.metric] ?? r.metric).replace('?', fmt(r.at_time ?? 0))} ${r.expression}`
-      : null
+    r.metric === 'lyapunov'
+      ? METRIC_LABEL.lyapunov
+      : r.metric && r.expression
+        ? `${(METRIC_LABEL[r.metric] ?? r.metric).replace('?', fmt(r.at_time ?? 0))} ${r.expression}`
+        : null
 
   if (!r.checkable) {
     return (
@@ -74,6 +91,9 @@ export default function ValidationRow({ result: r, compact = false }: Props) {
             </div>
           )}
           {r.location_in_paper && <div className="muted small">source: {r.location_in_paper}</div>}
+          {r.tolerance_source && SOURCE_NOTE[r.tolerance_source] && (
+            <div className="muted small">{SOURCE_NOTE[r.tolerance_source]}</div>
+          )}
           {r.loose_tolerance && (
             <div className="warning small">Loose tolerance. Reason given: {r.tolerance_reason}</div>
           )}

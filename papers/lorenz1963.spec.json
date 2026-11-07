@@ -141,5 +141,7 @@
       "metric": "equilibrium_value",
       "at_time": null
     }
-  ]
+  ],
+  "conserved": [],
+  "nonnegative": []
 }

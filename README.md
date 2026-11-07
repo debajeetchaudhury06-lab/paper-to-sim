@@ -18,7 +18,10 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
 - **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
-- **Validate against the paper**: up to three independent checks (e.g. a peak's time *and* height, or a stated equilibrium), shown as a live "2/3 match paper" chip.
+- **Validate against the paper**: up to three independent checks, shown as a live "2/3 match paper" chip. Each check measures one quantity: a peak or its time, a value at a time, a stated equilibrium, a period or frequency, an amplitude, a growth or decay rate, a time average or RMS, the speed of a travelling front (PDEs), or the largest Lyapunov exponent (ODEs). A time window skips transients.
+- **Tables from the paper**: a printed table of values is compared row by row and counted as a pass/fail check.
+- **Fair tolerances**: the number of digits the paper printed sets a minimum tolerance, so "0.37" is not held to 0.1%.
+- **Sanity checks with no paper value needed**: quantities the equations conserve (S + I + R, energy, total heat) must stay constant, and populations or concentrations must stay non-negative. These catch sign errors and missing terms even when the paper's number still matches. For PDEs, a grid-refinement check re-solves on a finer grid on request.
 - **Overlay the paper's own curves**: a figure digitised by Claude or a fitted formula printed in the paper, drawn over the simulation with a curve-error score.
 - **Stability analysis**: fixed points found from the extracted equations, classified from the exact Jacobian's eigenvalues, marked on the phase plots, updated as you move sliders.
 - **Ask about the model**: questions answered by Claude using the spec and the numbers currently on screen.
@@ -35,9 +38,11 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Kermack & McKendrick 1927, Bombay plague | time of peak deaths (17 wk), peak height (890/wk), fitted curve | **1/2** + curve "fair" (5.4%): the exact ODE is skewed while the paper's 1927 fit is a symmetric approximation, so the peak comes out 6% higher. The app shows this instead of hiding it. |
 | Makhtoumi, 1D heat equation in a rod | | refused before v2.6 (PDE); now in scope, re-extract to simulate it |
 | Built-in heat equation (Fourier solution) | midpoint value at t = 1, profile at t = 0.5 | **1/1**, 0.008%; profile curve error 0.0% |
-| Built-in vibrating string (d'Alembert) | pulse arrival time and height at x = 0.8 | **2/2**, within 0.5% |
+| Built-in vibrating string (d'Alembert) | pulse arrival time and height at x = 0.8 | **2/2**, within 0.5%; energy conserved to 1%; grid converged |
+| Built-in Van der Pol oscillator (mu = 1) | period 6.6633, amplitude 2.0086 | **2/2**, within 0.01% |
+| Built-in Fisher-KPP front | front speed 2√(Dr) = 2 | **1/1**, 2.8% (the front approaches the minimal speed slowly, as theory says); grid converged |
 
-Evaluation harness on the saved specs: 4/4 papers fully correct, 15/15 criteria (`python -m scripts.eval`).
+Evaluation harness on the saved specs: 14/15 criteria (`python -m scripts.eval`). The one miss is the heat-rod spec saved before PDE support, which still says "not extractable"; re-extracting the paper live clears it.
 
 ## Architecture
 
@@ -74,6 +79,10 @@ flowchart LR
 
 **PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
 
+**Sanity checks catch what paper checks miss.** In testing, changing the SIR recovery term from `g*i` to `0.8*g*i` (a typical extraction slip) left the paper's peak check passing at 5.81, because the peak happens before recovery matters much. The conservation check on S + I + R failed straight away (drift 20%). Conserved quantities are only declared when the equations as written conserve them exactly, so a failure always means something is wrong.
+
+**Grid refinement is judged on the RMS change, not the worst point.** A steep moving front shifted by a fraction of a cell gives a large difference at one or two points even when the solution is converged (Fisher-KPP: worst point 2.2%, RMS 0.45%, front speed unchanged to 0.3%). A grid that really is too coarse shows up clearly in the RMS (wave at 101 points: 2.7%, at 41 points: 7.5%). The fine run is asked for exactly the same output times as the coarse one, since comparing a moving front at slightly different times would look like a grid error.
+
 **Peaks are refined, not read off the grid.** Peak values and times use a 3-point parabola fit around the grid maximum, so a coarse output grid isn't reported as model error.
 
 **Works across models.** Newer models (e.g. Claude Sonnet 5.5) reject forced `tool_choice`, so the extractor uses `auto` and treats a text-only reply as a repairable attempt.
@@ -87,7 +96,8 @@ flowchart LR
 - Systems of ODEs and PDEs in one space dimension only. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
 - The PDE solver uses central differences, which suit diffusion and smooth waves. Strongly advection-dominated problems or shocks (e.g. inviscid Burgers) would need upwind or shock-capturing schemes, which are not implemented.
 - Units are strings for display; there is no dimensional analysis.
-- Validation compares one number. A match on one quantity does not prove the whole extraction is right, which is why assumptions are listed for review.
+- A few matching numbers do not prove the whole extraction is right, which is why assumptions are listed for review and sanity checks run on every solve.
+- Lyapunov exponents are computed from a single trajectory over the run; short runs give rough values, so give them a looser tolerance.
 - Chaotic systems can only be validated on early-time or statistical quantities.
 - Extraction quality depends on the paper. Papers that never state a concrete parameter set get medium or low confidence and more assumptions.
 
@@ -158,7 +168,9 @@ backend/
     schemas.py      Pydantic models: the spec Claude must return, API types
     parser.py       AST-whitelist equation parser (no eval)
     solver.py       lambdify + solve_ivp, overrides, timeout
-    validation.py   checks vs paper values, peak refinement, curve overlay scoring
+    validation.py   checks vs paper values, peak refinement, printed-digit tolerance, curve and table scoring
+    metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent
+    sanity.py       conservation, non-negativity, grid refinement
     analysis.py     fixed points, exact Jacobian, stability classification
     pde.py          1D PDEs by the method of lines (finite differences + BDF)
     ask.py          answers grounded in the spec and the current simulation
@@ -182,4 +194,5 @@ papers/             test PDFs (gitignored) and their specs
 | ![Stability](docs/screenshots/v2_stability.png) Fixed points with exact Jacobian and eigenvalues. Drag r below 24.74 and the outer two turn stable. | ![vs Paper](docs/screenshots/v2_vs_paper.png) The paper's printed fitted curve over the exact simulation. |
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
 | ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
+| ![Sanity](docs/screenshots/v31_sanity.png) A wrong recovery term: the paper's peak still matches, but S + I + R is no longer conserved. | ![Refine](docs/screenshots/v31_refine.png) Fisher-KPP front with the grid-refinement check. |
 | ![Mismatch](docs/screenshots/lorenz_mismatch.png) Leave the paper's parameters and the checks fail, as they should. | ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. |

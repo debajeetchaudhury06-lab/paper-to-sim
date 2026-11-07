@@ -179,8 +179,9 @@ def test_ode_rejects_pde_locations():
 def test_simulate_endpoint_returns_grid_and_fields():
     client = TestClient(app)
     body = client.post("/simulate", json={"spec": EXAMPLES["wave_string"].model_dump(), "params": {"c": 2.0}}).json()
-    assert len(body["x"]) == 101 and set(body["fields"]) == {"u", "v"}
-    assert len(body["fields"]["u"]) == len(body["t"]) and len(body["fields"]["u"][0]) == 101
+    n = EXAMPLES["wave_string"].pde.n_grid
+    assert len(body["x"]) == n and set(body["fields"]) == {"u", "v"}
+    assert len(body["fields"]["u"]) == len(body["t"]) and len(body["fields"]["u"][0]) == n
     assert body["states"] == {}
     assert body["analysis"]["autonomous"] is False and "ODE models" in body["analysis"]["note"]
     # c = 2 -> the pulse arrives at x = 0.8 at t = 0.25, so the t = 0.5 check must fail.

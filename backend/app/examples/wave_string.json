@@ -7,7 +7,7 @@
     "space_var": "x",
     "x_min": 0.0,
     "x_max": 1.0,
-    "n_grid": 101,
+    "n_grid": 301,
     "fields": [
       {
         "name": "u",
@@ -76,8 +76,8 @@
     "n_points": 201
   },
   "solver_hints": {
-    "stiff": true,
-    "method": null
+    "stiff": false,
+    "method": "DOP853"
   },
   "assumptions": [
     {
@@ -90,6 +90,12 @@
       "target": "initial pulse",
       "value": "Gaussian bump at x = 0.3, released from rest",
       "reason": "Splits into two pulses travelling at speed c that reflect (inverted) off the fixed ends",
+      "reviewed": false
+    },
+    {
+      "target": "grid",
+      "value": "301 points",
+      "reason": "The grid-refinement check showed 101 points changed the velocity field by 9%: the pulse was only ~5 points wide",
       "reviewed": false
     }
   ],
@@ -104,7 +110,11 @@
       "expression": "u",
       "metric": "time_of_max",
       "at_time": null,
-      "at_x": 0.8
+      "at_x": 0.8,
+      "t_window": [
+        0.0,
+        1.0
+      ]
     },
     {
       "quantity": "Peak height of each half-pulse at x = 0.8 (exact: half the initial bump, 0.5)",
@@ -116,12 +126,24 @@
       "expression": "u",
       "metric": "max",
       "at_time": null,
-      "at_x": 0.8
+      "at_x": 0.8,
+      "t_window": [
+        0.0,
+        1.0
+      ]
     }
   ],
   "reference_curves": [],
   "confidence": {
     "level": "high",
-    "note": "Hand-written reference spec, not extracted from a paper. The checks follow from d'Alembert's solution, so they test the solver."
-  }
+    "note": "Hand-written reference spec, not extracted from a paper. The checks follow from d'Alembert's solution, so they test the solver. Energy is conserved when gamma = 0 (the sanity check shows the drift); with gamma > 0 it decays, so that check is expected to fail."
+  },
+  "conserved": [
+    {
+      "label": "wave energy (no damping)",
+      "expression": "(v**2 + c**2*u_x**2)/2",
+      "tolerance": 0.01
+    }
+  ],
+  "nonnegative": []
 }

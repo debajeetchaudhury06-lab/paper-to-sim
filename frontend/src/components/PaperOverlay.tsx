@@ -11,7 +11,7 @@ interface Props {
 const VERDICT_COLOR = { close: 'var(--pass)', fair: 'var(--partial)', poor: 'var(--fail)' } as const
 
 function title(c: CurveComparison) {
-  const what = c.kind === 'digitized' ? 'read off a figure' : 'closed-form formula'
+  const what = c.kind === 'digitized' ? 'read off a figure' : c.kind === 'table' ? 'table in the paper' : 'closed-form formula'
   return `${c.label} (${what})`
 }
 
@@ -62,7 +62,7 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
         color: 'rgba(0,0,0,0)',
         size: 8,
         line: { color: colors[1], width: 2 },
-        symbol: c.kind === 'digitized' ? 'circle' : 'diamond',
+        symbol: c.kind === 'digitized' ? 'circle' : c.kind === 'table' ? 'square' : 'diamond',
       },
       xaxis: xa,
       yaxis: ya,
@@ -76,7 +76,16 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
         {curves.map((c, i) => (
           <div key={i} className="overlay-score">
             <div className="small">{title(c)}</div>
-            {c.checkable ? (
+            {c.checkable && c.is_check ? (
+              <div>
+                <strong style={{ color: c.passed ? 'var(--pass)' : 'var(--fail)' }}>
+                  {c.passed ? '✓ table matches' : '✗ table differs'}
+                </strong>{' '}
+                <span className="muted small">
+                  RMS error {((c.nrmse ?? 0) * 100).toFixed(1)}% (tol {((c.tolerance ?? 0) * 100).toFixed(1)}%) · {c.points_used} rows · {c.source}
+                </span>
+              </div>
+            ) : c.checkable ? (
               <div>
                 <strong style={{ color: VERDICT_COLOR[c.verdict ?? 'poor'] }}>
                   {c.verdict} match

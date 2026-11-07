@@ -314,5 +314,17 @@
       "kind": "formula",
       "source": "Bombay plague chart and eq. 31 (fitted curve printed in the paper)"
     }
+  ],
+  "conserved": [
+    {
+      "label": "total population x + y + z",
+      "expression": "x + y + z",
+      "tolerance": 1e-06
+    }
+  ],
+  "nonnegative": [
+    "x",
+    "y",
+    "z"
   ]
 }

@@ -1,0 +1,85 @@
+import type { CurveComparison, SanityResult } from '../types'
+import { fmt } from '../format'
+
+const pct = (x: number) => (x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`)
+
+/** A table of values printed in the paper, compared row by row (a pass/fail check). */
+export function TableRow({ curve: c, compact = false }: { curve: CurveComparison; compact?: boolean }) {
+  if (!c.checkable) {
+    return (
+      <div className="vrow vrow-none">
+        <div className="vrow-head">
+          <span className="verdict">? Not checked</span>
+        </div>
+        <div className="vrow-q">{c.label}</div>
+        <div className="muted small">{c.note}</div>
+      </div>
+    )
+  }
+  return (
+    <div className={`vrow ${c.passed ? 'vrow-pass' : 'vrow-fail'}`}>
+      <div className="vrow-head">
+        <span className="verdict">{c.passed ? '✓ table matches' : '✗ table differs'}</span>
+        <span className="muted small">
+          {pct(c.nrmse ?? 0)} off · tol {pct(c.tolerance ?? 0)}
+        </span>
+      </div>
+      <div className="vrow-q">{c.label}</div>
+      {!compact && (
+        <>
+          <div className="muted small">
+            {c.points_used} rows of <span className="mono">{c.expression}</span> from {c.source}. Worst row{' '}
+            {pct(c.max_error ?? 0)} of the value range.
+          </div>
+          {c.note && <div className="muted small">{c.note}</div>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** A reference curve that is only overlaid and scored, not counted as a check. */
+export function CurveRow({ curve: c }: { curve: CurveComparison }) {
+  return (
+    <div className={`vrow ${c.verdict === 'close' ? 'vrow-pass' : c.verdict === 'poor' ? 'vrow-fail' : ''}`}>
+      <div className="vrow-head">
+        <span className="verdict">{c.checkable ? `${c.verdict} match` : 'not compared'}</span>
+        {c.nrmse !== null && <span className="muted small">curve error {(c.nrmse * 100).toFixed(1)}%</span>}
+      </div>
+      <div className="vrow-q">{c.label}</div>
+      <div className="muted small">
+        {c.kind === 'digitized' ? 'Read off' : 'Closed-form formula from'} {c.source}. See the "vs Paper" tab.
+      </div>
+      {!c.checkable && c.note && <div className="muted small">{c.note}</div>}
+    </div>
+  )
+}
+
+const KIND_LABEL: Record<SanityResult['kind'], string> = {
+  conservation: 'conserved',
+  nonnegative: 'non-negative',
+  grid_refinement: 'grid',
+}
+
+/** A physics check that needs no number from the paper. */
+export function SanityRow({ result: s }: { result: SanityResult }) {
+  const cls = s.passed === null ? 'vrow-none' : s.passed ? 'vrow-pass' : 'vrow-fail'
+  const verdict = s.passed === null ? '? could not run' : s.passed ? '✓ ok' : '✗ problem'
+  let detail = ''
+  if (s.value !== null && s.tolerance !== null) {
+    if (s.kind === 'conservation') detail = `drift ${fmt(s.value)} · tol ${fmt(s.tolerance)}`
+    if (s.kind === 'grid_refinement') detail = `change ${pct(s.value)} · tol ${pct(s.tolerance)}`
+  }
+  return (
+    <div className={`vrow ${cls}`}>
+      <div className="vrow-head">
+        <span className="verdict">
+          {verdict} <span className="muted small">{KIND_LABEL[s.kind]}</span>
+        </span>
+        {detail && <span className="muted small">{detail}</span>}
+      </div>
+      <div className="vrow-q">{s.label}</div>
+      {s.note && <div className="muted small">{s.note}</div>}
+    </div>
+  )
+}

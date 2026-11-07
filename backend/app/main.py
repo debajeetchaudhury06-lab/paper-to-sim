@@ -28,6 +28,7 @@ from .schemas import (  # noqa: E402
 from .solver import SimulationError, simulate  # noqa: E402
 from .analysis import analyze  # noqa: E402
 from .ask import ask  # noqa: E402
+from .sanity import run_sanity  # noqa: E402
 from .validation import compare_curves, validate  # noqa: E402
 
 EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
@@ -101,6 +102,7 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         validations=validate(spec, result, analysis),
         analysis=analysis,
         curves=compare_curves(spec, result),
+        sanity=run_sanity(spec, result, req.params, req.t_end, req.refine_check),
     )
 
 

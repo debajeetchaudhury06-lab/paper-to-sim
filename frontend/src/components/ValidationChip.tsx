@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ValidationResult } from '../types'
+import type { CurveComparison, SanityResult, ValidationResult } from '../types'
+import { SanityRow, TableRow } from './CheckRows'
 import ValidationRow from './ValidationRow'
 
 interface Props {
   results: ValidationResult[]
+  tables: CurveComparison[]
+  sanity: SanityResult[]
   hasTargets: boolean
   onOpenDetails: () => void
 }
 
-/** Top-bar summary of how many paper values the current run reproduces. */
-export default function ValidationChip({ results, hasTargets, onOpenDetails }: Props) {
+/**
+ * Top-bar summary. Paper checks (printed values and tables) give the "x/y match paper"
+ * count. Sanity checks (conservation, non-negativity) need no paper value, so they
+ * are kept out of that count and only flagged when one fails.
+ */
+export default function ValidationChip({ results, tables, sanity, hasTargets, onOpenDetails }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -22,17 +29,29 @@ export default function ValidationChip({ results, hasTargets, onOpenDetails }: P
     return () => document.removeEventListener('mousedown', close)
   }, [open])
 
+  const sanityFailed = sanity.filter((s) => s.passed === false)
+  const sanityBadge =
+    sanityFailed.length > 0 ? (
+      <span className="chip chip-fail" title={sanityFailed.map((s) => s.label).join('\n')}>
+        ✗ {sanityFailed.length} sanity {sanityFailed.length === 1 ? 'issue' : 'issues'}
+      </span>
+    ) : null
+
   if (!hasTargets) {
     return (
-      <span className="chip chip-none" title="This model has no value from the paper to check against">
-        no paper values to check
-      </span>
+      <div className="chip-wrap">
+        <span className="chip chip-none" title="This model has no value from the paper to check against">
+          no paper values to check
+        </span>
+        {sanityBadge}
+      </div>
     )
   }
 
-  const checked = results.filter((r) => r.checkable)
-  const passed = checked.filter((r) => r.passed).length
-  const total = results.length
+  const outcomes = [...results.map((r) => (r.checkable ? r.passed : null)), ...tables.map((c) => (c.checkable ? c.passed : null))]
+  const checked = outcomes.filter((o) => o !== null)
+  const passed = checked.filter(Boolean).length
+  const total = outcomes.length
   const kind = checked.length === 0 ? 'none' : passed === total ? 'pass' : passed === 0 ? 'fail' : 'partial'
   const icon = kind === 'pass' ? '✓' : kind === 'fail' ? '✗' : kind === 'partial' ? '!' : '?'
   const label = checked.length === 0 ? 'not checked' : `${passed}/${total} match paper`
@@ -42,10 +61,17 @@ export default function ValidationChip({ results, hasTargets, onOpenDetails }: P
       <button className={`chip chip-${kind}`} onClick={() => setOpen((o) => !o)}>
         {icon} {label}
       </button>
+      {sanityBadge}
       {open && (
         <div className="popover">
           {results.map((r, i) => (
             <ValidationRow key={i} result={r} compact />
+          ))}
+          {tables.map((c, i) => (
+            <TableRow key={`t${i}`} curve={c} compact />
+          ))}
+          {sanityFailed.map((s, i) => (
+            <SanityRow key={`s${i}`} result={s} />
           ))}
           <button
             className="link"

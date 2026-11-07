@@ -1,0 +1,96 @@
+{
+  "title": "Van der Pol oscillator (built-in example, checked against known values)",
+  "extractable": true,
+  "kind": "ode",
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "Displacement (e.g. voltage in the original triode circuit)",
+      "units": "dimensionless",
+      "initial_value": 0.5
+    },
+    {
+      "name": "y",
+      "description": "Velocity dx/dt",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "mu",
+      "description": "Nonlinear damping strength",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.05,
+      "max": 10.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "y"
+    },
+    {
+      "state": "y",
+      "rhs": "mu*(1 - x**2)*y - x"
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 100,
+    "n_points": 4000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "initial state",
+      "value": "x = 0.5, y = 0",
+      "reason": "Any start (except the origin) settles onto the same limit cycle; the checks skip the transient",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Period of the limit cycle at mu = 1",
+      "expected_value": 6.6633,
+      "printed_value": "6.6633",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "standard value T(mu=1) = 6.66329 (e.g. Strogatz, Nonlinear Dynamics and Chaos)",
+      "expression": "x",
+      "metric": "period",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    },
+    {
+      "quantity": "Amplitude of the limit cycle at mu = 1",
+      "expected_value": 2.0086,
+      "printed_value": "2.0086",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "standard value, amplitude close to 2 for all mu",
+      "expression": "x",
+      "metric": "amplitude",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. Move mu: for large mu the period grows like (3 - 2 ln 2) mu, a relaxation oscillation."
+  }
+}

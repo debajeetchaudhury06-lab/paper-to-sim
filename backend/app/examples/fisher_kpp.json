@@ -1,0 +1,104 @@
+{
+  "title": "Fisher-KPP travelling front (built-in example, checked against the theoretical speed)",
+  "extractable": true,
+  "kind": "pde1d",
+  "independent_var": "t",
+  "pde": {
+    "space_var": "x",
+    "x_min": -10.0,
+    "x_max": 110.0,
+    "n_grid": 401,
+    "fields": [
+      {
+        "name": "u",
+        "description": "Population density (fraction of carrying capacity)",
+        "units": "dimensionless",
+        "initial": "exp(-x**2)",
+        "left": {
+          "type": "neumann",
+          "value": "0"
+        },
+        "right": {
+          "type": "neumann",
+          "value": "0"
+        }
+      }
+    ],
+    "equations": [
+      {
+        "field": "u",
+        "rhs": "D*u_xx + r*u*(1 - u)"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "D",
+      "description": "Diffusion (dispersal) coefficient",
+      "units": "length^2/time",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 3.0
+    },
+    {
+      "name": "r",
+      "description": "Growth rate",
+      "units": "1/time",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 3.0
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 40,
+    "n_points": 161
+  },
+  "solver_hints": {
+    "stiff": true,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "initial state",
+      "value": "small bump exp(-x^2) at the origin",
+      "reason": "Any localised start develops the same front",
+      "reviewed": false
+    },
+    {
+      "target": "window",
+      "value": "speed fitted over t = 20 to 30",
+      "reason": "The front speeds up towards 2 sqrt(D r) only slowly (a correction of about 3/(2t)), and must be measured before it reaches the right boundary",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Speed of the u = 0.5 front (theory: 2 sqrt(D r) = 2)",
+      "expected_value": 2.0,
+      "printed_value": null,
+      "units": "length/time",
+      "tolerance": 0.05,
+      "tolerance_reason": null,
+      "location_in_paper": "Fisher (1937), Kolmogorov-Petrovsky-Piskunov (1937): minimal speed 2 sqrt(D r)",
+      "expression": "u",
+      "metric": "front_speed",
+      "at_time": null,
+      "at_x": null,
+      "t_window": [
+        20.0,
+        30.0
+      ],
+      "level": 0.5
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [
+    "u"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. The finite-time front is a few percent slower than the asymptotic speed, which the 5% tolerance allows; slide D or r and the speed follows 2 sqrt(D r)."
+  }
+}

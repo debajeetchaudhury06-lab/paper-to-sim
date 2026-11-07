@@ -177,5 +177,9 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. The check is against the exact solution, so it tests the solver itself."
-  }
+  },
+  "nonnegative": [
+    "u"
+  ],
+  "conserved": []
 }

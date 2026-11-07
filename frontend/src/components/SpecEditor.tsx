@@ -43,7 +43,15 @@ const NEW_TARGET: ValidationTarget = {
   metric: 'max',
   at_time: null,
   at_x: null,
+  t_window: null,
+  level: null,
+  printed_value: null,
 }
+
+// Metrics that measure a steady oscillation: a time window (or the default
+// transient skip) matters most for these.
+const WINDOWED = new Set(['period', 'frequency', 'angular_frequency', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
+const USES_LEVEL = new Set(['front_speed', 'period', 'frequency', 'angular_frequency'])
 
 export default function SpecEditor({ spec, edited, onChange, onRevert, onExport }: Props) {
   const [rangeError, setRangeError] = useState<string | null>(null)
@@ -82,12 +90,15 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
       setPdeField(f.name, { [side]: next, [other]: { ...f[other], type: patch.type } } as Partial<PDEField>)
     } else setPdeField(f.name, { [side]: next } as Partial<PDEField>)
   }
-  const metrics = VALIDATION_METRICS.filter((m) => !(isPde && m === 'equilibrium_value'))
+  const metrics = VALIDATION_METRICS.filter((m) =>
+    isPde ? m !== 'equilibrium_value' && m !== 'lyapunov' : m !== 'front_speed',
+  )
 
   const targets = spec.validation_targets
   const setTarget = (i: number, patch: Partial<ValidationTarget>) => {
     const next = { ...targets[i], ...patch }
     if (next.metric === 'value_at' && next.at_time === null) next.at_time = spec.time_span?.t_start ?? 0
+    if (next.metric === 'front_speed' && next.level === null) next.level = 0.5
     onChange({ ...spec, validation_targets: targets.map((t, j) => (j === i ? next : t)) })
   }
   const addTarget = () =>
@@ -194,7 +205,7 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
               <span className="small muted">of expression</span>
               <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget(i, { expression: v || null })} />
             </label>
-            {isPde && (
+            {isPde && vt.metric !== 'front_speed' && (
               <label>
                 <span className="small muted">at position {spec.pde?.space_var}</span>
                 <NumberField value={vt.at_x ?? 0} onChange={(v) => setTarget(i, { at_x: v })} />
@@ -206,16 +217,67 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
                 <NumberField value={vt.at_time ?? 0} onChange={(v) => setTarget(i, { at_time: v })} />
               </label>
             )}
+            {vt.metric && USES_LEVEL.has(vt.metric) && (
+              <label>
+                <span className="small muted">{vt.metric === 'front_speed' ? 'front level' : 'crossing level (blank = mean)'}</span>
+                <TextField
+                  value={vt.level === null ? '' : String(vt.level)}
+                  onCommit={(v) => {
+                    const n = Number(v)
+                    if (v === '' && vt.metric !== 'front_speed') setTarget(i, { level: null })
+                    else if (v !== '' && Number.isFinite(n)) setTarget(i, { level: n })
+                  }}
+                />
+              </label>
+            )}
+            {vt.metric && WINDOWED.has(vt.metric) && (
+              <label className="span-2 window-row">
+                <span className="small muted">
+                  time window {vt.t_window ? '' : '(off: skips the first 25% for oscillation measures)'}
+                </span>
+                {vt.t_window ? (
+                  <span className="window-inputs">
+                    <NumberField value={vt.t_window[0]} onChange={(v) => v < vt.t_window![1] && setTarget(i, { t_window: [v, vt.t_window![1]] })} />
+                    <span className="muted">to</span>
+                    <NumberField value={vt.t_window[1]} onChange={(v) => v > vt.t_window![0] && setTarget(i, { t_window: [vt.t_window![0], v] })} />
+                    <button className="icon-btn" onClick={() => setTarget(i, { t_window: null })} title="Remove the window">
+                      ✕
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    className="small-btn"
+                    onClick={() => {
+                      const ts = spec.time_span
+                      const a = ts ? ts.t_start + 0.5 * (ts.t_end - ts.t_start) : 0
+                      setTarget(i, { t_window: [a, ts ? ts.t_end : 1] })
+                    }}
+                  >
+                    set window
+                  </button>
+                )}
+              </label>
+            )}
             <label>
               <span className="small muted">paper value</span>
               <NumberField value={vt.expected_value ?? 0} onChange={(v) => setTarget(i, { expected_value: v })} />
             </label>
             <label>
-              <span className="small muted">tolerance (0.05 = 5%)</span>
-              <NumberField
-                value={vt.tolerance ?? 0.05}
-                min={0}
-                onChange={(v) => v >= 0 && setTarget(i, { tolerance: v })}
+              <span className="small muted">tolerance (0.05 = 5%; blank = from printed digits)</span>
+              <TextField
+                value={vt.tolerance === null ? '' : String(vt.tolerance)}
+                onCommit={(v) => {
+                  const n = Number(v)
+                  if (v === '') setTarget(i, { tolerance: null })
+                  else if (Number.isFinite(n) && n >= 0) setTarget(i, { tolerance: n })
+                }}
+              />
+            </label>
+            <label>
+              <span className="small muted">as printed (sets the minimum tolerance)</span>
+              <TextField
+                value={vt.printed_value ?? ''}
+                onCommit={(v) => setTarget(i, { printed_value: v || null })}
               />
             </label>
             {(vt.tolerance ?? 0) > 0.05 && (

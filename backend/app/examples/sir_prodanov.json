@@ -133,5 +133,17 @@
       "metric": "max",
       "at_time": null
     }
+  ],
+  "conserved": [
+    {
+      "label": "total s + i + r (the SIR equations only move people between groups)",
+      "expression": "s + i + r",
+      "tolerance": 1e-06
+    }
+  ],
+  "nonnegative": [
+    "s",
+    "i",
+    "r"
   ]
 }

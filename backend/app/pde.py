@@ -133,6 +133,7 @@ def simulate_pde(
     params: Optional[dict[str, float]] = None,
     t_end: Optional[float] = None,
     n_points: Optional[int] = None,
+    t_eval: Optional[np.ndarray] = None,
 ) -> PDESimResult:
     if not spec.extractable or spec.pde is None:
         raise SimulationError("model is not a simulatable PDE")
@@ -224,8 +225,12 @@ def simulate_pde(
         raise SimulationError("an initial profile is NaN or infinite somewhere on the grid")
     y0 = np.concatenate([u0[k][evolve[k]] for k in range(nf)])
 
-    n_t = min(n_points or spec.time_span.n_points, MAX_SAVED_TIMES, max(2, MAX_CELLS // nx))
-    t_eval = np.linspace(t0, t1, n_t)
+    if t_eval is None:
+        n_t = min(n_points or spec.time_span.n_points, MAX_SAVED_TIMES, max(2, MAX_CELLS // nx))
+        t_eval = np.linspace(t0, t1, n_t)
+    else:
+        # Exact output times (used by the grid-refinement check), kept inside the span.
+        t_eval = np.clip(np.asarray(t_eval, dtype=float), t0, t1)
     method = spec.solver_hints.method or "BDF"
     kwargs = {"jac_sparsity": pattern} if method in ("BDF", "Radau") else {}
 

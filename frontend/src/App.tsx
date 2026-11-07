@@ -8,7 +8,7 @@ import PdePlotArea from './components/PdePlotArea'
 import PlotArea from './components/PlotArea'
 import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
-import type { ChatMessage, ModelSpec, SimulateResponse, SpecSource } from './types'
+import type { ChatMessage, ModelSpec, SanityResult, SimulateResponse, SpecSource } from './types'
 
 const DEBOUNCE_MS = 150
 
@@ -32,6 +32,8 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     pde: s.pde ?? null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
+    conserved: s.conserved ?? [],
+    nonnegative: s.nonnegative ?? [],
     validation_targets: targets.map((t) => ({
       ...t,
       expression: t.expression ?? null,
@@ -39,6 +41,9 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
       at_time: t.at_time ?? null,
       tolerance_reason: t.tolerance_reason ?? null,
       at_x: t.at_x ?? null,
+      t_window: t.t_window ?? null,
+      level: t.level ?? null,
+      printed_value: t.printed_value ?? null,
     })),
   }
 }
@@ -76,6 +81,8 @@ export default function App() {
   const [result, setResult] = useState<SimulateResponse | null>(null)
   const [simError, setSimError] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
+  // Grid-refinement check (PDEs): runs only on request because it re-solves on a finer grid.
+  const [refine, setRefine] = useState<{ key: string; running: boolean; result: SanityResult | null; error: string | null } | null>(null)
 
   const [extracting, setExtracting] = useState<{ fileName: string; startedAt: number } | null>(null)
   const extractCtrl = useRef<AbortController | null>(null)
@@ -193,6 +200,23 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simKey, params, initial, tEnd])
 
+  // The refinement result belongs to one exact run: any change to the model or values invalidates it.
+  const runKey = `${simKey}|${JSON.stringify(params)}|${JSON.stringify(initial)}|${tEnd}`
+  const refineFor = refine && refine.key === runKey ? refine : null
+
+  const runRefine = async () => {
+    if (!spec) return
+    const key = runKey
+    setRefine({ key, running: true, result: null, error: null })
+    try {
+      const res = await simulate({ spec, params, initial, t_end: tEnd, refine_check: true })
+      const r = res.sanity.find((s) => s.kind === 'grid_refinement') ?? null
+      setRefine({ key, running: false, result: r, error: null })
+    } catch (err) {
+      setRefine({ key, running: false, result: null, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   // ---------- editing ----------
 
   /** Apply an edited spec without resetting the user's slider positions. */
@@ -288,6 +312,8 @@ export default function App() {
       <TopBar
         spec={spec}
         validations={result?.validations ?? []}
+        curves={result?.curves ?? []}
+        sanity={result?.sanity ?? []}
         busy={extracting !== null}
         theme={theme}
         edited={edited}
@@ -340,7 +366,7 @@ export default function App() {
               <h1>Nothing to simulate</h1>
               <p>{spec.not_extractable_reason}</p>
               <p className="muted small">
-                The app only simulates systems of ordinary differential equations. It reports this instead of forcing a
+                The app simulates systems of ordinary differential equations and 1D partial differential equations. It reports this instead of forcing a
                 model out of the paper.
               </p>
             </div>
@@ -380,6 +406,9 @@ export default function App() {
           source={source}
           validations={result?.validations ?? []}
           curves={result?.curves ?? []}
+          sanity={result?.sanity ?? []}
+          refine={refineFor}
+          onRefine={runRefine}
           edited={edited}
           onChange={updateSpec}
           onRevert={revertEdits}

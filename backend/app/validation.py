@@ -17,7 +17,8 @@ import numpy as np
 import sympy as sp
 
 from .parser import ParseError, make_symbols, parse_equation
-from .schemas import AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
+from . import metrics
+from .schemas import STEADY_METRICS, AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
 from .solver import SimulationResult
 
 DEFAULT_TOLERANCE = 0.05
@@ -99,32 +100,81 @@ def _at_time(result, values: np.ndarray, t: float) -> np.ndarray:
     return (1 - w) * values[i - 1] + w * values[i]
 
 
-def _measure(metric: ValidationMetric, t: np.ndarray, y: np.ndarray, at_time: Optional[float]) -> float:
-    if metric in (ValidationMetric.max, ValidationMetric.time_of_max):
+def _measure(vt: ValidationTarget, t: np.ndarray, y: np.ndarray) -> float:
+    metric, at_time = vt.metric, vt.at_time
+    M = ValidationMetric
+
+    if metric.value in STEADY_METRICS or metric in (M.growth_rate, M.decay_rate, M.time_average, M.rms):
+        m = metrics.window_mask(t, vt.t_window, skip_transient=metric.value in STEADY_METRICS)
+        tw, yw = t[m], y[m]
+        if metric == M.period:
+            return metrics.period(tw, yw, vt.level)
+        if metric == M.frequency:
+            return 1.0 / metrics.period(tw, yw, vt.level)
+        if metric == M.angular_frequency:
+            return 2 * np.pi / metrics.period(tw, yw, vt.level)
+        if metric == M.amplitude:
+            return metrics.amplitude(yw)
+        if metric == M.oscillation_count:
+            return metrics.oscillation_count(yw)
+        if metric == M.growth_rate:
+            return metrics.growth_rate(tw, yw)
+        if metric == M.decay_rate:
+            return -metrics.growth_rate(tw, yw)
+        if metric == M.time_average:
+            return metrics.time_average(tw, yw)
+        return metrics.rms(tw, yw)
+
+    if vt.t_window is not None:
+        # Peak-type metrics also respect an explicit window.
+        m = metrics.window_mask(t, vt.t_window, skip_transient=False)
+        t, y = t[m], y[m]
+
+    if metric in (M.max, M.time_of_max):
         tp, yp = _refine_peak(t, y, int(np.argmax(y)))
-        return yp if metric == ValidationMetric.max else tp
+        return yp if metric == M.max else tp
 
-    if metric in (ValidationMetric.min, ValidationMetric.time_of_min):
+    if metric in (M.min, M.time_of_min):
         tp, yp = _refine_peak(t, -y, int(np.argmin(y)))
-        return -yp if metric == ValidationMetric.min else tp
+        return -yp if metric == M.min else tp
 
-    if metric in (ValidationMetric.first_local_max, ValidationMetric.time_of_first_local_max):
+    if metric in (M.first_local_max, M.time_of_first_local_max):
         i = _first_local_max(y)
         if i is None:
             raise ValueError("no local maximum in the simulated time span")
         tp, yp = _refine_peak(t, y, i)
-        return yp if metric == ValidationMetric.first_local_max else tp
+        return yp if metric == M.first_local_max else tp
 
-    if metric == ValidationMetric.final_value:
+    if metric == M.final_value:
         return float(y[-1])
 
-    if metric == ValidationMetric.value_at:
+    if metric == M.value_at:
         assert at_time is not None  # enforced by the schema
         if not (t[0] <= at_time <= t[-1]):
             raise ValueError(f"at_time {at_time} is outside the simulated span [{t[0]:g}, {t[-1]:g}]")
         return float(np.interp(at_time, t, y))
 
-    raise ValueError(f"unknown metric {metric}")
+    raise ValueError(f"metric {metric.value} cannot be applied to a single time series")
+
+
+def printed_tolerance(printed: Optional[str], expected: float) -> Optional[float]:
+    """Relative half-unit of the last printed digit: '48.3' -> 0.05/48.3. None if unusable."""
+    if not printed:
+        return None
+    text = printed.strip().replace(",", "").replace("−", "-")
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    mant, _, exp = text.lower().partition("e")
+    decimals = len(mant.split(".")[1]) if "." in mant else 0
+    half_unit = 0.5 * 10.0 ** (-decimals) * 10.0 ** (int(exp) if exp else 0)
+    if value == 0 or expected == 0:
+        return None
+    # Ignore a printed value that is not the expected value (e.g. still in table units x10).
+    if abs(value - expected) > 0.01 * abs(expected):
+        return None
+    return half_unit / abs(value)
 
 
 def validate(
@@ -171,7 +221,7 @@ def validate_target(
 
     if vt.expected_value is None:
         return ValidationResult(checkable=False, note="The paper's value is not given as a number.", **base)
-    if not vt.expression or vt.metric is None:
+    if vt.metric is None or (not vt.expression and vt.metric != ValidationMetric.lyapunov):
         return ValidationResult(
             checkable=False,
             note="The target does not say what to measure (expression and metric). Add them to check automatically.",
@@ -183,6 +233,16 @@ def validate_target(
             return ValidationResult(
                 checkable=False, note="equilibrium_value checks are for ODE models; use final_value at a position", **base
             )
+        if vt.metric == ValidationMetric.front_speed:
+            try:
+                vals = _pde_values(spec, result, vt.expression)
+                m = metrics.window_mask(result.t, vt.t_window, skip_transient=False) if vt.t_window else (
+                    result.t >= result.t[0] + 0.5 * (result.t[-1] - result.t[0])
+                )
+                computed = metrics.front_speed(result.t[m], result.x, vals[m], vt.level)
+            except (ParseError, ValueError) as exc:
+                return ValidationResult(checkable=False, note=str(exc), **base)
+            return _compare(vt, computed, base)
         try:
             y = _at_x(result, _pde_values(spec, result, vt.expression), vt.at_x)
         except ParseError as exc:
@@ -190,8 +250,15 @@ def validate_target(
         if not np.all(np.isfinite(y)):
             return ValidationResult(checkable=False, note="The validation expression is NaN or infinite somewhere.", **base)
         try:
-            computed = _measure(vt.metric, result.t, y, vt.at_time)
+            computed = _measure(vt, result.t, y)
         except ValueError as exc:
+            return ValidationResult(checkable=False, note=str(exc), **base)
+        return _compare(vt, computed, base)
+
+    if vt.metric == ValidationMetric.lyapunov:
+        try:
+            computed = _lyapunov(spec, result, vt)
+        except (ValueError, ParseError) as exc:
             return ValidationResult(checkable=False, note=str(exc), **base)
         return _compare(vt, computed, base)
 
@@ -213,7 +280,7 @@ def validate_target(
         return ValidationResult(checkable=False, note="The validation expression is NaN or infinite somewhere.", **base)
 
     try:
-        computed = _measure(vt.metric, result.t, y, vt.at_time)
+        computed = _measure(vt, result.t, y)
     except ValueError as exc:
         return ValidationResult(checkable=False, note=str(exc), **base)
 
@@ -222,13 +289,27 @@ def validate_target(
 
 def _compare(vt: ValidationTarget, computed: float, base: dict) -> ValidationResult:
     tol = vt.tolerance if vt.tolerance is not None else DEFAULT_TOLERANCE
+    source = "spec" if vt.tolerance is not None else "default"
+    floor = printed_tolerance(vt.printed_value, vt.expected_value) if vt.expected_value else None
+    if floor is not None:
+        if vt.tolerance is None:
+            # No tolerance given: the printed precision (with a little room for numerics) decides.
+            tol, source = max(2 * floor, 0.002), "printed digits"
+        elif floor > tol:
+            # A tolerance tighter than the paper's own rounding cannot be met fairly.
+            tol, source = floor, "printed digits"
     expected = vt.expected_value
     if expected == 0:
         error, kind = abs(computed), "absolute"
     else:
         error, kind = abs(computed - expected) / abs(expected), "relative"
 
-    note = "" if vt.tolerance is not None else f"No tolerance in the spec, using {DEFAULT_TOLERANCE:.0%}."
+    if source == "default":
+        note = f"No tolerance in the spec, using {DEFAULT_TOLERANCE:.0%}."
+    elif source == "printed digits":
+        note = f"Tolerance {tol:.2%} set from the precision of the printed value '{vt.printed_value}'."
+    else:
+        note = ""
     return ValidationResult(
         checkable=True,
         note=note,
@@ -237,6 +318,7 @@ def _compare(vt: ValidationTarget, computed: float, base: dict) -> ValidationRes
         error_kind=kind,
         tolerance=tol,
         loose_tolerance=tol > LOOSE_TOLERANCE,
+        tolerance_source=source,
         tolerance_reason=vt.tolerance_reason,
         passed=bool(error <= tol),
         **base,
@@ -246,6 +328,7 @@ def _compare(vt: ValidationTarget, computed: float, base: dict) -> ValidationRes
 # ---------- reference curves (paper figure / fitted formula overlay) ----------
 
 CLOSE, FAIR = 0.05, 0.15
+TABLE_TOLERANCE = 0.02
 
 
 def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveComparison]:
@@ -269,7 +352,7 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
             else:
                 y = _evaluate_expression(spec, result, c.expression)
         except ParseError as exc:
-            out.append(CurveComparison(checkable=False, note=f"Bad curve expression: {exc}", **base))
+            out.append(CurveComparison(checkable=False, is_check=c.kind == "table", note=f"Bad curve expression: {exc}", **base))
             continue
         a0, a1 = float(axis[0]), float(axis[-1])
         inside = (pts[:, 0] >= a0) & (pts[:, 0] <= a1)
@@ -285,6 +368,7 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
             out.append(
                 CurveComparison(
                     checkable=False,
+                    is_check=c.kind == "table",
                     note=f"The paper's points lie outside the {what} [{a0:g}, {a1:g}].",
                     **base,
                     **common,
@@ -296,12 +380,60 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
         span = float(ref_y.max() - ref_y.min()) or (abs(float(ref_y.mean())) or 1.0)
         nrmse = float(np.sqrt(np.mean((sim_at - ref_y) ** 2)) / span)
         verdict = "close" if nrmse <= CLOSE else "fair" if nrmse <= FAIR else "poor"
+        table = {}
+        if c.kind == "table":
+            tol = c.tolerance if c.tolerance is not None else TABLE_TOLERANCE
+            table = {
+                "is_check": True,
+                "passed": bool(nrmse <= tol),
+                "tolerance": tol,
+                "max_error": float(np.max(np.abs(sim_at - ref_y)) / span),
+            }
         note = "" if inside.all() else f"{int((~inside).sum())} point(s) outside the simulated range were ignored."
         if c.kind == "digitized":
             note = (note + " " if note else "") + "Points were read off a figure, so expect a few percent of reading error."
         out.append(
             CurveComparison(
-                checkable=True, nrmse=nrmse, verdict=verdict, points_used=int(inside.sum()), note=note, **base, **common
+                checkable=True,
+                nrmse=nrmse,
+                verdict=verdict,
+                points_used=int(inside.sum()),
+                note=note,
+                **base,
+                **common,
+                **table,
             )
         )
     return out
+
+
+def _lyapunov(spec: ModelSpec, result: SimulationResult, vt: ValidationTarget) -> float:
+    from . import solver as solver_mod
+
+    state_names = [s_.name for s_ in spec.state_variables]
+    param_names = [p.name for p in spec.parameters]
+    syms = make_symbols([spec.independent_var, *state_names, *param_names])
+    rhs = {e.state: e.rhs for e in spec.equations}
+    exprs = [parse_equation(rhs[n], syms, context=f"equation for d{n}/dt") for n in state_names]
+    x0 = np.array([result.initial_used[n] for n in state_names], dtype=float)
+    import time as _time
+
+    deadline = _time.monotonic() + solver_mod.SOLVE_TIMEOUT_S
+    calls = [0]
+
+    def check():
+        calls[0] += 1
+        if calls[0] % 500 == 0 and _time.monotonic() > deadline:
+            raise ValueError(f"Lyapunov computation stopped after {solver_mod.SOLVE_TIMEOUT_S:g} s")
+
+    return metrics.lyapunov(
+        exprs,
+        [syms[n] for n in state_names],
+        syms[spec.independent_var],
+        {syms[n]: result.params_used[n] for n in param_names},
+        x0,
+        float(result.t[0]),
+        float(result.t[-1]),
+        vt.t_window,
+        check,
+    )

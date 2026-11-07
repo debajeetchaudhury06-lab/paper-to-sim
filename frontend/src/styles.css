@@ -261,7 +261,11 @@ input[type='checkbox'] {
 /* validation chip + popover */
 .chip-wrap {
   position: relative;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
 }
+
 .chip {
   font-weight: 700;
   font-size: 0.82rem;
@@ -1157,4 +1161,27 @@ table.vars td:first-child {
 .edit-row select {
   min-width: 7.5rem;
   flex-shrink: 0;
+}
+
+/* v3.1: sanity checks */
+.refine {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+.vrow-none {
+  border-left-style: dashed;
+}
+.refine > .vrow {
+  align-self: stretch;
+}
+.window-inputs {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.window-row .small-btn {
+  align-self: flex-start;
 }

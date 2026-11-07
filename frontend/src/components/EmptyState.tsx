@@ -7,8 +7,10 @@ const QUICK = [
   { id: 'lorenz1963', name: 'Lorenz 1963', blurb: 'Chaotic convection, the butterfly attractor' },
   { id: 'sir_prodanov', name: 'SIR epidemic', blurb: 'Prodanov 2021, peak-parametrised SIR' },
   { id: 'kermack1927', name: 'Kermack-McKendrick', blurb: '1927 Bombay plague, parameters back-calculated' },
+  { id: 'van_der_pol', name: 'Van der Pol oscillator', blurb: 'Limit cycle: period and amplitude checked' },
   { id: 'heat_equation', name: 'Heat equation (PDE)', blurb: 'Diffusion in a rod, checked against the exact solution' },
   { id: 'wave_string', name: 'Vibrating string (PDE)', blurb: 'Pulses travel, reflect and invert at the ends' },
+  { id: 'fisher_kpp', name: 'Fisher-KPP front (PDE)', blurb: 'Invasion front, speed checked against 2√(Dr)' },
   { id: 'pendulum', name: 'Driven pendulum', blurb: 'Chaotic regime of Baker and Gollub' },
 ]
 

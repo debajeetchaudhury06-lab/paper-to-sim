@@ -49,6 +49,17 @@ export const VALIDATION_METRICS = [
   'final_value',
   'value_at',
   'equilibrium_value',
+  'period',
+  'frequency',
+  'angular_frequency',
+  'amplitude',
+  'oscillation_count',
+  'growth_rate',
+  'decay_rate',
+  'time_average',
+  'rms',
+  'front_speed',
+  'lyapunov',
 ] as const
 export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
 
@@ -63,6 +74,9 @@ export interface ValidationTarget {
   metric: ValidationMetric | null
   at_time: number | null
   at_x: number | null
+  t_window: [number, number] | null
+  level: number | null
+  printed_value: string | null
 }
 
 export interface ValidationResult {
@@ -81,6 +95,7 @@ export interface ValidationResult {
   tolerance: number | null
   loose_tolerance: boolean
   tolerance_reason: string | null
+  tolerance_source: 'spec' | 'printed digits' | 'default' | null
   passed: boolean | null
 }
 
@@ -129,7 +144,24 @@ export interface ModelSpec {
   assumptions: Assumption[]
   validation_targets: ValidationTarget[]
   reference_curves: ReferenceCurve[]
+  conserved: ConservedQuantity[]
+  nonnegative: string[]
   confidence: Confidence
+}
+
+export interface ConservedQuantity {
+  label: string
+  expression: string
+  tolerance: number
+}
+
+export interface SanityResult {
+  kind: 'conservation' | 'nonnegative' | 'grid_refinement'
+  label: string
+  passed: boolean | null
+  value: number | null
+  tolerance: number | null
+  note: string
 }
 
 export interface SimulateRequest {
@@ -138,6 +170,7 @@ export interface SimulateRequest {
   initial: Record<string, number>
   t_end?: number
   n_points?: number
+  refine_check?: boolean
 }
 
 export interface SimulateResponse {
@@ -152,13 +185,15 @@ export interface SimulateResponse {
   curves: CurveComparison[]
   x: number[]
   fields: Record<string, number[][]>
+  sanity: SanityResult[]
 }
 
 export interface ReferenceCurve {
   label: string
   expression: string
   points: [number, number][]
-  kind: 'digitized' | 'formula'
+  kind: 'digitized' | 'formula' | 'table'
+  tolerance?: number | null
   source: string
   at_x?: number | null
   at_time?: number | null
@@ -179,6 +214,10 @@ export interface CurveComparison {
   sim_y: (number | null)[]
   axis: 't' | 'x'
   sim_axis: number[]
+  is_check: boolean
+  passed: boolean | null
+  tolerance: number | null
+  max_error: number | null
 }
 
 export interface FixedPoint {

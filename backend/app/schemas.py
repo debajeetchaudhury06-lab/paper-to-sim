@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 MAX_POINTS = 5000
 LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
 MAX_TARGETS = 3
-MAX_CURVES = 2
+MAX_CURVES = 4
 MAX_CURVE_POINTS = 300
 MAX_GRID = 401
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -141,6 +141,22 @@ class ValidationMetric(str, Enum):
     final_value = "final_value"
     value_at = "value_at"
     equilibrium_value = "equilibrium_value"
+    period = "period"
+    frequency = "frequency"
+    angular_frequency = "angular_frequency"
+    amplitude = "amplitude"
+    growth_rate = "growth_rate"
+    decay_rate = "decay_rate"
+    time_average = "time_average"
+    rms = "rms"
+    oscillation_count = "oscillation_count"
+    front_speed = "front_speed"
+    lyapunov = "lyapunov"
+
+
+# Metrics that describe sustained behaviour: by default they skip the first
+# 25% of the run as transient, unless t_window says otherwise.
+STEADY_METRICS = {"period", "frequency", "angular_frequency", "amplitude", "oscillation_count"}
 
 
 class ValidationTarget(BaseModel):
@@ -173,11 +189,30 @@ class ValidationTarget(BaseModel):
     at_x: Optional[float] = Field(
         default=None, description="PDE models only: the position where the expression is measured over time"
     )
+    t_window: Optional[list[float]] = Field(
+        default=None,
+        description="[start, end] of the time window to measure in. Default: the whole run, except period, "
+        "frequency, amplitude and oscillation_count skip the first 25% as transient.",
+    )
+    level: Optional[float] = Field(
+        default=None,
+        description="period/frequency: the crossing level (default: the mean). front_speed: the value whose "
+        "position is tracked (required), e.g. 0.5 for a front from 1 to 0.",
+    )
+    printed_value: Optional[str] = Field(
+        default=None,
+        description="The number exactly as printed in the paper (e.g. '48.3' or '6.66'), in the spec's units. "
+        "Its last digit sets a minimum tolerance.",
+    )
 
     @model_validator(mode="after")
     def _at_time(self) -> "ValidationTarget":
         if self.metric == ValidationMetric.value_at and self.at_time is None:
             raise ValueError("validation metric value_at needs at_time")
+        if self.metric == ValidationMetric.front_speed and self.level is None:
+            raise ValueError("validation metric front_speed needs level (the value whose position is tracked)")
+        if self.t_window is not None and (len(self.t_window) != 2 or self.t_window[1] <= self.t_window[0]):
+            raise ValueError("t_window must be [start, end] with end > start")
         if self.tolerance is not None and self.tolerance < 0:
             raise ValueError("validation tolerance must be >= 0")
         if self.tolerance is not None and self.tolerance > LOOSE_TOLERANCE and not (self.tolerance_reason or "").strip():
@@ -206,9 +241,14 @@ class ReferenceCurve(BaseModel):
         default=None,
         description="PDE models only: the curve is a profile (points are [x, value]) at this time",
     )
-    kind: Literal["digitized", "formula"] = Field(
+    kind: Literal["digitized", "formula", "table"] = Field(
         description="'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form "
-        "expression printed in the paper (e.g. a fitted curve)"
+        "expression printed in the paper (e.g. a fitted curve), 'table' if the points are rows of a table "
+        "printed in the paper. Tables are pass/fail checks; the others are shown with a match score."
+    )
+    tolerance: Optional[float] = Field(
+        default=None,
+        description="Tables only: allowed RMS difference as a fraction of the table's value range (default 0.02)",
     )
     source: str = Field(description="Where in the paper, e.g. 'Fig. 3' or 'eq. 31'")
 
@@ -221,6 +261,16 @@ class ReferenceCurve(BaseModel):
             if len(p) != 2 or not all(isinstance(x, (int, float)) for x in p):
                 raise ValueError("each reference point must be [t, value]")
         return sorted(v, key=lambda p: p[0])
+
+
+class ConservedQuantity(BaseModel):
+    label: str = Field(description="e.g. 'total population' or 'energy'")
+    expression: str = Field(
+        description="ODE: an expression of states and parameters that should stay constant (e.g. 'S + I + R'). "
+        "PDE: an expression whose integral over the domain should stay constant (e.g. 'u' for total heat with "
+        "insulated ends)."
+    )
+    tolerance: float = Field(default=1e-4, ge=0, description="Allowed relative drift")
 
 
 class ConfidenceLevel(str, Enum):
@@ -337,6 +387,16 @@ class ModelSpec(BaseModel):
         description="Optional curves from the paper to overlay on the simulation: a time-series figure read off "
         "carefully, or a fitted formula the paper prints. Never computed from your own solution of the model.",
     )
+    conserved: list[ConservedQuantity] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Quantities the model itself conserves (by its own equations, not because the paper reports "
+        "a number). Used as automatic sanity checks.",
+    )
+    nonnegative: list[str] = Field(
+        default_factory=list,
+        description="States or fields that must never go negative (populations, concentrations, densities).",
+    )
     confidence: Confidence
 
     @model_validator(mode="before")
@@ -367,6 +427,10 @@ class ModelSpec(BaseModel):
 
         if self.time_span is None:
             raise ValueError("model has no time_span")
+        known = {s_.name for s_ in self.state_variables} | ({f.name for f in self.pde.fields} if self.pde else set())
+        unknown_nn = set(self.nonnegative) - known
+        if unknown_nn:
+            raise ValueError(f"nonnegative lists unknown variables: {sorted(unknown_nn)}")
         if self.kind == "pde1d":
             return self._check_pde()
         if self.pde is not None:
@@ -400,6 +464,8 @@ class ModelSpec(BaseModel):
         for vt in self.validation_targets:
             if vt.at_x is not None:
                 raise ValueError("at_x in a validation target is only for PDE models")
+            if vt.metric == ValidationMetric.front_speed:
+                raise ValueError("the front_speed metric is for PDE models")
         for c in self.reference_curves:
             if c.at_x is not None or c.at_time is not None:
                 raise ValueError("at_x / at_time on a reference curve are only for PDE models")
@@ -422,7 +488,10 @@ class ModelSpec(BaseModel):
         if p.space_var == self.independent_var:
             raise ValueError("space and time variables must have different names")
         for vt in self.validation_targets:
-            if vt.metric != ValidationMetric.equilibrium_value and vt.at_x is None:
+            if vt.metric == ValidationMetric.lyapunov:
+                raise ValueError("the lyapunov metric is for ODE models")
+            needs_x = vt.metric not in (ValidationMetric.equilibrium_value, ValidationMetric.front_speed)
+            if needs_x and vt.at_x is None:
                 raise ValueError(f"PDE check '{vt.quantity}' needs at_x: the position where it is measured")
             if vt.at_x is not None and not (p.x_min <= vt.at_x <= p.x_max):
                 raise ValueError(f"at_x {vt.at_x} is outside the domain [{p.x_min}, {p.x_max}]")
@@ -441,6 +510,9 @@ class SimulateRequest(BaseModel):
     initial: dict[str, float] = Field(default_factory=dict, description="Initial condition overrides")
     t_end: Optional[float] = None
     n_points: Optional[int] = Field(default=None, ge=2, le=MAX_POINTS)
+    refine_check: bool = Field(
+        default=False, description="PDE only: also re-solve on a finer grid and report how much the answer changes"
+    )
 
 
 class ValidationResult(BaseModel):
@@ -459,6 +531,7 @@ class ValidationResult(BaseModel):
     tolerance: Optional[float] = None
     loose_tolerance: bool = False
     tolerance_reason: Optional[str] = None
+    tolerance_source: Optional[str] = Field(default=None, description="spec, printed digits, or default")
     passed: Optional[bool] = None
 
 
@@ -494,6 +567,19 @@ class CurveComparison(BaseModel):
     sim_y: list[float] = Field(default_factory=list, description="The simulated expression along sim_axis")
     axis: Literal["t", "x"] = "t"
     sim_axis: list[float] = Field(default_factory=list)
+    is_check: bool = Field(default=False, description="True for tables: counted as a pass/fail check")
+    passed: Optional[bool] = None
+    tolerance: Optional[float] = None
+    max_error: Optional[float] = Field(default=None, description="Largest single-row difference / value range")
+
+
+class SanityResult(BaseModel):
+    kind: Literal["conservation", "nonnegative", "grid_refinement"]
+    label: str
+    passed: Optional[bool] = None
+    value: Optional[float] = Field(default=None, description="drift, minimum value, or relative change")
+    tolerance: Optional[float] = None
+    note: str = ""
 
 
 class SimulateResponse(BaseModel):
@@ -510,6 +596,7 @@ class SimulateResponse(BaseModel):
     fields: dict[str, list[list[float]]] = Field(
         default_factory=dict, description="PDE models: field values, one row per saved time, one column per x"
     )
+    sanity: list[SanityResult] = Field(default_factory=list)
 
 
 class TokenUsage(BaseModel):
