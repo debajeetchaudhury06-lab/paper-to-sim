@@ -1,0 +1,106 @@
+{
+  "title": "Hénon map (built-in example, checked against known values)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "map",
+  "pde": null,
+  "independent_var": "n",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "First coordinate",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    },
+    {
+      "name": "y",
+      "description": "Second coordinate",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "a",
+      "description": "Nonlinearity",
+      "units": "dimensionless",
+      "default": 1.4,
+      "min": 0.2,
+      "max": 1.42
+    },
+    {
+      "name": "b",
+      "description": "Area contraction per step (|det J| = b)",
+      "units": "dimensionless",
+      "default": 0.3,
+      "min": 0.0,
+      "max": 0.35
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "1 - a*x**2 + y"
+    },
+    {
+      "state": "y",
+      "rhs": "b*x"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 10000.0,
+    "n_points": 1000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "initial point",
+      "value": "(0, 0)",
+      "reason": "Lies in the basin of the strange attractor for a = 1.4, b = 0.3",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Largest Lyapunov exponent at a = 1.4, b = 0.3",
+      "expected_value": 0.4192,
+      "units": "per iteration",
+      "tolerance": 0.02,
+      "tolerance_reason": null,
+      "location_in_paper": "standard value 0.41922 (Sprott, Chaos and Time-Series Analysis, 2003)",
+      "expression": "x",
+      "metric": "lyapunov",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.4192"
+    },
+    {
+      "quantity": "Fixed point on the attractor, x* = (-(1 - b) + sqrt((1 - b)^2 + 4a)) / (2a)",
+      "expected_value": 0.6314,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact fixed point of the Hénon map (Hénon 1976, Commun. Math. Phys. 50, 69)",
+      "expression": "x",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.6314"
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. The Lyapunov exponent is a long-run average along one orbit, so it is checked at 2%, not to the printed digits."
+  }
+}

@@ -17,6 +17,9 @@ export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: 
   const unitsOf = (n: string) => spec.state_variables.find((s) => s.name === n)?.units ?? ''
   const yType = logY ? 'log' : 'linear'
   const n = names.length
+  // A map's iterates are separate points; a line between them would suggest values that never occur.
+  const isMap = spec.kind === 'map'
+  const many = result.t.length > 400
 
   // "Separate" is one figure with stacked, x-linked subplots, so it still fills
   // the plot area and zooming in time zooms every panel together.
@@ -56,9 +59,10 @@ export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: 
         x: result.t,
         y: result.states[name],
         type: 'scatter',
-        mode: 'lines',
+        mode: isMap ? (many ? 'markers' : 'lines+markers') : 'lines',
         name,
-        line: { color: colors[i % colors.length], width: 1.7 },
+        line: { color: colors[i % colors.length], width: isMap ? 0.6 : 1.7 },
+        ...(isMap ? { marker: { color: colors[i % colors.length], size: many ? 2.5 : 5 } } : {}),
         ...(separate && n > 1 ? { xaxis: 'x', yaxis: i === 0 ? 'y' : `y${i + 1}` } : {}),
       }))}
       layout={layout}

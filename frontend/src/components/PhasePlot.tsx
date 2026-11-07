@@ -20,6 +20,8 @@ const FP_STYLE = {
 
 export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Props) {
   const base = plotBase(theme)
+  // For a map, the orbit is a set of points: joining them would draw lines across the attractor.
+  const isMap = spec.kind === 'map'
   // Color the trajectory by time so the direction of motion is visible.
   const colorscale = theme === 'dark' ? 'Plasma' : 'Viridis'
   // Fixed points as markers: where the flow would rest, colored by stability.
@@ -68,8 +70,10 @@ export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Pr
             y: result.states[y],
             z: result.states[z],
             type: 'scatter3d',
-            mode: 'lines',
-            line: { color: result.t, colorscale, width: 3 },
+            mode: isMap ? 'markers' : 'lines',
+            ...(isMap
+              ? { marker: { color: result.t, colorscale, size: 1.8 } }
+              : { line: { color: result.t, colorscale, width: 3 } }),
             hovertemplate: `${x}=%{x:.3g}<br>${y}=%{y:.3g}<br>${z}=%{z:.3g}<extra></extra>`,
           },
           ...fpTraces(3),
@@ -98,10 +102,10 @@ export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Pr
           x: result.states[x],
           y: result.states[y],
           type: 'scatter',
-          mode: 'lines+markers',
+          mode: isMap ? 'markers' : 'lines+markers',
           // Markers carry the time coloring; the thin line keeps the path readable.
           line: { color: theme === 'dark' ? 'rgba(148,163,184,0.35)' : 'rgba(100,116,139,0.35)', width: 1 },
-          marker: { color: result.t, colorscale, size: 2.5 },
+          marker: { color: result.t, colorscale, size: isMap ? 2 : 2.5 },
           hovertemplate: `${x}=%{x:.3g}<br>${y}=%{y:.3g}<extra></extra>`,
         },
         ...fpTraces(2),

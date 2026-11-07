@@ -48,6 +48,23 @@ def _classify(eig: np.ndarray) -> tuple[str, str, bool]:
     return ("saddle-focus" if complex_pair else "saddle"), "unstable", True
 
 
+def _classify_map(eig: np.ndarray) -> tuple[str, str, bool]:
+    """Fixed point of a map: stable if every |eigenvalue| < 1. Returns (classification, stability, hyperbolic)."""
+    mod = np.abs(eig)
+    tol = 1e-7
+    if np.any(np.abs(mod - 1.0) <= tol):
+        return "non-hyperbolic (|λ| = 1)", "marginal", False
+    complex_pair = bool(np.any(np.abs(eig.imag) > tol))
+    flip = bool(np.any((np.abs(eig.imag) <= tol) & (eig.real < 0)))
+    if np.all(mod < 1):
+        kind = "stable focus" if complex_pair else "stable node"
+        return kind + (" (orbit alternates sides)" if flip and not complex_pair else ""), "stable", True
+    if np.all(mod > 1):
+        kind = "unstable focus" if complex_pair else "unstable node"
+        return kind + (" (orbit alternates sides)" if flip and not complex_pair else ""), "unstable", True
+    return "saddle", "unstable", True
+
+
 def analyze(
     spec: ModelSpec, params: dict[str, float], result: Optional[SimulationResult] = None
 ) -> Optional[AnalysisResult]:
@@ -68,8 +85,12 @@ def analyze(
     xs = [syms[n] for n in state_names]
 
     rhs = {e.state: e.rhs for e in spec.equations}
-    exprs = [parse_equation(rhs[n], syms, context=f"equation for d{n}/d{tvar}") for n in state_names]
+    discrete = spec.kind == "map"
+    exprs = [parse_equation(rhs[n], syms, context=f"equation for {n}") for n in state_names]
     jac_sym = sp.Matrix(exprs).jacobian(xs)
+    # A map's fixed points solve f(x) = x, i.e. roots of f(x) - x; the Jacobian shown and used for
+    # stability is still that of f itself.
+    root_exprs = [e - x for e, x in zip(exprs, xs)] if discrete else exprs
     jac_strings = [[str(jac_sym[i, j]) for j in range(len(xs))] for i in range(len(xs))]
 
     if len(xs) > MAX_STATES:
@@ -85,19 +106,26 @@ def analyze(
             autonomous=False,
             state_order=state_names,
             jacobian=jac_strings,
+            discrete=discrete,
             note=f"The equations depend explicitly on {tvar} (e.g. a periodic drive), so there are no fixed "
             "points in the usual sense. Look for periodic orbits instead (a Poincaré section is the standard tool).",
         )
 
     subs = {syms[n]: sp.Float(params[n]) for n in param_names}
-    f_num = sp.lambdify(xs, [e.subs(subs) for e in exprs], modules="numpy")
+    f_num = sp.lambdify(xs, [e.subs(subs) for e in root_exprs], modules="numpy")
     j_num = sp.lambdify(xs, jac_sym.subs(subs), modules="numpy")
+    eye = np.eye(len(xs))
 
     def F(x: np.ndarray) -> np.ndarray:
         return np.asarray(f_num(*x), dtype=float)
 
     def J(x: np.ndarray) -> np.ndarray:
+        """Jacobian of f (the map itself, or the ODE right-hand side)."""
         return np.asarray(j_num(*x), dtype=float).reshape(len(xs), len(xs))
+
+    def JF(x: np.ndarray) -> np.ndarray:
+        """Jacobian of the function whose roots are the fixed points."""
+        return J(x) - eye if discrete else J(x)
 
     seeds: list[np.ndarray] = [np.zeros(len(xs))]
     seeds.append(np.array([s.initial_value for s in spec.state_variables], dtype=float))
@@ -114,7 +142,7 @@ def analyze(
     with np.errstate(all="ignore"):
         for x0 in seeds:
             try:
-                sol = root(F, x0, jac=J, method="hybr")
+                sol = root(F, x0, jac=JF, method="hybr")
             except Exception:  # singular Jacobian, overflow, etc.
                 continue
             x = sol.x
@@ -130,7 +158,7 @@ def analyze(
     points: list[FixedPoint] = []
     for x in sorted(found, key=lambda v: float(np.linalg.norm(v))):
         eig = np.linalg.eigvals(J(x))
-        cls, stab, hyp = _classify(eig)
+        cls, stab, hyp = _classify_map(eig) if discrete else _classify(eig)
         points.append(
             FixedPoint(
                 coords={n: float(v) for n, v in zip(state_names, x)},
@@ -146,6 +174,11 @@ def analyze(
     non_hyp = [p for p in points if not p.hyperbolic]
     continuum = len(non_hyp) > 3
     note = "Fixed points found by numeric root finding seeded along the simulated trajectory."
+    if discrete:
+        note += (
+            " For a map, a fixed point satisfies f(x) = x and is stable when every eigenvalue of the "
+            "Jacobian has |λ| < 1. Periodic orbits (2-cycles and longer) are not fixed points; use the orbit_period check."
+        )
     if continuum:
         note += (
             " Many non-isolated equilibria were found: the model has a continuum of rest states "
@@ -172,5 +205,6 @@ def analyze(
         jacobian=jac_strings,
         fixed_points=points[:MAX_POINTS],
         continuum=continuum,
+        discrete=discrete,
         note=note,
     )

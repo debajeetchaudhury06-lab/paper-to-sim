@@ -106,9 +106,7 @@ export default function ModelSummary({ spec, source }: Props) {
           <div className="equations">
             {spec.equations.map((e) => (
               <div key={e.state} className="eq">
-                <span className="eq-lhs">
-                  d{e.state}/d{tv}
-                </span>
+                <span className="eq-lhs">{spec.kind === 'map' ? `${e.state}[${tv}+1]` : `d${e.state}/d${tv}`}</span>
                 <span className="eq-eq">=</span>
                 <span className="eq-rhs">{e.rhs}</span>
               </div>

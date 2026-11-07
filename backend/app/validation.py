@@ -100,9 +100,17 @@ def _at_time(result, values: np.ndarray, t: float) -> np.ndarray:
     return (1 - w) * values[i - 1] + w * values[i]
 
 
-def _measure(vt: ValidationTarget, t: np.ndarray, y: np.ndarray) -> float:
+def _measure(vt: ValidationTarget, t: np.ndarray, y: np.ndarray, discrete: bool = False) -> float:
     metric, at_time = vt.metric, vt.at_time
     M = ValidationMetric
+
+    if metric == M.orbit_period:
+        if vt.t_window is not None:
+            y = y[metrics.window_mask(t, vt.t_window, skip_transient=False)]
+        return metrics.orbit_period(y)
+
+    # A map's iterates are the whole story: there is nothing between n and n + 1 to refine into.
+    refine = (lambda tt, yy, i: (float(tt[i]), float(yy[i]))) if discrete else _refine_peak
 
     if metric.value in STEADY_METRICS or metric in (M.growth_rate, M.decay_rate, M.time_average, M.rms):
         m = metrics.window_mask(t, vt.t_window, skip_transient=metric.value in STEADY_METRICS)
@@ -131,18 +139,18 @@ def _measure(vt: ValidationTarget, t: np.ndarray, y: np.ndarray) -> float:
         t, y = t[m], y[m]
 
     if metric in (M.max, M.time_of_max):
-        tp, yp = _refine_peak(t, y, int(np.argmax(y)))
+        tp, yp = refine(t, y, int(np.argmax(y)))
         return yp if metric == M.max else tp
 
     if metric in (M.min, M.time_of_min):
-        tp, yp = _refine_peak(t, -y, int(np.argmin(y)))
+        tp, yp = refine(t, -y, int(np.argmin(y)))
         return -yp if metric == M.min else tp
 
     if metric in (M.first_local_max, M.time_of_first_local_max):
         i = _first_local_max(y)
         if i is None:
             raise ValueError("no local maximum in the simulated time span")
-        tp, yp = _refine_peak(t, y, i)
+        tp, yp = refine(t, y, i)
         return yp if metric == M.first_local_max else tp
 
     if metric == M.final_value:
@@ -280,7 +288,7 @@ def validate_target(
         return ValidationResult(checkable=False, note="The validation expression is NaN or infinite somewhere.", **base)
 
     try:
-        computed = _measure(vt, result.t, y)
+        computed = _measure(vt, result.t, y, discrete=spec.kind == "map")
     except ValueError as exc:
         return ValidationResult(checkable=False, note=str(exc), **base)
 
@@ -414,8 +422,19 @@ def _lyapunov(spec: ModelSpec, result: SimulationResult, vt: ValidationTarget) -
     param_names = [p.name for p in spec.parameters]
     syms = make_symbols([spec.independent_var, *state_names, *param_names])
     rhs = {e.state: e.rhs for e in spec.equations}
-    exprs = [parse_equation(rhs[n], syms, context=f"equation for d{n}/dt") for n in state_names]
+    exprs = [parse_equation(rhs[n], syms, context=f"equation for {n}") for n in state_names]
     x0 = np.array([result.initial_used[n] for n in state_names], dtype=float)
+    if spec.kind == "map":
+        return metrics.map_lyapunov(
+            exprs,
+            [syms[n] for n in state_names],
+            syms[spec.independent_var],
+            {syms[n]: result.params_used[n] for n in param_names},
+            x0,
+            int(result.t[0]),
+            int(result.t[-1]),
+            vt.t_window,
+        )
     import time as _time
 
     deadline = _time.monotonic() + solver_mod.SOLVE_TIMEOUT_S

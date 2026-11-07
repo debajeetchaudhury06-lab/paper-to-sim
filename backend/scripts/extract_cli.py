@@ -66,17 +66,21 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         for e in p.equations:
             print(f"  d{e.field}/d{spec.independent_var} = {e.rhs}")
 
-    print("\nstates:" if spec.kind == "ode" else "")
+    print("\nstates:" if spec.kind != "pde1d" else "")
     for s in spec.state_variables:
         print(f"  {s.name} = {s.initial_value} [{s.units}]  {s.description}")
     print("parameters:")
     for p in spec.parameters:
         print(f"  {p.name} = {p.default} in [{p.min}, {p.max}] [{p.units}]  {p.description}")
     print("equations:")
+    n = spec.independent_var
     for e in spec.equations:
-        print(f"  d{e.state}/d{spec.independent_var} = {e.rhs}")
+        print(f"  {e.state}[{n}+1] = {e.rhs}" if spec.kind == "map" else f"  d{e.state}/d{n} = {e.rhs}")
     assert spec.time_span is not None
-    print(f"time: {spec.time_span.t_start} to {spec.time_span.t_end}, {spec.time_span.n_points} points")
+    if spec.kind == "map":
+        print(f"iterations: {spec.time_span.t_start:g} to {spec.time_span.t_end:g}")
+    else:
+        print(f"time: {spec.time_span.t_start} to {spec.time_span.t_end}, {spec.time_span.n_points} points")
     print("assumptions:")
     for a in spec.assumptions:
         print(f"  - {a.target}: {a.value}  ({a.reason})")

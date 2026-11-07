@@ -91,7 +91,9 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     } else setPdeField(f.name, { [side]: next } as Partial<PDEField>)
   }
   const metrics = VALIDATION_METRICS.filter((m) =>
-    isPde ? m !== 'equilibrium_value' && m !== 'lyapunov' : m !== 'front_speed',
+    isPde
+      ? m !== 'equilibrium_value' && m !== 'lyapunov' && m !== 'orbit_period'
+      : m !== 'front_speed' && (spec.kind === 'map' || m !== 'orbit_period'),
   )
 
   const targets = spec.validation_targets
@@ -160,7 +162,7 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
           {spec.equations.map((e) => (
             <label key={e.state} className="edit-row">
               <span className="mono edit-label">
-                d{e.state}/d{spec.independent_var} =
+                {spec.kind === 'map' ? `${e.state}[${spec.independent_var}+1]` : `d${e.state}/d${spec.independent_var}`} =
               </span>
               <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
             </label>

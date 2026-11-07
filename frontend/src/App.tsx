@@ -366,7 +366,7 @@ export default function App() {
               <h1>Nothing to simulate</h1>
               <p>{spec.not_extractable_reason}</p>
               <p className="muted small">
-                The app simulates systems of ordinary differential equations and 1D partial differential equations. It reports this instead of forcing a
+                The app simulates systems of ordinary differential equations, 1D partial differential equations and discrete maps. It reports this instead of forcing a
                 model out of the paper.
               </p>
             </div>

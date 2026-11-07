@@ -606,7 +606,7 @@ input[type='checkbox'] {
 
 .empty {
   margin: auto;
-  max-width: 760px;
+  width: min(1080px, 100%);
   padding: 2rem;
   text-align: center;
 }
@@ -620,7 +620,7 @@ input[type='checkbox'] {
 }
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 0.6rem;
   margin-top: 0.6rem;
 }

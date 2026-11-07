@@ -22,6 +22,7 @@ const METRIC_LABEL: Record<string, string> = {
   rms: 'RMS of',
   front_speed: 'front speed of',
   lyapunov: 'largest Lyapunov exponent',
+  orbit_period: 'period of the orbit of',
 }
 
 const SOURCE_NOTE: Record<string, string> = {

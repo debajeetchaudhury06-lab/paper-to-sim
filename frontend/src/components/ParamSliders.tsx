@@ -77,17 +77,19 @@ export default function ParamSliders({
       <div className="ic-grid">
         {spec.state_variables.map((s) => (
           <label key={s.name} className="ic">
-            <span className="mono">{s.name}(0)</span>
+            <span className="mono">{spec.kind === 'map' ? `${s.name}[0]` : `${s.name}(0)`}</span>
             <NumberField value={initial[s.name] ?? s.initial_value} onChange={(v) => onInitial(s.name, v)} />
           </label>
         ))}
         <label className="ic">
-          <span className="mono">{spec.independent_var} end</span>
+          <span className="mono">{spec.kind === 'map' ? 'iterations' : `${spec.independent_var} end`}</span>
           <NumberField
             value={tEnd}
             min={tStart}
             onChange={(v) => {
-              if (v > tStart) onTEnd(v)
+              // A map runs a whole number of iterations, at most 20000.
+              const w = spec.kind === 'map' ? Math.min(Math.round(v), tStart + 20000) : v
+              if (w > tStart) onTEnd(w)
             }}
           />
         </label>

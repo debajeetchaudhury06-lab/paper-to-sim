@@ -12,7 +12,7 @@ TOOL_NAME = "submit_model_spec"
 
 TOOL_DESCRIPTION = (
     "Submit the mathematical model extracted from the paper as a structured spec. "
-    "Call this exactly once. If the paper has no clean ODE or 1D PDE model, call it with "
+    "Call this exactly once. If the paper has no clean ODE, 1D PDE or discrete map model, call it with "
     "extractable=false and explain why in not_extractable_reason."
 )
 
@@ -27,8 +27,9 @@ Your output is consumed by a program, not a person. It will be validated strictl
 WHAT COUNTS AS EXTRACTABLE
 - kind = "ode": a system of ordinary differential equations in time with a finite number of state variables. Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
 - kind = "pde1d": partial differential equations in ONE space dimension plus time (heat/diffusion, wave, advection-diffusion, reaction-diffusion such as Fisher-KPP, cable equation, Burgers, a 1D Schrodinger equation split into real and imaginary parts). Fill pde and leave state_variables and equations empty.
+- kind = "map": a discrete-time map x[n+1] = f(x[n]) with a finite number of variables (logistic map, Henon map, standard map, Ikeda map, a population model with non-overlapping generations, a Poincare return map the paper writes in closed form). Fill state_variables and equations as for an ODE, but each rhs is the NEXT value of that variable. See MAP RULES.
 - If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
-- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, discrete maps, agent-based models, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, agent-based models, cellular automata, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
 
 PDE RULES (kind = "pde1d")
 - pde.fields: one entry per unknown field u(x, t) (at most 4), each with an initial profile (an expression in the space variable and parameters) and a boundary condition on each side.
@@ -38,6 +39,13 @@ PDE RULES (kind = "pde1d")
 - Choose x_min, x_max as the paper's domain. n_grid 101 is usually right; use up to 401 for sharp fronts. If the paper leaves the domain length or a coefficient unspecified, choose a sensible value and record it as an assumption.
 - For PDE checks, at_x is required: the position where the expression is measured over time (e.g. the midpoint). Two exceptions need no at_x: equilibrium_value and front_speed. Reference curves need either at_x (a time series at that position) or at_time (a profile over x, with points given as [x, value]).
 
+MAP RULES (kind = "map")
+- independent_var is "n" (the iteration number). Each equation's rhs gives the value at step n+1 from the values at step n, e.g. {{"state": "x", "rhs": "r*x*(1 - x)"}}. All variables update together from the old values, so for the Henon map write x: "1 - a*x**2 + y" and y: "b*x" (y uses the OLD x).
+- time_span: t_start 0 and t_end = the number of iterations, both whole numbers, at most 20000. Use enough iterations to pass the transient and show the attractor (typically 1000 to 10000). n_points is ignored.
+- Leave solver_hints at stiff=false, method=null.
+- Useful checks: orbit_period (the period of the attracting cycle, e.g. 2 or 4; give tolerance 0 and no printed_value, since it is a whole number), lyapunov (largest Lyapunov exponent per iteration), equilibrium_value (a fixed point x* = f(x*)), max or min with t_window over the last part of the run (the points of a cycle).
+- If the paper's main result is a bifurcation diagram or a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), that is not yet checkable: pick a value the paper reports at one fixed parameter setting instead, and say so in the confidence note.
+
 NAMING RULES (violations cause rejection)
 - Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
 - Names must be unique across states, fields and parameters. For PDEs, names like u_x and u_xx are reserved for derivatives.
@@ -45,7 +53,7 @@ NAMING RULES (violations cause rejection)
 - The independent variable is "t" unless the paper clearly uses something else. It must not also be a state or parameter name.
 
 EQUATION RULES (violations cause rejection)
-- Provide exactly one equation per state variable: rhs is d(state)/dt.
+- Provide exactly one equation per state variable: rhs is d(state)/dt (for a map: the next value of the state).
 - rhs may use only: declared state names, declared parameter names, the independent variable, numbers, + - * / and ** (or ^), parentheses, the constants {_CONSTS}, and these functions: {_FUNCS}.
 - No other functions, no indexing, no sums over indices, no conditionals, no derivatives inside rhs. Expand any sums for the specific number of variables.
 - Every symbol other than states and the independent variable must be declared as a parameter, even physical constants like g. Give them their numeric value as the default.
@@ -79,7 +87,8 @@ VALIDATION TARGETS
     - growth: growth_rate, decay_rate (the rate r in e^(r t) or e^(-r t); for an oscillating signal the app fits the envelope of the peaks)
     - averages: time_average, rms
     - front_speed (pde1d only): speed of the point where the expression crosses level (e.g. level 0.5 for a front going from 1 to 0). Requires level.
-    - lyapunov (ode only): the largest Lyapunov exponent of the whole system. Use only when the paper prints its value; expression can be any state.
+    - lyapunov (ode or map): the largest Lyapunov exponent of the whole system (per time unit, or per iteration for a map). Use only when the paper prints its value; expression can be any state.
+    - orbit_period (map only): the period of the attracting cycle the orbit settles on, in iterations.
   - t_window [a, b] (optional): measure only inside this time interval. Use it to skip a transient before a period, amplitude or average (e.g. [50, 100] for a limit cycle reached by t = 50), to pick one passage of a wave, or to match the interval the paper measured over. Period, frequency, amplitude and oscillation_count skip the first 25% of the run by default if no window is given.
   - level (optional): the crossing level for front_speed, and for period if the oscillation is not centred on its mean.
   - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
@@ -113,7 +122,7 @@ CONFIDENCE
 """
 
 USER_PROMPT = (
-    "Extract the core ODE or 1D PDE model from this paper and submit it with the "
+    "Extract the core ODE, 1D PDE or discrete map model from this paper and submit it with the "
     f"{TOOL_NAME} tool. Follow every rule in the instructions. "
     f"Respond only with the {TOOL_NAME} call, no prose."
 )
@@ -149,7 +158,7 @@ def chat_prompt(schema: dict[str, Any]) -> str:
         + "\nOUTPUT FORMAT\n"
         "- Reply with exactly one ```json code block containing the spec, and nothing else.\n"
         "- Do not add comments inside the JSON. Use null for missing optional values.\n"
-        "- If the paper has no clean ODE or 1D PDE model, still return JSON with extractable=false.\n"
+        "- If the paper has no clean ODE, 1D PDE or discrete map model, still return JSON with extractable=false.\n"
         "\nJSON SCHEMA\n```json\n"
         + json.dumps(schema, indent=2)
         + "\n```\n\nThe paper is attached. Extract its core model now.\n"

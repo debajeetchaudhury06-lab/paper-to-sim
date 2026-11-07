@@ -60,6 +60,7 @@ export const VALIDATION_METRICS = [
   'rms',
   'front_speed',
   'lyapunov',
+  'orbit_period',
 ] as const
 export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
 
@@ -133,7 +134,7 @@ export interface ModelSpec {
   title: string
   extractable: boolean
   not_extractable_reason: string | null
-  kind: 'ode' | 'pde1d'
+  kind: 'ode' | 'pde1d' | 'map'
   pde: PDESpec | null
   independent_var: string
   state_variables: StateVariable[]
@@ -186,6 +187,7 @@ export interface SimulateResponse {
   x: number[]
   fields: Record<string, number[][]>
   sanity: SanityResult[]
+  cobweb: { x: number[]; fx: number[] } | null
 }
 
 export interface ReferenceCurve {
@@ -234,6 +236,7 @@ export interface AnalysisResult {
   jacobian: string[][]
   fixed_points: FixedPoint[]
   continuum: boolean
+  discrete: boolean
   note: string
 }
 

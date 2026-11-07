@@ -14,6 +14,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_POINTS = 5000
+MAX_MAP_ITER = 20000  # iterations of a discrete map; every iterate is returned
 LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
 MAX_TARGETS = 3
 MAX_CURVES = 4
@@ -152,6 +153,7 @@ class ValidationMetric(str, Enum):
     oscillation_count = "oscillation_count"
     front_speed = "front_speed"
     lyapunov = "lyapunov"
+    orbit_period = "orbit_period"
 
 
 # Metrics that describe sustained behaviour: by default they skip the first
@@ -362,10 +364,12 @@ class ModelSpec(BaseModel):
     title: str
     extractable: bool = True
     not_extractable_reason: Optional[str] = None
-    kind: Literal["ode", "pde1d"] = Field(
+    kind: Literal["ode", "pde1d", "map"] = Field(
         default="ode",
         description="'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space "
-        "dimension plus time (use pde; leave state_variables and equations empty)",
+        "dimension plus time (use pde; leave state_variables and equations empty), 'map' for a discrete map "
+        "x[n+1] = f(x[n]) (use state_variables + equations, where each rhs is the NEXT value of that state; "
+        "time_span.t_end is the number of iterations)",
     )
     pde: Optional[PDESpec] = None
     independent_var: str = "t"
@@ -461,11 +465,21 @@ class ModelSpec(BaseModel):
         if missing:
             raise ValueError(f"no equation for states: {sorted(missing)}")
 
+        if self.kind == "map":
+            ts = self.time_span
+            if ts.t_start != int(ts.t_start) or ts.t_end != int(ts.t_end):
+                raise ValueError("for a map, time_span.t_start and t_end are iteration numbers and must be whole numbers")
+            if ts.t_end - ts.t_start > MAX_MAP_ITER:
+                raise ValueError(f"a map can run at most {MAX_MAP_ITER} iterations (got {ts.t_end - ts.t_start:g})")
+            if self.solver_hints.stiff or self.solver_hints.method:
+                raise ValueError("solver_hints do not apply to maps; leave stiff false and method null")
         for vt in self.validation_targets:
             if vt.at_x is not None:
                 raise ValueError("at_x in a validation target is only for PDE models")
             if vt.metric == ValidationMetric.front_speed:
                 raise ValueError("the front_speed metric is for PDE models")
+            if vt.metric == ValidationMetric.orbit_period and self.kind != "map":
+                raise ValueError("the orbit_period metric is for maps; use period for ODEs")
         for c in self.reference_curves:
             if c.at_x is not None or c.at_time is not None:
                 raise ValueError("at_x / at_time on a reference curve are only for PDE models")
@@ -489,7 +503,9 @@ class ModelSpec(BaseModel):
             raise ValueError("space and time variables must have different names")
         for vt in self.validation_targets:
             if vt.metric == ValidationMetric.lyapunov:
-                raise ValueError("the lyapunov metric is for ODE models")
+                raise ValueError("the lyapunov metric is for ODE models and maps")
+            if vt.metric == ValidationMetric.orbit_period:
+                raise ValueError("the orbit_period metric is for maps")
             needs_x = vt.metric not in (ValidationMetric.equilibrium_value, ValidationMetric.front_speed)
             if needs_x and vt.at_x is None:
                 raise ValueError(f"PDE check '{vt.quantity}' needs at_x: the position where it is measured")
@@ -549,6 +565,7 @@ class AnalysisResult(BaseModel):
     jacobian: list[list[str]] = Field(default_factory=list, description="Symbolic Jacobian, rows = equations")
     fixed_points: list[FixedPoint] = Field(default_factory=list)
     continuum: bool = False
+    discrete: bool = Field(default=False, description="True for maps: stable means every |eigenvalue| < 1")
     note: str = ""
 
 
@@ -582,6 +599,11 @@ class SanityResult(BaseModel):
     note: str = ""
 
 
+class Cobweb(BaseModel):
+    x: list[float]
+    fx: list[float]
+
+
 class SimulateResponse(BaseModel):
     success: bool
     message: str
@@ -597,6 +619,7 @@ class SimulateResponse(BaseModel):
         default_factory=dict, description="PDE models: field values, one row per saved time, one column per x"
     )
     sanity: list[SanityResult] = Field(default_factory=list)
+    cobweb: Optional[Cobweb] = Field(default=None, description="1D maps: f(x) sampled over the orbit's range")
 
 
 class TokenUsage(BaseModel):

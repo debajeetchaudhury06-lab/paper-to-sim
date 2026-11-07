@@ -78,15 +78,32 @@ export default function AnalysisPanel({ spec, analysis }: Props) {
             <p className="muted small">{analysis.note}</p>
           </>
         )}
-        <div className="legend-line small">
-          <span className="fp-class fp-class-stable">stable</span> all eigenvalues have negative real part ·{' '}
-          <span className="fp-class fp-class-unstable">unstable</span> at least one positive ·{' '}
-          <span className="fp-class fp-class-marginal">marginal</span> a zero real part (linear analysis is inconclusive)
-        </div>
-        <p className="muted small">
-          Move a slider and this updates: for example, in Lorenz the two outer points turn from stable foci into
-          saddle-foci as r passes about 24.74, which is where sustained chaos becomes possible.
-        </p>
+        {analysis.discrete ? (
+          <>
+            <div className="legend-line small">
+              <span className="fp-class fp-class-stable">stable</span> every eigenvalue has |λ| &lt; 1 ·{' '}
+              <span className="fp-class fp-class-unstable">unstable</span> at least one |λ| &gt; 1 ·{' '}
+              <span className="fp-class fp-class-marginal">marginal</span> some |λ| = 1 (linear analysis is inconclusive)
+            </div>
+            <p className="muted small">
+              Move a slider and this updates: in the logistic map the fixed point 1 − 1/r loses stability at r = 3,
+              when its eigenvalue 2 − r passes −1. The orbit then settles on a 2-cycle instead.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="legend-line small">
+              <span className="fp-class fp-class-stable">stable</span> all eigenvalues have negative real part ·{' '}
+              <span className="fp-class fp-class-unstable">unstable</span> at least one positive ·{' '}
+              <span className="fp-class fp-class-marginal">marginal</span> a zero real part (linear analysis is
+              inconclusive)
+            </div>
+            <p className="muted small">
+              Move a slider and this updates: for example, in Lorenz the two outer points turn from stable foci into
+              saddle-foci as r passes about 24.74, which is where sustained chaos becomes possible.
+            </p>
+          </>
+        )}
       </div>
 
       <div className="analysis-col">
@@ -99,7 +116,15 @@ export default function AnalysisPanel({ spec, analysis }: Props) {
             </span>
           ))}
           {analysis.jacobian.map((row, i) => (
-            <Row key={i} label={`d${analysis.state_order[i]}/d${spec.independent_var}`} row={row} />
+            <Row
+              key={i}
+              label={
+                analysis.discrete
+                  ? `${analysis.state_order[i]}[${spec.independent_var}+1]`
+                  : `d${analysis.state_order[i]}/d${spec.independent_var}`
+              }
+              row={row}
+            />
           ))}
         </div>
         <p className="muted small">

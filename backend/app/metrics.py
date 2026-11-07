@@ -170,3 +170,71 @@ def lyapunov(
         raise ValueError(f"tangent-space integration failed: {sol.message}")
     acc = sol.y[-1]
     return float((acc[1] - acc[0]) / (b - a))
+
+
+# ---------- discrete maps ----------
+
+MAX_ORBIT_PERIOD = 64
+
+
+def orbit_period(y: np.ndarray, rel_tol: float = 1e-6) -> float:
+    """Smallest p such that the tail of the orbit repeats with period p.
+
+    Looks at the last part of the orbit only, so a transient does not matter as
+    long as the orbit has settled by the end of the run.
+    """
+    scale = 1.0 + float(np.max(np.abs(y)))
+    for p in range(1, MAX_ORBIT_PERIOD + 1):
+        m = max(3 * p, 24)  # compare at least three full cycles
+        if len(y) < m + p:
+            break
+        tail, shifted = y[-m:], y[-m - p : -p]
+        if float(np.max(np.abs(tail - shifted))) <= rel_tol * scale:
+            return float(p)
+    raise ValueError(
+        f"no period up to {MAX_ORBIT_PERIOD} found at the end of the run: the orbit is chaotic, quasi-periodic, "
+        "or has not settled yet (run more iterations)"
+    )
+
+
+def map_lyapunov(
+    rhs_exprs: list[sp.Expr],
+    x_syms: list[sp.Symbol],
+    n_sym: sp.Symbol,
+    param_subs: dict[sp.Symbol, float],
+    x0: np.ndarray,
+    n0: int,
+    n1: int,
+    window: Optional[list[float]],
+) -> float:
+    """Largest Lyapunov exponent of a map: average of log|J d| with d renormalised each step (per iteration)."""
+    k = len(x_syms)
+    exprs = [e.subs(param_subs) for e in rhs_exprs]
+    jac = sp.Matrix(exprs).jacobian(x_syms)
+    f = sp.lambdify([n_sym, *x_syms], exprs, "numpy")
+    J = sp.lambdify([n_sym, *x_syms], jac, "numpy")
+    a, b = (window if window is not None else (n0 + 0.1 * (n1 - n0), n1))
+    if not (n0 <= a < b <= n1):
+        raise ValueError(f"t_window [{a}, {b}] must lie inside the iterations [{n0}, {n1}]")
+    x = np.asarray(x0, dtype=float)
+    d = np.ones(k) / np.sqrt(k)
+    acc, count = 0.0, 0
+    with np.errstate(all="ignore"):
+        for n in range(n0, n1):
+            d = np.asarray(J(n, *x), dtype=float).reshape(k, k) @ d
+            s = float(np.linalg.norm(d))
+            if not np.isfinite(s):
+                raise ValueError(f"the tangent vector blew up at n = {n}")
+            if s == 0.0:
+                # Landed exactly on a critical point (e.g. x = 1/2 in the logistic map), a measure-zero
+                # event in exact arithmetic: skip this step and restart the direction.
+                d = np.ones(k) / np.sqrt(k)
+            else:
+                if a <= n < b:
+                    acc += np.log(s)
+                    count += 1
+                d = d / s
+            x = np.asarray(f(n, *x), dtype=float)
+    if count < 10:
+        raise ValueError("the measurement window contains fewer than 10 iterations")
+    return float(acc / count)

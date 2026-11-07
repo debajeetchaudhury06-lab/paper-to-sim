@@ -11,6 +11,8 @@ const QUICK = [
   { id: 'heat_equation', name: 'Heat equation (PDE)', blurb: 'Diffusion in a rod, checked against the exact solution' },
   { id: 'wave_string', name: 'Vibrating string (PDE)', blurb: 'Pulses travel, reflect and invert at the ends' },
   { id: 'fisher_kpp', name: 'Fisher-KPP front (PDE)', blurb: 'Invasion front, speed checked against 2√(Dr)' },
+  { id: 'logistic_map', name: 'Logistic map', blurb: 'Period doubling to chaos; cobweb diagram' },
+  { id: 'henon_map', name: 'Hénon map', blurb: 'Strange attractor, Lyapunov exponent checked' },
   { id: 'pendulum', name: 'Driven pendulum', blurb: 'Chaotic regime of Baker and Gollub' },
 ]
 
@@ -19,7 +21,7 @@ export default function EmptyState({ onExample, onUpload }: Props) {
     <div className="empty">
       <h1>Turn a physics paper into a simulation you can explore</h1>
       <p className="muted">
-        Upload a paper whose core model is a system of ODEs or a 1D PDE. Claude extracts the model, the app solves it, and every run
+        Upload a paper whose core model is a system of ODEs, a 1D PDE or a discrete map. Claude extracts the model, the app solves it, and every run
         is checked against numbers printed in the paper.
       </p>
       <button className="primary big" onClick={onUpload}>

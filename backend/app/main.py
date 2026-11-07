@@ -25,7 +25,7 @@ from .schemas import (  # noqa: E402
     SimulateResponse,
     TokenUsage,
 )
-from .solver import SimulationError, simulate  # noqa: E402
+from .solver import SimulationError, cobweb, simulate  # noqa: E402
 from .analysis import analyze  # noqa: E402
 from .ask import ask  # noqa: E402
 from .sanity import run_sanity  # noqa: E402
@@ -103,7 +103,16 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         analysis=analysis,
         curves=compare_curves(spec, result),
         sanity=run_sanity(spec, result, req.params, req.t_end, req.refine_check),
+        cobweb=_cobweb(spec, result),
     )
+
+
+def _cobweb(spec, result):
+    try:
+        return cobweb(spec, result)
+    except Exception as exc:  # a missing cobweb curve should never break the run
+        print(f"cobweb failed: {exc!r}")
+        return None
 
 
 # Also plain `def`: the Claude call blocks for tens of seconds, so it must not

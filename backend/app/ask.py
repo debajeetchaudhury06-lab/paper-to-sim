@@ -46,7 +46,7 @@ class AskResult:
 def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[float]) -> dict[str, Any]:
     """Compact numbers about the current run. Never raises: failures are reported as text."""
     if not spec.extractable:
-        return {"note": "this paper has no simulatable ODE model", "reason": spec.not_extractable_reason}
+        return {"note": "this paper has no model the app can simulate", "reason": spec.not_extractable_reason}
     try:
         r = simulate(spec, params=params, initial=initial, t_end=t_end, n_points=1500)
     except SimulationError as exc:
@@ -91,6 +91,9 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
             "t_of_min": float(r.t[i_min]),
         }
     out: dict[str, Any] = {
+        "model_kind": "discrete map: t below is the iteration number n, and each equation gives the next value"
+        if spec.kind == "map"
+        else "ODE system",
         "time_span": [float(r.t[0]), float(r.t[-1])],
         "parameter_values": r.params_used,
         "initial_values": r.initial_used,
@@ -110,6 +113,15 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except Exception as exc:  # analysis is a nice-to-have here
         out["fixed_points"] = f"unavailable ({exc})"
         a = None
+    if spec.kind == "map":
+        from . import metrics
+
+        try:
+            first = r.states[spec.state_variables[0].name]
+            out["orbit_period_at_end"] = metrics.orbit_period(first)
+        except ValueError as exc:
+            out["orbit_period_at_end"] = str(exc)
+        out["last_iterates"] = {n: [float(v) for v in y[-8:]] for n, y in r.states.items()}
     out["checks_against_paper"] = [
         {
             "quantity": v.quantity,

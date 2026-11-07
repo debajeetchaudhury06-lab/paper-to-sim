@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
 import AnalysisPanel from './AnalysisPanel'
+import CobwebPlot from './CobwebPlot'
 import PaperOverlay from './PaperOverlay'
 import PhasePlot from './PhasePlot'
 import TimeSeriesPlot from './TimeSeriesPlot'
@@ -14,7 +15,7 @@ interface Props {
   simError: string | null
 }
 
-type Tab = 'time' | 'phase' | 'analysis' | 'paper'
+type Tab = 'time' | 'phase' | 'cobweb' | 'analysis' | 'paper'
 
 export default function PlotArea({ spec, result, theme, simulating, status, simError }: Props) {
   const names = spec.state_variables.map((s) => s.name)
@@ -29,13 +30,17 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
   const fpCount = result?.analysis?.fixed_points.length ?? 0
   const hasCurves = spec.reference_curves.length > 0
   const [fullscreen, setFullscreen] = useState(false)
+  const isMap = spec.kind === 'map'
+  const hasCobweb = isMap && !!result?.cobweb
+  const [cobPart, setCobPart] = useState<'first' | 'last'>('first')
+  const [cobSteps, setCobSteps] = useState(50)
 
   // New model: reset the phase-space axes to its first three variables.
   useEffect(() => {
     setPx(names[0])
     setPy(names[1] ?? names[0])
     setPz(names[2] ?? '')
-    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' ? 'time' : t))
+    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' || t === 'cobweb' ? 'time' : t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.title])
 
@@ -66,11 +71,16 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
       <div className="tabbar">
         <div className="tabs" role="tablist">
           <button role="tab" className={tab === 'time' ? 'tab active' : 'tab'} onClick={() => setTab('time')}>
-            Time series
+            {isMap ? 'Iterates' : 'Time series'}
           </button>
+          {hasCobweb && (
+            <button role="tab" className={tab === 'cobweb' ? 'tab active' : 'tab'} onClick={() => setTab('cobweb')}>
+              Cobweb
+            </button>
+          )}
           {hasPhase && (
             <button role="tab" className={tab === 'phase' ? 'tab active' : 'tab'} onClick={() => setTab('phase')}>
-              Phase space {pz ? '3D' : ''}
+              {isMap ? 'Attractor' : 'Phase space'} {pz ? '3D' : ''}
             </button>
           )}
           {hasCurves && (
@@ -85,7 +95,25 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
         </div>
 
         <div className="tab-tools">
-          {tab === 'analysis' || tab === 'paper' ? null : tab === 'time' ? (
+          {tab === 'analysis' || tab === 'paper' ? null : tab === 'cobweb' ? (
+            <>
+              <label>
+                <select value={cobPart} onChange={(e) => setCobPart(e.target.value as 'first' | 'last')}>
+                  <option value="first">first</option>
+                  <option value="last">last</option>
+                </select>
+              </label>
+              <label>
+                <select value={cobSteps} onChange={(e) => setCobSteps(Number(e.target.value))}>
+                  {[10, 50, 200, 1000].map((k) => (
+                    <option key={k} value={k}>
+                      {k} steps
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : tab === 'time' ? (
             <>
               <label>
                 <input type="checkbox" checked={separate} onChange={(e) => setSeparate(e.target.checked)} /> split
@@ -119,6 +147,8 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
           </div>
         ) : tab === 'paper' && hasCurves ? (
           <PaperOverlay spec={spec} result={result} theme={theme} />
+        ) : tab === 'cobweb' && hasCobweb ? (
+          <CobwebPlot spec={spec} result={result} theme={theme} part={cobPart} steps={cobSteps} analysis={result.analysis} />
         ) : tab === 'analysis' ? (
           <AnalysisPanel spec={spec} analysis={result.analysis} />
         ) : tab === 'time' || !hasPhase ? (

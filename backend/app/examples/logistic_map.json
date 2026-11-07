@@ -1,0 +1,63 @@
+{
+  "title": "Logistic map (built-in example, checked against exact values)",
+  "extractable": true,
+  "kind": "map",
+  "independent_var": "n",
+  "state_variables": [
+    {"name": "x", "description": "Population as a fraction of its maximum", "units": "dimensionless", "initial_value": 0.2}
+  ],
+  "parameters": [
+    {"name": "r", "description": "Growth rate", "units": "dimensionless", "default": 3.2, "min": 2.5, "max": 4.0}
+  ],
+  "equations": [{"state": "x", "rhs": "r*x*(1 - x)"}],
+  "time_span": {"t_start": 0, "t_end": 2000, "n_points": 1000},
+  "solver_hints": {"stiff": false, "method": null},
+  "assumptions": [
+    {"target": "x(0)", "value": "0.2", "reason": "Any start in (0, 1) other than the fixed points gives the same long-run behaviour", "reviewed": false}
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Period of the attracting cycle at r = 3.2",
+      "expected_value": 2,
+      "printed_value": null,
+      "units": "iterations",
+      "tolerance": 0.0,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: the 2-cycle is born at r = 3 and loses stability at r = 1 + sqrt(6) = 3.449 (May 1976)",
+      "expression": "x",
+      "metric": "orbit_period",
+      "at_time": null, "at_x": null, "t_window": null, "level": null
+    },
+    {
+      "quantity": "Upper point of the 2-cycle, (r + 1 + sqrt((r - 3)(r + 1))) / (2r)",
+      "expected_value": 0.7995,
+      "printed_value": "0.7995",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact closed form for the 2-cycle (May 1976, Nature 261, 459)",
+      "expression": "x",
+      "metric": "max",
+      "at_time": null, "at_x": null, "t_window": [1000, 2000], "level": null
+    },
+    {
+      "quantity": "Non-zero fixed point x* = 1 - 1/r (unstable for r > 3)",
+      "expected_value": 0.6875,
+      "printed_value": "0.6875",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact fixed point of x = r x (1 - x)",
+      "expression": "x",
+      "metric": "equilibrium_value",
+      "at_time": null, "at_x": null, "t_window": null, "level": null
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": ["x"],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. Move r: the 2-cycle doubles to 4 at r = 3.449, 8 at 3.544, and chaos starts near r = 3.5699. At r = 4 the Lyapunov exponent is exactly ln 2."
+  }
+}

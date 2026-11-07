@@ -95,6 +95,9 @@ def simulate(
 
         return simulate_pde(spec, params=params, t_end=t_end, n_points=n_points)  # type: ignore[return-value]
 
+    if spec.kind == "map":
+        return _simulate_map(spec, params, initial, t_end)
+
     model = compile_spec(spec)
 
     p = _merge_overrides({q.name: q.default for q in spec.parameters}, params or {}, "parameter")
@@ -153,3 +156,76 @@ def simulate(
         params_used=p,
         initial_used=y0_map,
     )
+
+
+# An orbit this large has escaped: report it instead of returning overflowed numbers.
+ESCAPE = 1e12
+
+
+def _simulate_map(
+    spec: ModelSpec,
+    params: Optional[dict[str, float]],
+    initial: Optional[dict[str, float]],
+    t_end: Optional[float],
+) -> SimulationResult:
+    """Iterate x[n+1] = f(x[n]) and return every iterate (t holds the iteration number n)."""
+    from .schemas import MAX_MAP_ITER
+
+    model = compile_spec(spec)
+    p = _merge_overrides({q.name: q.default for q in spec.parameters}, params or {}, "parameter")
+    y0_map = _merge_overrides({s.name: s.initial_value for s in spec.state_variables}, initial or {}, "initial value")
+
+    n0 = int(spec.time_span.t_start)
+    n1 = int(round(spec.time_span.t_end if t_end is None else float(t_end)))
+    if n1 <= n0:
+        raise SimulationError(f"the number of iterations must be at least 1 (got end {n1}, start {n0})")
+    if n1 - n0 > MAX_MAP_ITER:
+        raise SimulationError(f"at most {MAX_MAP_ITER} iterations (asked for {n1 - n0})")
+
+    p_vals = [p[name] for name in model.param_names]
+    k = len(model.state_names)
+    out = np.empty((n1 - n0 + 1, k))
+    out[0] = [y0_map[name] for name in model.state_names]
+    deadline = time.monotonic() + SOLVE_TIMEOUT_S
+    f = model.rhs
+    with np.errstate(all="ignore"):
+        for i in range(1, len(out)):
+            try:
+                out[i] = np.asarray(f(n0 + i - 1, *out[i - 1], *p_vals), dtype=float)
+            except (ValueError, ZeroDivisionError, OverflowError, TypeError) as exc:
+                raise SimulationError(f"map evaluation failed at n = {n0 + i - 1}: {exc}") from None
+            if not np.all(np.isfinite(out[i])) or np.max(np.abs(out[i])) > ESCAPE:
+                raise SimulationError(
+                    f"the orbit escaped to infinity at n = {n0 + i} (for these parameters and initial values the "
+                    "map has no bounded orbit; try values closer to the paper's)"
+                )
+            if i % 2000 == 0 and time.monotonic() > deadline:
+                raise SimulationError(f"map iteration stopped after {SOLVE_TIMEOUT_S:g} s at n = {n0 + i}")
+
+    return SimulationResult(
+        success=True,
+        message=f"{n1 - n0} iterations",
+        t=np.arange(n0, n1 + 1, dtype=float),
+        states={name: out[:, j] for j, name in enumerate(model.state_names)},
+        params_used=p,
+        initial_used=y0_map,
+    )
+
+
+def cobweb(spec: ModelSpec, result: SimulationResult, n_grid: int = 400):
+    """For a 1D autonomous map: f(x) on a grid spanning the orbit, for the cobweb plot. None otherwise."""
+    if spec.kind != "map" or len(spec.state_variables) != 1:
+        return None
+    model = compile_spec(spec)
+    if spec.independent_var in {str(x) for x in model.exprs[0].free_symbols}:
+        return None  # f depends on n: no single curve to draw
+    name = model.state_names[0]
+    orbit = result.states[name]
+    lo, hi = float(orbit.min()), float(orbit.max())
+    pad = 0.1 * (hi - lo) if hi > lo else max(abs(lo), 1.0) * 0.1
+    xs = np.linspace(lo - pad, hi + pad, n_grid)
+    p_vals = [result.params_used[n] for n in model.param_names]
+    with np.errstate(all="ignore"):
+        fx = np.broadcast_to(np.asarray(model.rhs(0.0, xs, *p_vals)[0], dtype=float), xs.shape)
+    keep = np.isfinite(fx)
+    return {"x": xs[keep].tolist(), "fx": fx[keep].tolist()}

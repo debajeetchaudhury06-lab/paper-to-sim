@@ -21,7 +21,7 @@ interface Props {
 export type DrawerTab = 'overview' | 'checks' | 'assumptions' | 'edit' | 'ask'
 
 // Show the classic ones first in the dropdown.
-const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'van_der_pol', 'heat_equation', 'wave_string', 'fisher_kpp', 'pendulum']
+const ORDER = ['lorenz1963', 'sir_prodanov', 'kermack1927', 'van_der_pol', 'heat_equation', 'wave_string', 'fisher_kpp', 'logistic_map', 'henon_map', 'pendulum']
 const rank = (id: string) => (ORDER.indexOf(id) === -1 ? ORDER.length : ORDER.indexOf(id))
 
 export default function TopBar(props: Props) {
