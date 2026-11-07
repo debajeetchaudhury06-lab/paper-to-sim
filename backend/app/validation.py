@@ -17,7 +17,7 @@ import numpy as np
 import sympy as sp
 
 from .parser import ParseError, make_symbols, parse_equation
-from .schemas import LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult
+from .schemas import AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
 from .solver import SimulationResult
 
 DEFAULT_TOLERANCE = 0.05
@@ -93,16 +93,46 @@ def _measure(metric: ValidationMetric, t: np.ndarray, y: np.ndarray, at_time: Op
     raise ValueError(f"unknown metric {metric}")
 
 
-def validate(spec: ModelSpec, result: SimulationResult) -> Optional[ValidationResult]:
-    """Returns None if the spec has no validation target at all."""
-    vt = spec.validation_target
-    if vt is None:
-        return None
+def validate(
+    spec: ModelSpec, result: SimulationResult, analysis: Optional[AnalysisResult] = None
+) -> list[ValidationResult]:
+    """One result per validation target (empty list if the spec has none)."""
+    needs_fp = any(vt.metric == ValidationMetric.equilibrium_value for vt in spec.validation_targets)
+    if needs_fp and analysis is None:
+        from .analysis import analyze  # local import: analysis imports solver, solver is light
 
+        analysis = analyze(spec, result.params_used, result)
+    return [validate_target(spec, vt, result, analysis) for vt in spec.validation_targets]
+
+
+def _equilibrium_value(
+    spec: ModelSpec, result: SimulationResult, analysis: Optional[AnalysisResult], expression: str, expected: float
+) -> float:
+    if analysis is None or not analysis.autonomous:
+        raise ValueError("the model has no fixed points (it depends explicitly on time)")
+    if not analysis.fixed_points:
+        raise ValueError("no fixed points were found to compare with")
+    state_names = [s.name for s in spec.state_variables]
+    param_names = [p.name for p in spec.parameters]
+    symbols = make_symbols([spec.independent_var, *state_names, *param_names])
+    expr = parse_equation(expression, symbols, context="validation expression")
+    f = sp.lambdify([symbols[n] for n in state_names] + [symbols[n] for n in param_names], expr, modules="numpy")
+    p_vals = [result.params_used[n] for n in param_names]
+    values = [float(f(*[fp.coords[n] for n in state_names], *p_vals)) for fp in analysis.fixed_points]
+    return min(values, key=lambda v: abs(v - expected))
+
+
+def validate_target(
+    spec: ModelSpec, vt: ValidationTarget, result: SimulationResult, analysis: Optional[AnalysisResult] = None
+) -> ValidationResult:
     base = {
         "metric": vt.metric.value if vt.metric else None,
         "expression": vt.expression,
         "expected": vt.expected_value,
+        "quantity": vt.quantity,
+        "units": vt.units,
+        "location_in_paper": vt.location_in_paper,
+        "at_time": vt.at_time,
     }
 
     if vt.expected_value is None:
@@ -113,6 +143,15 @@ def validate(spec: ModelSpec, result: SimulationResult) -> Optional[ValidationRe
             note="The target does not say what to measure (expression and metric). Add them to check automatically.",
             **base,
         )
+
+    if vt.metric == ValidationMetric.equilibrium_value:
+        try:
+            computed = _equilibrium_value(spec, result, analysis, vt.expression, vt.expected_value)
+        except ParseError as exc:
+            return ValidationResult(checkable=False, note=f"Bad validation expression: {exc}", **base)
+        except ValueError as exc:
+            return ValidationResult(checkable=False, note=str(exc), **base)
+        return _compare(vt, computed, base)
 
     try:
         y = _evaluate_expression(spec, result, vt.expression)
@@ -127,6 +166,10 @@ def validate(spec: ModelSpec, result: SimulationResult) -> Optional[ValidationRe
     except ValueError as exc:
         return ValidationResult(checkable=False, note=str(exc), **base)
 
+    return _compare(vt, computed, base)
+
+
+def _compare(vt: ValidationTarget, computed: float, base: dict) -> ValidationResult:
     tol = vt.tolerance if vt.tolerance is not None else DEFAULT_TOLERANCE
     expected = vt.expected_value
     if expected == 0:
@@ -147,3 +190,57 @@ def validate(spec: ModelSpec, result: SimulationResult) -> Optional[ValidationRe
         passed=bool(error <= tol),
         **base,
     )
+
+
+# ---------- reference curves (paper figure / fitted formula overlay) ----------
+
+CLOSE, FAIR = 0.05, 0.15
+
+
+def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveComparison]:
+    """Overlay each reference curve on the simulation and score the match.
+
+    Score = RMS difference at the paper's points divided by the range of the
+    paper curve (normalised RMSE), so it is unit-free: 5% means the simulated
+    curve sits within a few percent of the figure's height on average.
+    """
+    out = []
+    t0, t1 = float(result.t[0]), float(result.t[-1])
+    for c in spec.reference_curves:
+        base = {"label": c.label, "expression": c.expression, "kind": c.kind, "source": c.source}
+        pts = np.asarray(c.points, dtype=float)
+        try:
+            y = _evaluate_expression(spec, result, c.expression)
+        except ParseError as exc:
+            out.append(CurveComparison(checkable=False, note=f"Bad curve expression: {exc}", **base))
+            continue
+        inside = (pts[:, 0] >= t0) & (pts[:, 0] <= t1)
+        common = {
+            "paper_t": pts[:, 0].tolist(),
+            "paper_y": pts[:, 1].tolist(),
+            "sim_y": np.where(np.isfinite(y), y, np.nan).tolist(),
+        }
+        if inside.sum() < 2:
+            out.append(
+                CurveComparison(
+                    checkable=False,
+                    note=f"The paper's points lie outside the simulated time span [{t0:g}, {t1:g}].",
+                    **base,
+                    **common,
+                )
+            )
+            continue
+        ref_t, ref_y = pts[inside, 0], pts[inside, 1]
+        sim_at = np.interp(ref_t, result.t, y)
+        span = float(ref_y.max() - ref_y.min()) or (abs(float(ref_y.mean())) or 1.0)
+        nrmse = float(np.sqrt(np.mean((sim_at - ref_y) ** 2)) / span)
+        verdict = "close" if nrmse <= CLOSE else "fair" if nrmse <= FAIR else "poor"
+        note = "" if inside.all() else f"{int((~inside).sum())} point(s) outside the simulated time span were ignored."
+        if c.kind == "digitized":
+            note = (note + " " if note else "") + "Points were read off a figure, so expect a few percent of reading error."
+        out.append(
+            CurveComparison(
+                checkable=True, nrmse=nrmse, verdict=verdict, points_used=int(inside.sum()), note=note, **base, **common
+            )
+        )
+    return out

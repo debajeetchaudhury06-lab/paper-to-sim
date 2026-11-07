@@ -70,11 +70,15 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
     print("assumptions:")
     for a in spec.assumptions:
         print(f"  - {a.target}: {a.value}  ({a.reason})")
-    vt = spec.validation_target
-    if vt:
-        print(f"validation target: {vt.quantity} = {vt.expected_value} {vt.units} (tol {vt.tolerance}) @ {vt.location_in_paper}")
+    if spec.validation_targets:
+        for vt in spec.validation_targets:
+            reason = f" [reason: {vt.tolerance_reason}]" if vt.tolerance_reason else ""
+            print(
+                f"validation target: {vt.quantity} = {vt.expected_value} {vt.units} "
+                f"(tol {vt.tolerance}){reason} @ {vt.location_in_paper}"
+            )
     else:
-        print("validation target: none")
+        print("validation targets: none")
 
     for w in warnings:
         print(f"WARNING: {w}")
@@ -84,17 +88,21 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print("\nsimulation OK, final values:")
         for name, arr in sim.states.items():
             print(f"  {name}(t_end) = {arr[-1]:.6g}   max = {arr.max():.6g}")
-        v = validate(spec, sim)
-        if v is None:
-            print("\nvalidation: no target")
-        elif not v.checkable:
-            print(f"\nvalidation: not checkable ({v.note})")
+        results = validate(spec, sim)
+        if not results:
+            print("\nvalidation: no targets")
         else:
-            verdict = "PASS" if v.passed else "FAIL"
-            print(
-                f"\nvalidation: {verdict}  {v.metric}({v.expression}) = {v.computed:.6g}, "
-                f"paper {v.expected:.6g}, {v.error_kind} error {v.error:.2%} (tol {v.tolerance:.2%})"
-            )
+            passed = sum(1 for v in results if v.passed)
+            print(f"\nvalidation: {passed} of {len(results)} match the paper")
+        for v in results:
+            if not v.checkable:
+                print(f"  NOT CHECKED  {v.quantity}: {v.note}")
+            else:
+                verdict = "PASS" if v.passed else "FAIL"
+                print(
+                    f"  {verdict}  {v.metric}({v.expression}) = {v.computed:.6g}, paper {v.expected:.6g}, "
+                    f"{v.error_kind} error {v.error:.2%} (tol {v.tolerance:.2%})"
+                )
     except SimulationError as exc:
         print(f"\nsimulation failed: {exc}")
 

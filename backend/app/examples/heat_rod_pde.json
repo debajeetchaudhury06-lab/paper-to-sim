@@ -12,9 +12,9 @@
     "method": null
   },
   "assumptions": [],
-  "validation_target": null,
   "confidence": {
     "level": "high",
     "note": "The paper clearly gives the model as a parabolic PDE (the 1D heat equation) and solves it with HPM, Fourier series and FDM. It is not an ODE system, so it is out of scope. Table 1 reports U at t=0.1 for x=0.25, 0.5, 0.75, but k and L are unspecified and the listed exact values look inconsistent (x=0.25 and x=0.75 share the same value), so no reliable validation number exists anyway."
-  }
+  },
+  "validation_targets": []
 }

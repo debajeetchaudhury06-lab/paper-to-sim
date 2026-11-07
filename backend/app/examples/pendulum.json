@@ -52,11 +52,24 @@
     }
   ],
   "equations": [
-    { "state": "theta", "rhs": "omega" },
-    { "state": "omega", "rhs": "-gamma*omega - omega0^2*sin(theta) + A*cos(Omega*t)" }
+    {
+      "state": "theta",
+      "rhs": "omega"
+    },
+    {
+      "state": "omega",
+      "rhs": "-gamma*omega - omega0^2*sin(theta) + A*cos(Omega*t)"
+    }
   ],
-  "time_span": { "t_start": 0.0, "t_end": 200.0, "n_points": 4000 },
-  "solver_hints": { "stiff": false, "method": null },
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 200.0,
+    "n_points": 4000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
   "assumptions": [
     {
       "target": "units",
@@ -69,9 +82,9 @@
       "reason": "Small displacement from rest; chaotic regime makes the exact choice matter, so it is editable"
     }
   ],
-  "validation_target": null,
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec for Phase 1, not extracted from a paper"
-  }
+  },
+  "validation_targets": []
 }

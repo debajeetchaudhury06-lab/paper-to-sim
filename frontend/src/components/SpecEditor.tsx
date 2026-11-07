@@ -11,6 +11,8 @@ interface Props {
   onExport: () => void
 }
 
+const MAX_TARGETS = 3
+
 /** Text input that commits on blur / Enter, so the backend isn't hit on every keystroke. */
 function TextField({ value, onCommit, mono = true }: { value: string; onCommit: (v: string) => void; mono?: boolean }) {
   return (
@@ -30,7 +32,7 @@ function TextField({ value, onCommit, mono = true }: { value: string; onCommit: 
   )
 }
 
-const EMPTY_TARGET: ValidationTarget = {
+const NEW_TARGET: ValidationTarget = {
   quantity: 'custom check',
   expected_value: null,
   units: '',
@@ -61,57 +63,59 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     onChange({ ...spec, parameters: spec.parameters.map((q) => (q.name === name ? next : q)) })
   }
 
-  const vt = spec.validation_target
-  const setTarget = (patch: Partial<ValidationTarget>) => {
-    const next = { ...(vt ?? EMPTY_TARGET), ...patch }
+  const targets = spec.validation_targets
+  const setTarget = (i: number, patch: Partial<ValidationTarget>) => {
+    const next = { ...targets[i], ...patch }
     if (next.metric === 'value_at' && next.at_time === null) next.at_time = spec.time_span?.t_start ?? 0
-    onChange({ ...spec, validation_target: next })
+    onChange({ ...spec, validation_targets: targets.map((t, j) => (j === i ? next : t)) })
   }
+  const addTarget = () => onChange({ ...spec, validation_targets: [...targets, { ...NEW_TARGET }] })
+  const removeTarget = (i: number) =>
+    onChange({ ...spec, validation_targets: targets.filter((_, j) => j !== i) })
 
   return (
-    <section className="card">
-      <details className="editor">
-        <summary>
-          <h2>Edit model</h2>
-          {edited && <span className="badge badge-edited">edited</span>}
-        </summary>
+    <div className="drawer-section">
+      <p className="muted small">
+        Fix anything the extraction got wrong. The backend re-checks every change on the next run, and errors show above
+        the plots.
+      </p>
 
-        <p className="muted small">
-          Fix anything the extraction got wrong. Changes are re-validated by the backend on the next run; errors show
-          above the plots.
-        </p>
+      <h3>Equations</h3>
+      {spec.equations.map((e) => (
+        <label key={e.state} className="edit-row">
+          <span className="mono edit-label">
+            d{e.state}/d{spec.independent_var} =
+          </span>
+          <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
+        </label>
+      ))}
 
-        <h3>Equations</h3>
-        {spec.equations.map((e) => (
-          <label key={e.state} className="edit-row">
-            <span className="mono edit-label">
-              d{e.state}/d{spec.independent_var} =
-            </span>
-            <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
-          </label>
-        ))}
+      <h3>Parameters (default / min / max)</h3>
+      {spec.parameters.map((p) => (
+        <div key={p.name} className="edit-row param-edit">
+          <span className="mono edit-label">{p.name}</span>
+          <NumberField value={p.default} onChange={(v) => setParam(p.name, { default: v })} />
+          <NumberField value={p.min} onChange={(v) => setParam(p.name, { min: v })} />
+          <NumberField value={p.max} onChange={(v) => setParam(p.name, { max: v })} />
+        </div>
+      ))}
+      {rangeError && <p className="error-text small">{rangeError}</p>}
 
-        <h3>Parameters (default / min / max)</h3>
-        {spec.parameters.map((p) => (
-          <div key={p.name} className="edit-row param-edit">
-            <span className="mono edit-label">{p.name}</span>
-            <NumberField value={p.default} onChange={(v) => setParam(p.name, { default: v })} />
-            <NumberField value={p.min} onChange={(v) => setParam(p.name, { min: v })} />
-            <NumberField value={p.max} onChange={(v) => setParam(p.name, { max: v })} />
+      <h3>
+        Checks against the paper ({targets.length}/{MAX_TARGETS})
+      </h3>
+      {targets.map((vt, i) => (
+        <div key={i} className="target-card">
+          <div className="target-card-head">
+            <TextField mono={false} value={vt.quantity} onCommit={(v) => v && setTarget(i, { quantity: v })} />
+            <button className="icon-btn" onClick={() => removeTarget(i)} title="Remove this check">
+              ✕
+            </button>
           </div>
-        ))}
-        {rangeError && <p className="error-text small">{rangeError}</p>}
-
-        <h3>Validation target</h3>
-        {!vt ? (
-          <button className="small-btn" onClick={() => setTarget({})}>
-            Add a validation target
-          </button>
-        ) : (
           <div className="target-grid">
             <label>
               <span className="small muted">measure</span>
-              <select value={vt.metric ?? ''} onChange={(e) => setTarget({ metric: e.target.value as ValidationMetric })}>
+              <select value={vt.metric ?? ''} onChange={(e) => setTarget(i, { metric: e.target.value as ValidationMetric })}>
                 {VALIDATION_METRICS.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -121,21 +125,25 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
             </label>
             <label>
               <span className="small muted">of expression</span>
-              <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget({ expression: v || null })} />
+              <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget(i, { expression: v || null })} />
             </label>
             {vt.metric === 'value_at' && (
               <label>
                 <span className="small muted">at time</span>
-                <NumberField value={vt.at_time ?? 0} onChange={(v) => setTarget({ at_time: v })} />
+                <NumberField value={vt.at_time ?? 0} onChange={(v) => setTarget(i, { at_time: v })} />
               </label>
             )}
             <label>
               <span className="small muted">paper value</span>
-              <NumberField value={vt.expected_value ?? 0} onChange={(v) => setTarget({ expected_value: v })} />
+              <NumberField value={vt.expected_value ?? 0} onChange={(v) => setTarget(i, { expected_value: v })} />
             </label>
             <label>
               <span className="small muted">tolerance (0.05 = 5%)</span>
-              <NumberField value={vt.tolerance ?? 0.05} min={0} onChange={(v) => v >= 0 && setTarget({ tolerance: v })} />
+              <NumberField
+                value={vt.tolerance ?? 0.05}
+                min={0}
+                onChange={(v) => v >= 0 && setTarget(i, { tolerance: v })}
+              />
             </label>
             {(vt.tolerance ?? 0) > 0.05 && (
               <label className="span-2">
@@ -143,25 +151,30 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
                 <TextField
                   mono={false}
                   value={vt.tolerance_reason ?? ''}
-                  onCommit={(v) => setTarget({ tolerance_reason: v || null })}
+                  onCommit={(v) => setTarget(i, { tolerance_reason: v || null })}
                 />
               </label>
             )}
           </div>
-        )}
-
-        <div className="editor-actions">
-          <button className="small-btn" onClick={onExport}>
-            Export spec (.json)
-          </button>
-          {edited && (
-            <button className="small-btn" onClick={onRevert}>
-              Revert all edits
-            </button>
-          )}
         </div>
-        <p className="muted small">Export saves the edited model with the current slider values as its defaults.</p>
-      </details>
-    </section>
+      ))}
+      {targets.length < MAX_TARGETS && (
+        <button className="small-btn" onClick={addTarget}>
+          + Add a check
+        </button>
+      )}
+
+      <div className="editor-actions">
+        <button className="small-btn" onClick={onExport}>
+          Export spec (.json)
+        </button>
+        {edited && (
+          <button className="small-btn" onClick={onRevert}>
+            Revert all edits
+          </button>
+        )}
+      </div>
+      <p className="muted small">Export saves the edited model with the current slider values as its defaults.</p>
+    </div>
   )
 }

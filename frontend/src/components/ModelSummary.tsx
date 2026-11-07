@@ -3,7 +3,6 @@ import type { ModelSpec, SpecSource } from '../types'
 interface Props {
   spec: ModelSpec
   source: SpecSource
-  onToggleReviewed: (index: number) => void
 }
 
 function sourceLabel(source: SpecSource): string {
@@ -13,31 +12,25 @@ function sourceLabel(source: SpecSource): string {
     case 'json':
       return `Loaded from ${source.fileName}`
     case 'example':
-      return 'Built-in example'
+      return 'Saved demo model'
   }
 }
 
-export default function ModelSummary({ spec, source, onToggleReviewed }: Props) {
+/** Drawer "Overview" tab: where the model came from and what it is. */
+export default function ModelSummary({ spec, source }: Props) {
   const tv = spec.independent_var
-  const reviewed = spec.assumptions.filter((a) => a.reviewed).length
 
   return (
-    <section className="card">
-      <div className="summary-head">
-        <h2>{spec.title}</h2>
-        <span className={`badge badge-${spec.confidence.level}`}>{spec.confidence.level} confidence</span>
-      </div>
-      <p className="muted small">{sourceLabel(source)}</p>
+    <div className="drawer-section">
+      <h2 className="drawer-title">{spec.title}</h2>
+      <p className="muted small">
+        {sourceLabel(source)}
+        {source.kind === 'pdf' &&
+          ` · ${source.meta.model} · ${source.meta.attempts} attempt${source.meta.attempts > 1 ? 's' : ''} · ${source.meta.usage.input_tokens.toLocaleString()} in / ${source.meta.usage.output_tokens.toLocaleString()} out tokens`}
+      </p>
 
-      {source.kind === 'pdf' && (
-        <p className="muted small">
-          {source.meta.model} · {source.meta.attempts} attempt{source.meta.attempts > 1 ? 's' : ''} ·{' '}
-          {source.meta.usage.input_tokens.toLocaleString()} in / {source.meta.usage.output_tokens.toLocaleString()} out
-          tokens
-        </p>
-      )}
       {source.kind === 'pdf' && source.meta.attempt_errors.length > 0 && (
-        <details className="repairs">
+        <details className="repairs" open>
           <summary className="small">
             Claude fixed {source.meta.attempt_errors.length} problem{source.meta.attempt_errors.length > 1 ? 's' : ''}{' '}
             caught by the validator
@@ -83,44 +76,22 @@ export default function ModelSummary({ spec, source, onToggleReviewed }: Props) 
                   <td className="muted">{s.units}</td>
                 </tr>
               ))}
+              {spec.parameters.map((p) => (
+                <tr key={p.name}>
+                  <td className="mono">{p.name}</td>
+                  <td>{p.description}</td>
+                  <td className="muted">{p.units}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </>
       ) : (
-        <p className="small not-extractable">No simulatable ODE model in this paper. The reason is shown on the right.</p>
+        <p className="not-extractable">{spec.not_extractable_reason}</p>
       )}
 
-      {spec.confidence.note && (
-        <details className="assumptions">
-          <summary>Extraction notes</summary>
-          <p className="muted small">{spec.confidence.note}</p>
-        </details>
-      )}
-
-      {spec.assumptions.length > 0 && (
-        <details className="assumptions" open>
-          <summary>
-            Assumptions made during extraction ({reviewed}/{spec.assumptions.length} reviewed)
-          </summary>
-          <p className="muted small">
-            Values the paper did not state directly. Tick each one once you have checked it against the paper; edit the
-            values themselves with the sliders or under "Edit model".
-          </p>
-          <ul className="assumption-list">
-            {spec.assumptions.map((a, i) => (
-              <li key={i} className={a.reviewed ? 'reviewed' : ''}>
-                <label>
-                  <input type="checkbox" checked={a.reviewed} onChange={() => onToggleReviewed(i)} />
-                  <span>
-                    <strong>{a.target}:</strong> {a.value}
-                    <span className="muted reason">{a.reason}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
+      <h3>Confidence: {spec.confidence.level}</h3>
+      <p className="small">{spec.confidence.note}</p>
+    </div>
   )
 }

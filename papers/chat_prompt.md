@@ -34,20 +34,30 @@ TIME SPAN AND SOLVER
 - Choose t_end so the interesting behaviour is visible (several oscillation periods, the full epidemic wave, enough time for an attractor to develop). Choose n_points between 500 and 4000.
 - Set solver_hints.stiff=true if timescales differ by orders of magnitude (e.g. fast chemistry with slow transport). Leave method null unless you have a reason.
 
-VALIDATION TARGET
-- Pick one concrete numeric result the paper reports that this simulation, run with the default values, should reproduce: a peak value, the time of a peak, a final size, an equilibrium value, a value at a given time, etc.
+VALIDATION TARGETS
+- Give 1 to 3 concrete numeric results the paper reports that this simulation, run with the default values, should reproduce: a peak value, the time of a peak, a final size, an equilibrium value, a value at a given time, etc.
+- Prefer targets that check different things (e.g. both when a peak happens and how high it is). One matching number does not prove the extraction is right; two independent ones are much stronger evidence.
+- Only include a target if its number is printed in the paper. Do not pad the list.
 - expected_value must be a number printed in the paper itself (text, table, figure caption, or clearly readable from a labelled figure). Never compute it yourself from the model or from a formula in the paper: a value derived from the same equations makes the check circular and proves nothing.
 - Choose the parameter defaults and initial conditions from the configuration that reported number belongs to, even if the paper's main fitting section uses something else. Record that choice as an assumption.
 - The app computes it automatically, so you must say exactly what to measure:
   - expression: a state name or an expression of states, parameters and t, with the same rules as equation rhs (e.g. "I", "l*y", "X**2 + Y**2").
-  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at. For value_at also give at_time.
+  - metric: one of max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at, equilibrium_value. For value_at also give at_time.
+  - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
 - Make sure the time span covers the event (e.g. t_end beyond the peak).
 - Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
 - Give expected_value as a number, its units, a relative tolerance, and location_in_paper (section, equation, table or figure).
 - The tolerance must reflect how precisely the paper states the number, not how well you expect the simulation to match. A value printed as 48.3 supports roughly 0.002 to 0.01; a value read off a plot may need 0.05. Above 0.05 you must give tolerance_reason.
 - Never widen the tolerance to make a known discrepancy pass. If you expect the exact ODE to differ from the paper's number (e.g. the paper used an approximation), keep the honest tolerance, explain the expected gap in the confidence note, or pick a more robust quantity (e.g. the time of a peak instead of its height).
 - Leave every assumption's reviewed field false.
-- If the paper reports no usable number, set validation_target to null and explain in the confidence note.
+- If the paper reports no usable number, leave validation_targets empty and explain in the confidence note.
+
+REFERENCE CURVES (optional, up to 2)
+- If the paper shows a time-series figure of a quantity this model computes, or prints a fitted closed-form curve (e.g. y = 890 sech^2(0.2t - 3.4)), add it as a reference curve so the app can overlay it on the simulation.
+- From a figure: read 15 to 40 points carefully off the axes (kind = "digitized"). From a printed formula: evaluate it at 20 to 40 evenly spaced times (kind = "formula").
+- Points are [t, value] in the simulation's time units and the spec's units. Convert if the paper's axis is shifted or scaled (e.g. time measured from the peak), and record the conversion as an assumption.
+- expression says which quantity the curve is, e.g. "I" or "l*y".
+- Only use curves the paper actually shows or prints. Never generate points by solving the model yourself: that makes the comparison circular.
 
 CONFIDENCE
 - high: equations, parameters and initial conditions are all stated explicitly.
@@ -280,124 +290,177 @@ JSON SCHEMA
       "title": "Assumptions",
       "type": "array"
     },
-    "validation_target": {
-      "anyOf": [
-        {
-          "properties": {
-            "quantity": {
-              "description": "What is being compared, in words, e.g. 'peak number of infected'",
-              "title": "Quantity",
-              "type": "string"
-            },
-            "expected_value": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Expected Value"
-            },
-            "units": {
-              "default": "",
-              "title": "Units",
-              "type": "string"
-            },
-            "tolerance": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Relative tolerance matching the paper's printed precision, e.g. 0.01. Absolute if expected_value is 0. Above 0.05 requires tolerance_reason.",
-              "title": "Tolerance"
-            },
-            "tolerance_reason": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Required if tolerance > 0.05: why the paper's own number is that imprecise (e.g. read off a coarse plot). Never use it to cover a known model mismatch.",
-              "title": "Tolerance Reason"
-            },
-            "location_in_paper": {
-              "default": "",
-              "title": "Location In Paper",
-              "type": "string"
-            },
-            "expression": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "What to measure on the simulated trajectory: a state name ('I') or an expression of states, parameters and t ('l*y', 'X**2 + Y**2'). Same rules as equation rhs.",
-              "title": "Expression"
-            },
-            "metric": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "max",
-                    "min",
-                    "time_of_max",
-                    "time_of_min",
-                    "first_local_max",
-                    "time_of_first_local_max",
-                    "final_value",
-                    "value_at"
-                  ],
-                  "title": "ValidationMetric",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "How to reduce the expression over time: max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at (needs at_time)"
-            },
-            "at_time": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Only for metric value_at",
-              "title": "At Time"
-            }
+    "validation_targets": {
+      "description": "1 to 3 independent numbers printed in the paper that the simulation should reproduce, e.g. a peak's time and its height. Empty if the paper reports none.",
+      "items": {
+        "properties": {
+          "quantity": {
+            "description": "What is being compared, in words, e.g. 'peak number of infected'",
+            "title": "Quantity",
+            "type": "string"
           },
-          "required": [
-            "quantity"
-          ],
-          "title": "ValidationTarget",
-          "type": "object"
+          "expected_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Value"
+          },
+          "units": {
+            "default": "",
+            "title": "Units",
+            "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Relative tolerance matching the paper's printed precision, e.g. 0.01. Absolute if expected_value is 0. Above 0.05 requires tolerance_reason.",
+            "title": "Tolerance"
+          },
+          "tolerance_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required if tolerance > 0.05: why the paper's own number is that imprecise (e.g. read off a coarse plot). Never use it to cover a known model mismatch.",
+            "title": "Tolerance Reason"
+          },
+          "location_in_paper": {
+            "default": "",
+            "title": "Location In Paper",
+            "type": "string"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What to measure on the simulated trajectory: a state name ('I') or an expression of states, parameters and t ('l*y', 'X**2 + Y**2'). Same rules as equation rhs.",
+            "title": "Expression"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "enum": [
+                  "max",
+                  "min",
+                  "time_of_max",
+                  "time_of_min",
+                  "first_local_max",
+                  "time_of_first_local_max",
+                  "final_value",
+                  "value_at",
+                  "equilibrium_value"
+                ],
+                "title": "ValidationMetric",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How to reduce the expression over time: max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max, final_value, value_at (needs at_time), or equilibrium_value (the expression evaluated at the model's fixed point closest to expected_value)"
+          },
+          "at_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only for metric value_at",
+            "title": "At Time"
+          }
         },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null
+        "required": [
+          "quantity"
+        ],
+        "title": "ValidationTarget",
+        "type": "object"
+      },
+      "maxItems": 3,
+      "title": "Validation Targets",
+      "type": "array"
+    },
+    "reference_curves": {
+      "description": "Optional curves from the paper to overlay on the simulation: a time-series figure read off carefully, or a fitted formula the paper prints. Never computed from your own solution of the model.",
+      "items": {
+        "properties": {
+          "label": {
+            "description": "What the curve shows, e.g. 'weekly plague deaths, fitted curve'",
+            "title": "Label",
+            "type": "string"
+          },
+          "expression": {
+            "description": "The quantity on the curve's y axis as an expression of states, parameters and t (same rules as equation rhs), e.g. 'I' or 'l*y'",
+            "title": "Expression",
+            "type": "string"
+          },
+          "points": {
+            "description": "[t, value] pairs in the SIMULATION's time units and the spec's variable units, 10 to 40 points spread over the curve",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "kind": {
+            "description": "'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form expression printed in the paper (e.g. a fitted curve)",
+            "enum": [
+              "digitized",
+              "formula"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where in the paper, e.g. 'Fig. 3' or 'eq. 31'",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "expression",
+          "points",
+          "kind",
+          "source"
+        ],
+        "title": "ReferenceCurve",
+        "type": "object"
+      },
+      "maxItems": 2,
+      "title": "Reference Curves",
+      "type": "array"
     },
     "confidence": {
       "properties": {

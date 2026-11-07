@@ -1,0 +1,35 @@
+interface Props {
+  onExample: (id: string) => void
+  onUpload: () => void
+}
+
+const QUICK = [
+  { id: 'lorenz1963', name: 'Lorenz 1963', blurb: 'Chaotic convection, the butterfly attractor' },
+  { id: 'sir_prodanov', name: 'SIR epidemic', blurb: 'Prodanov 2021, peak-parametrised SIR' },
+  { id: 'kermack1927', name: 'Kermack-McKendrick', blurb: '1927 Bombay plague, parameters back-calculated' },
+  { id: 'heat_rod_pde', name: 'Heat equation', blurb: 'A PDE paper, to see an honest refusal' },
+]
+
+export default function EmptyState({ onExample, onUpload }: Props) {
+  return (
+    <div className="empty">
+      <h1>Turn a physics paper into a simulation you can explore</h1>
+      <p className="muted">
+        Upload a paper whose core model is a system of ODEs. Claude extracts the model, the app solves it, and every run
+        is checked against numbers printed in the paper.
+      </p>
+      <button className="primary big" onClick={onUpload}>
+        Upload a paper (PDF)
+      </button>
+      <p className="muted small">or open a demo</p>
+      <div className="quick-grid">
+        {QUICK.map((q) => (
+          <button key={q.id} className="quick" onClick={() => onExample(q.id)}>
+            <strong>{q.name}</strong>
+            <span className="muted small">{q.blurb}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

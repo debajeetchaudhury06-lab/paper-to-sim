@@ -48,6 +48,7 @@ export const VALIDATION_METRICS = [
   'time_of_first_local_max',
   'final_value',
   'value_at',
+  'equilibrium_value',
 ] as const
 export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
 
@@ -65,6 +66,10 @@ export interface ValidationTarget {
 
 export interface ValidationResult {
   checkable: boolean
+  quantity: string
+  units: string
+  location_in_paper: string
+  at_time: number | null
   note: string
   metric: string | null
   expression: string | null
@@ -96,7 +101,8 @@ export interface ModelSpec {
   time_span: TimeSpan | null
   solver_hints: SolverHints
   assumptions: Assumption[]
-  validation_target: ValidationTarget | null
+  validation_targets: ValidationTarget[]
+  reference_curves: ReferenceCurve[]
   confidence: Confidence
 }
 
@@ -115,7 +121,49 @@ export interface SimulateResponse {
   states: Record<string, number[]>
   params_used: Record<string, number>
   initial_used: Record<string, number>
-  validation: ValidationResult | null
+  validations: ValidationResult[]
+  analysis: AnalysisResult | null
+  curves: CurveComparison[]
+}
+
+export interface ReferenceCurve {
+  label: string
+  expression: string
+  points: [number, number][]
+  kind: 'digitized' | 'formula'
+  source: string
+}
+
+export interface CurveComparison {
+  label: string
+  expression: string
+  kind: string
+  source: string
+  checkable: boolean
+  note: string
+  nrmse: number | null
+  verdict: 'close' | 'fair' | 'poor' | null
+  points_used: number
+  paper_t: number[]
+  paper_y: number[]
+  sim_y: (number | null)[]
+}
+
+export interface FixedPoint {
+  coords: Record<string, number>
+  eigenvalues: [number, number][]
+  classification: string
+  stability: 'stable' | 'unstable' | 'marginal'
+  hyperbolic: boolean
+}
+
+export interface AnalysisResult {
+  autonomous: boolean
+  state_order: string[]
+  jacobian: string[][]
+  fixed_points: FixedPoint[]
+  continuum: boolean
+  note: string
 }
 
 export interface ExtractResponse {
@@ -138,3 +186,16 @@ export type SpecSource =
   | { kind: 'pdf'; fileName: string; meta: ExtractResponse }
   | { kind: 'json'; fileName: string }
   | { kind: 'example'; fileName: string }
+
+export type Theme = 'dark' | 'light'
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AskResponse {
+  answer: string
+  model: string
+  usage: { input_tokens: number; output_tokens: number }
+}

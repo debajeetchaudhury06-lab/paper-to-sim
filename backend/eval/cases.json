@@ -1,0 +1,46 @@
+{
+  "_readme": "Hand-checked expectations for the evaluation harness. Paths are relative to the repo root. Add a case per paper: only list facts you have checked in the paper yourself. param_values: numbers that must appear among the parameter defaults (any name, 1% tolerance). initial_values: the multiset of initial conditions (order-free). min_checks_passed: how many of the spec's own paper checks must pass at default values.",
+  "cases": [
+    {
+      "id": "lorenz1963",
+      "pdf": "papers/lorenz1963.pdf",
+      "expect": {
+        "extractable": true,
+        "n_states": 3,
+        "param_values": [10, 2.6667, 28],
+        "initial_values": [0, 1, 0],
+        "min_checks_passed": 1
+      },
+      "why": "Eqs. 25-27, sigma=10, b=8/3, r=28 and the initial state (0,1,0) are all stated in Section 7."
+    },
+    {
+      "id": "sir_prodanov",
+      "pdf": "papers/sir_prodanov.pdf",
+      "expect": {
+        "extractable": true,
+        "n_states": 3,
+        "param_values": [2.0],
+        "min_checks_passed": 1
+      },
+      "why": "Dimensionless SIR (Eqs. 4-6); Figure 2 instance has g = 2.0 and peak 5.81. Initial conditions are not stated, so they are not checked."
+    },
+    {
+      "id": "kermack1927",
+      "pdf": "papers/kermack1927.pdf",
+      "expect": {
+        "extractable": true,
+        "n_states": 3,
+        "min_checks_passed": 1
+      },
+      "why": "Constant-rate SIR (eq. 29). The paper gives no parameter values, so only structure and the peak-time check are scored."
+    },
+    {
+      "id": "heat_rod_pde",
+      "pdf": "papers/heat_rod_pde.pdf",
+      "expect": {
+        "extractable": false
+      },
+      "why": "1D heat equation (a PDE): the correct output is a refusal."
+    }
+  ]
+}

@@ -9,12 +9,15 @@ from __future__ import annotations
 import keyword
 import re
 from enum import Enum
-from typing import Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_POINTS = 5000
 LOOSE_TOLERANCE = 0.05  # above this a validation target needs a written reason
+MAX_TARGETS = 3
+MAX_CURVES = 2
+MAX_CURVE_POINTS = 300
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 # Names that would clash with whitelisted functions, plus pi.
@@ -136,6 +139,7 @@ class ValidationMetric(str, Enum):
     time_of_first_local_max = "time_of_first_local_max"
     final_value = "final_value"
     value_at = "value_at"
+    equilibrium_value = "equilibrium_value"
 
 
 class ValidationTarget(BaseModel):
@@ -161,7 +165,8 @@ class ValidationTarget(BaseModel):
     metric: Optional[ValidationMetric] = Field(
         default=None,
         description="How to reduce the expression over time: max, min, time_of_max, time_of_min, "
-        "first_local_max, time_of_first_local_max, final_value, value_at (needs at_time)",
+        "first_local_max, time_of_first_local_max, final_value, value_at (needs at_time), or "
+        "equilibrium_value (the expression evaluated at the model's fixed point closest to expected_value)",
     )
     at_time: Optional[float] = Field(default=None, description="Only for metric value_at")
 
@@ -178,6 +183,33 @@ class ValidationTarget(BaseModel):
                 "simulation is expected to differ from the paper, say so in the confidence note instead."
             )
         return self
+
+
+class ReferenceCurve(BaseModel):
+    label: str = Field(description="What the curve shows, e.g. 'weekly plague deaths, fitted curve'")
+    expression: str = Field(
+        description="The quantity on the curve's y axis as an expression of states, parameters and t "
+        "(same rules as equation rhs), e.g. 'I' or 'l*y'"
+    )
+    points: list[list[float]] = Field(
+        description="[t, value] pairs in the SIMULATION's time units and the spec's variable units, "
+        "10 to 40 points spread over the curve"
+    )
+    kind: Literal["digitized", "formula"] = Field(
+        description="'digitized' if read off a figure (approximate), 'formula' if computed from a closed-form "
+        "expression printed in the paper (e.g. a fitted curve)"
+    )
+    source: str = Field(description="Where in the paper, e.g. 'Fig. 3' or 'eq. 31'")
+
+    @field_validator("points")
+    @classmethod
+    def _points(cls, v: list[list[float]]) -> list[list[float]]:
+        if not (2 <= len(v) <= MAX_CURVE_POINTS):
+            raise ValueError(f"a reference curve needs 2 to {MAX_CURVE_POINTS} points, got {len(v)}")
+        for p in v:
+            if len(p) != 2 or not all(isinstance(x, (int, float)) for x in p):
+                raise ValueError("each reference point must be [t, value]")
+        return sorted(v, key=lambda p: p[0])
 
 
 class ConfidenceLevel(str, Enum):
@@ -202,8 +234,30 @@ class ModelSpec(BaseModel):
     time_span: Optional[TimeSpan] = None
     solver_hints: SolverHints = Field(default_factory=SolverHints)
     assumptions: list[Assumption] = Field(default_factory=list)
-    validation_target: Optional[ValidationTarget] = None
+    validation_targets: list[ValidationTarget] = Field(
+        default_factory=list,
+        max_length=MAX_TARGETS,
+        description=f"1 to {MAX_TARGETS} independent numbers printed in the paper that the simulation "
+        "should reproduce, e.g. a peak's time and its height. Empty if the paper reports none.",
+    )
+    reference_curves: list[ReferenceCurve] = Field(
+        default_factory=list,
+        max_length=MAX_CURVES,
+        description="Optional curves from the paper to overlay on the simulation: a time-series figure read off "
+        "carefully, or a fitted formula the paper prints. Never computed from your own solution of the model.",
+    )
     confidence: Confidence
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_single_target(cls, data: Any) -> Any:
+        """Specs saved before v2 have one `validation_target`; turn it into a list."""
+        if isinstance(data, dict) and "validation_target" in data:
+            data = dict(data)
+            single = data.pop("validation_target")
+            if "validation_targets" not in data:
+                data["validation_targets"] = [single] if single else []
+        return data
 
     @field_validator("independent_var")
     @classmethod
@@ -264,6 +318,10 @@ class SimulateRequest(BaseModel):
 
 class ValidationResult(BaseModel):
     checkable: bool
+    quantity: str = ""
+    units: str = ""
+    location_in_paper: str = ""
+    at_time: Optional[float] = None
     note: str = ""
     metric: Optional[str] = None
     expression: Optional[str] = None
@@ -277,6 +335,38 @@ class ValidationResult(BaseModel):
     passed: Optional[bool] = None
 
 
+class FixedPoint(BaseModel):
+    coords: dict[str, float]
+    eigenvalues: list[list[float]] = Field(description="[real, imag] pairs of the Jacobian's eigenvalues")
+    classification: str
+    stability: str = Field(description="stable, unstable or marginal")
+    hyperbolic: bool
+
+
+class AnalysisResult(BaseModel):
+    autonomous: bool
+    state_order: list[str]
+    jacobian: list[list[str]] = Field(default_factory=list, description="Symbolic Jacobian, rows = equations")
+    fixed_points: list[FixedPoint] = Field(default_factory=list)
+    continuum: bool = False
+    note: str = ""
+
+
+class CurveComparison(BaseModel):
+    label: str
+    expression: str
+    kind: str
+    source: str
+    checkable: bool
+    note: str = ""
+    nrmse: Optional[float] = Field(default=None, description="RMS difference / range of the paper curve")
+    verdict: Optional[str] = Field(default=None, description="close (<=5%), fair (<=15%) or poor")
+    points_used: int = 0
+    paper_t: list[float] = Field(default_factory=list)
+    paper_y: list[float] = Field(default_factory=list)
+    sim_y: list[float] = Field(default_factory=list, description="The expression over the full simulated t grid")
+
+
 class SimulateResponse(BaseModel):
     success: bool
     message: str
@@ -284,7 +374,9 @@ class SimulateResponse(BaseModel):
     states: dict[str, list[float]]
     params_used: dict[str, float]
     initial_used: dict[str, float]
-    validation: Optional[ValidationResult] = None
+    validations: list[ValidationResult] = Field(default_factory=list)
+    analysis: Optional[AnalysisResult] = None
+    curves: list[CurveComparison] = Field(default_factory=list)
 
 
 class TokenUsage(BaseModel):
@@ -307,3 +399,23 @@ class ExampleInfo(BaseModel):
     id: str
     title: str
     extractable: bool
+
+
+class AskMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=8000)
+
+
+class AskRequest(BaseModel):
+    spec: ModelSpec
+    question: str = Field(min_length=1, max_length=1000)
+    params: dict[str, float] = Field(default_factory=dict)
+    initial: dict[str, float] = Field(default_factory=dict)
+    t_end: Optional[float] = None
+    history: list[AskMessage] = Field(default_factory=list, max_length=20)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    model: str
+    usage: TokenUsage

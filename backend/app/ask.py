@@ -1,0 +1,143 @@
+"""Answer questions about the loaded model, grounded in what is on screen.
+
+Claude gets the spec plus a compact summary of the current simulation (slider
+values, ranges of each variable, check results, fixed points, curve scores).
+The PDF is not sent again: questions are about the model as extracted, and
+skipping the PDF keeps each question to a few thousand tokens.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from typing import Any, Optional
+
+import anthropic
+import numpy as np
+
+from .analysis import analyze
+from .extractor import ClaudeAPIError, _api_error_detail
+from .schemas import AskMessage, ModelSpec
+from .solver import SimulationError, simulate
+from .validation import compare_curves, validate
+
+MAX_TOKENS = 2000
+
+SYSTEM = """You are a physics tutor helping a student explore a mathematical model that was extracted from a research paper and is being simulated in an app. The student can move sliders for the parameters and see plots.
+
+Ground every answer in the CONTEXT below: the model spec, the current slider values and the numbers from the current simulation. Rules:
+- Use the model's own variable and parameter names.
+- Only quote numbers that appear in the context, or that follow from it by short, shown reasoning. If a question needs a number you do not have, say which slider move or plot would show it.
+- If the question needs the paper's text beyond what the spec records, say that the paper itself would need checking.
+- When it helps, suggest one concrete thing to try in the app (e.g. "drag r below 24.74 and watch the Stability tab").
+- Be concise: about 150 words unless the student asks for more. Plain language first, then the maths if useful. No headings.
+"""
+
+
+@dataclass
+class AskResult:
+    answer: str
+    input_tokens: int
+    output_tokens: int
+    model: str
+
+
+def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[float]) -> dict[str, Any]:
+    """Compact numbers about the current run. Never raises: failures are reported as text."""
+    if not spec.extractable:
+        return {"note": "this paper has no simulatable ODE model", "reason": spec.not_extractable_reason}
+    try:
+        r = simulate(spec, params=params, initial=initial, t_end=t_end, n_points=1500)
+    except SimulationError as exc:
+        return {"simulation_error": str(exc)}
+
+    states = {}
+    for name, y in r.states.items():
+        i_max, i_min = int(np.argmax(y)), int(np.argmin(y))
+        states[name] = {
+            "initial": float(y[0]),
+            "final": float(y[-1]),
+            "max": float(y[i_max]),
+            "t_of_max": float(r.t[i_max]),
+            "min": float(y[i_min]),
+            "t_of_min": float(r.t[i_min]),
+        }
+    out: dict[str, Any] = {
+        "time_span": [float(r.t[0]), float(r.t[-1])],
+        "parameter_values": r.params_used,
+        "initial_values": r.initial_used,
+        "states": states,
+    }
+    try:
+        a = analyze(spec, r.params_used, r)
+        if a is not None:
+            out["fixed_points"] = (
+                {"note": a.note}
+                if not a.autonomous
+                else [
+                    {"at": fp.coords, "type": fp.classification, "eigenvalues": fp.eigenvalues}
+                    for fp in a.fixed_points
+                ]
+            )
+    except Exception as exc:  # analysis is a nice-to-have here
+        out["fixed_points"] = f"unavailable ({exc})"
+        a = None
+    out["checks_against_paper"] = [
+        {
+            "quantity": v.quantity,
+            "paper": v.expected,
+            "simulation": v.computed,
+            "passed": v.passed,
+            "note": v.note,
+        }
+        for v in validate(spec, r, a)
+    ]
+    out["paper_curves"] = [
+        {"label": c.label, "verdict": c.verdict, "curve_error": c.nrmse} for c in compare_curves(spec, r)
+    ]
+    return out
+
+
+def ask(
+    spec: ModelSpec,
+    question: str,
+    params: dict[str, float],
+    initial: dict[str, float],
+    t_end: Optional[float],
+    history: list[AskMessage],
+    client: Optional[anthropic.Anthropic] = None,
+    model: Optional[str] = None,
+) -> AskResult:
+    model = model or os.getenv("CLAUDE_MODEL")
+    if not model:
+        raise ClaudeAPIError("CLAUDE_MODEL is not set in backend/.env")
+    if client is None:
+        if not os.getenv("ANTHROPIC_API_KEY"):
+            raise ClaudeAPIError("ANTHROPIC_API_KEY is not set in backend/.env")
+        client = anthropic.Anthropic(timeout=120.0, max_retries=2)
+
+    context = {
+        "model_spec": spec.model_dump(exclude={"solver_hints"}),
+        "current_run": _summarise(spec, params, initial, t_end),
+    }
+    system = SYSTEM + "\nCONTEXT (JSON):\n" + json.dumps(context, default=float)[:60_000]
+
+    messages = [{"role": m.role, "content": m.content} for m in history[-10:]]
+    messages.append({"role": "user", "content": question})
+
+    try:
+        resp = client.messages.create(model=model, max_tokens=MAX_TOKENS, system=system, messages=messages)
+    except anthropic.APIStatusError as exc:
+        raise ClaudeAPIError(f"Claude API error {exc.status_code}: {_api_error_detail(exc)}") from None
+    except anthropic.APIConnectionError as exc:
+        raise ClaudeAPIError(f"could not reach Claude API: {exc}") from None
+
+    # Thinking-by-default models also return thinking blocks; only text is the answer.
+    text = "\n\n".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+    return AskResult(
+        answer=text or "(no answer returned)",
+        input_tokens=resp.usage.input_tokens,
+        output_tokens=resp.usage.output_tokens,
+        model=model,
+    )

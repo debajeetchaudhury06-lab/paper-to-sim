@@ -1,0 +1,85 @@
+import type { ValidationResult } from '../types'
+import { fmt } from '../format'
+
+const METRIC_LABEL: Record<string, string> = {
+  max: 'max of',
+  min: 'min of',
+  time_of_max: 'time of max of',
+  time_of_min: 'time of min of',
+  first_local_max: 'first peak of',
+  time_of_first_local_max: 'time of first peak of',
+  final_value: 'final value of',
+  value_at: 'value at t=? of',
+  equilibrium_value: 'at the fixed point:',
+}
+
+function pct(x: number) {
+  return x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`
+}
+
+interface Props {
+  result: ValidationResult
+  compact?: boolean
+}
+
+/** One paper-vs-simulation comparison. */
+export default function ValidationRow({ result: r, compact = false }: Props) {
+  const units = r.units && r.units !== 'dimensionless' ? r.units : ''
+  const measured =
+    r.metric && r.expression
+      ? `${(METRIC_LABEL[r.metric] ?? r.metric).replace('?', fmt(r.at_time ?? 0))} ${r.expression}`
+      : null
+
+  if (!r.checkable) {
+    return (
+      <div className="vrow vrow-none">
+        <div className="vrow-head">
+          <span className="verdict">? Not checked</span>
+        </div>
+        <div className="vrow-q">{r.quantity}</div>
+        <div className="muted small">{r.note}</div>
+      </div>
+    )
+  }
+
+  const err =
+    r.error_kind === 'absolute' ? `off by ${fmt(r.error ?? 0)}` : `${pct(r.error ?? 0)} off`
+  const tol = r.error_kind === 'absolute' ? fmt(r.tolerance ?? 0) : pct(r.tolerance ?? 0)
+
+  return (
+    <div className={`vrow ${r.passed ? 'vrow-pass' : 'vrow-fail'}`}>
+      <div className="vrow-head">
+        <span className="verdict">{r.passed ? '✓ matches' : '✗ differs'}</span>
+        <span className="muted small">
+          {err} · tol {tol}
+        </span>
+      </div>
+      <div className="vrow-q">{r.quantity}</div>
+      <div className="vrow-nums">
+        <span>
+          <span className="muted small">paper </span>
+          <strong className="mono">{fmt(r.expected ?? 0)}</strong>
+        </span>
+        <span>
+          <span className="muted small">sim </span>
+          <strong className="mono">{fmt(r.computed ?? 0)}</strong>
+        </span>
+        {units && <span className="muted small">{units}</span>}
+      </div>
+      {!compact && (
+        <>
+          {measured && (
+            <div className="muted small">
+              measured: <span className="mono">{measured}</span>
+            </div>
+          )}
+          {r.location_in_paper && <div className="muted small">source: {r.location_in_paper}</div>}
+          {r.loose_tolerance && (
+            <div className="warning small">Loose tolerance. Reason given: {r.tolerance_reason}</div>
+          )}
+          {r.note && <div className="muted small">{r.note}</div>}
+        </>
+      )}
+    </div>
+  )
+}
