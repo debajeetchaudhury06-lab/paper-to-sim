@@ -1,0 +1,122 @@
+{
+  "title": "Normalized SIR epidemic model (Prodanov 2021, Entropy 23, 59), Figure 2 instance",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "s",
+      "description": "Susceptible fraction (in the c-parametrization of the Figure 2 instance it is not constrained to s+i+r=1)",
+      "units": "dimensionless",
+      "initial_value": 11.2663
+    },
+    {
+      "name": "i",
+      "description": "Infected (incidence) variable",
+      "units": "dimensionless",
+      "initial_value": 0.001
+    },
+    {
+      "name": "r",
+      "description": "Removed (recovered) variable",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "g",
+      "description": "Dimensionless removal parameter g = gamma/beta = 1/R0",
+      "units": "dimensionless",
+      "default": 2.0,
+      "min": 0.4,
+      "max": 10.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "s",
+      "rhs": "-s*i"
+    },
+    {
+      "state": "i",
+      "rhs": "s*i - g*i"
+    },
+    {
+      "state": "r",
+      "rhs": "g*i"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 8.0,
+    "n_points": 2000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "model form",
+      "value": "Dimensionless SIR system Eqs. (4)-(6): s' = -s i, i' = s i - g i, r' = g i, with time t standing for the rescaled time tau = beta*t",
+      "reason": "This is the form the paper analyses and plots (Figure 2). The dimensional form Eqs. (1)-(3) needs beta, gamma and N, and the paper never reports those separately; it reports only g."
+    },
+    {
+      "target": "configuration simulated",
+      "value": "Figure 2 instance: g = 2.0, peak im = 5.81",
+      "reason": "This is the only explicit model instance the paper plots with stated parameters. The country fits (Tables 1-4) use an extra free amplitude N, an im on the scale of case counts, and a time rescaling of 10 with an offset T, so they cannot be turned into initial conditions without guessing."
+    },
+    {
+      "target": "normalization s+i+r=1",
+      "value": "Not enforced; s+i+r is approximately 11.27",
+      "reason": "In the c-parametrization the constant c stays free. With g = 2 the peak (where s = g) can only happen if s starts above 2, so the Figure 2 instance cannot satisfy s+i+r=1. The dynamics still keep s+i+r constant."
+    },
+    {
+      "target": "constant c and peak relation",
+      "value": "c = im + g - g*log(g) = 6.4237",
+      "reason": "Taken from i = -s + g log s + c evaluated at the peak s = g. Eq. (14) prints im = c - g log g - g, which looks like a sign typo: solving W(-e^((im-c)/g)/g) = -1 gives im = c + g log g - g. The corrected relation is used here."
+    },
+    {
+      "target": "initial value of i",
+      "value": "0.001",
+      "reason": "The paper uses a peak-value parametrization with the peak at the origin and i(-inf) = 0. A small positive i0 stands in for the far-past state so the model can run as an initial value problem."
+    },
+    {
+      "target": "initial value of s",
+      "value": "11.2663",
+      "reason": "Solved from -s0 + g log s0 + c = i0 with c = 6.4237, g = 2, i0 = 0.001 (larger root), so that the trajectory lies on the Figure 2 orbit with peak 5.81."
+    },
+    {
+      "target": "initial value of r",
+      "value": "0",
+      "reason": "Standard SIR initial condition R(0) = 0 stated in Section 2, and consistent with r(-inf) = 0."
+    },
+    {
+      "target": "time origin",
+      "value": "t = 0 is the start of the outbreak, not the peak; the peak falls near t = 1.19",
+      "reason": "Figure 2 puts the peak at tau = 0. Shifting the origin is needed for forward integration and leaves the dynamics unchanged."
+    },
+    {
+      "target": "time span",
+      "value": "t_end = 8 (dimensionless)",
+      "reason": "Covers the rise, the peak at about 1.2, and the decay of i to about 1e-5 by t = 8."
+    },
+    {
+      "target": "slider range for g",
+      "value": "0.4 to 10",
+      "reason": "0.2x to 5x the default. Values of g at or above s0 give no outbreak, which is physically meaningful (Re < 1)."
+    }
+  ],
+  "validation_target": {
+    "quantity": "peak value of the infected variable i",
+    "expected_value": 5.81,
+    "units": "dimensionless",
+    "tolerance": 0.02,
+    "location_in_paper": "Figure 2 caption (SIR instance parametrized by im = 5.81, g = 2.0); peak condition s = g, Section 3.1 / Eq. (14)"
+  },
+  "confidence": {
+    "level": "medium",
+    "note": "Clean: the ODE system (Eqs. 4-6) and the Figure 2 values g = 2.0, im = 5.81 are explicit. Uncertain: the paper uses a peak-centred parametrization, so the initial conditions were reconstructed from im and g through the first integral. Eq. (14) appears to have a sign typo; the corrected relation was used. The resulting state is not normalized to s+i+r=1. A test run reproduces a peak of 5.810 at t of about 1.19. The country fits in Tables 1-4 are not usable as simulation targets because of the free amplitude N and the time rescaling."
+  }
+}

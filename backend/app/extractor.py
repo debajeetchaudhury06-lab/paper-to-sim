@@ -1,0 +1,250 @@
+"""Send a PDF to Claude and get back a validated ModelSpec.
+
+Flow:
+1. PDF goes in as a base64 document block, so Claude reads the real equations,
+   tables and captions instead of our own lossy text extraction.
+2. One tool, submit_model_spec, whose input schema is generated from the
+   Pydantic ModelSpec. tool_choice forces Claude to call it, so the reply is
+   always JSON in our shape, never free text.
+3. The tool input is validated with Pydantic and the equations are compiled
+   with the Phase 1 safe parser.
+4. If that fails, the exact error goes back to Claude as a tool_result and it
+   gets one chance to fix it (MAX_ATTEMPTS total).
+5. A short smoke-test solve runs on the final spec. A failure there becomes a
+   warning, not a retry, because a model that blows up may be correct physics.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import os
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+import anthropic
+from pydantic import ValidationError
+
+from .parser import ParseError
+from .prompts import SYSTEM_PROMPT, TOOL_DESCRIPTION, TOOL_NAME, USER_PROMPT, repair_prompt
+from .schemas import ModelSpec
+from .solver import SimulationError, compile_spec, simulate
+
+MAX_ATTEMPTS = 2
+MAX_PDF_BYTES = 20 * 1024 * 1024  # base64 adds ~33%, API request limit is 32 MB
+MAX_TOKENS = 8000
+
+
+class ExtractionError(Exception):
+    """Claude kept returning a spec that fails validation."""
+
+    def __init__(self, message: str, errors: list[str]):
+        super().__init__(message)
+        self.errors = errors
+
+
+class ClaudeAPIError(Exception):
+    """The API call itself failed (auth, rate limit, network, overload)."""
+
+
+@dataclass
+class ExtractionResult:
+    spec: ModelSpec
+    attempts: int
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
+    """Replace $ref/$defs with the referenced schemas inline.
+
+    Keeps the tool schema self-contained and easy for the model to follow.
+    """
+    schema = copy.deepcopy(schema)
+    defs = schema.pop("$defs", {})
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            if "$ref" in node:
+                name = node["$ref"].split("/")[-1]
+                resolved = walk(copy.deepcopy(defs[name]))
+                resolved.update({k: walk(v) for k, v in node.items() if k != "$ref"})
+                return resolved
+            return {k: walk(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+
+    return walk(schema)
+
+
+def tool_definition() -> dict[str, Any]:
+    return {
+        "name": TOOL_NAME,
+        "description": TOOL_DESCRIPTION,
+        "input_schema": _inline_refs(ModelSpec.model_json_schema()),
+    }
+
+
+def _check_spec(raw: dict[str, Any]) -> ModelSpec:
+    """Validate and test-compile. Raises ValueError with a readable message."""
+    try:
+        spec = ModelSpec.model_validate(raw)
+    except ValidationError as exc:
+        lines = []
+        for err in exc.errors():
+            loc = ".".join(str(p) for p in err["loc"]) or "(root)"
+            lines.append(f"- {loc}: {err['msg']}")
+        raise ValueError("schema validation failed:\n" + "\n".join(lines)) from None
+
+    if spec.extractable:
+        try:
+            compile_spec(spec)
+        except ParseError as exc:
+            raise ValueError(f"equation parsing failed: {exc}") from None
+
+    return spec
+
+
+def _smoke_test(spec: ModelSpec) -> list[str]:
+    if not spec.extractable:
+        return []
+    try:
+        simulate(spec, n_points=50)
+    except SimulationError as exc:
+        return [f"test simulation with default values failed: {exc}"]
+    return []
+
+
+def _api_error_detail(exc: anthropic.APIStatusError) -> str:
+    """Pull the human-readable reason out of an API error (e.g. low credit balance)."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        msg = err.get("message") if isinstance(err, dict) else None
+        if msg:
+            return str(msg)
+    try:
+        text = exc.response.text
+        if text:
+            return text
+    except Exception:
+        pass
+    return str(exc)
+
+
+def check_spec_json(raw: dict[str, Any]) -> tuple[ModelSpec, list[str]]:
+    """Validate a spec obtained outside the API (e.g. pasted from Claude.ai).
+
+    Same checks as the live extraction path: schema, safe parse, smoke test.
+    Raises ValueError with a readable message if the spec is invalid.
+    """
+    spec = _check_spec(raw)
+    return spec, _smoke_test(spec)
+
+
+def _find_tool_use(response: Any) -> Any:
+    for block in response.content:
+        if getattr(block, "type", None) == "tool_use" and block.name == TOOL_NAME:
+            return block
+    return None
+
+
+def extract_spec(
+    pdf_bytes: bytes,
+    client: Optional[anthropic.Anthropic] = None,
+    model: Optional[str] = None,
+) -> ExtractionResult:
+    if not pdf_bytes.startswith(b"%PDF-"):
+        raise ValueError("file is not a PDF")
+    if len(pdf_bytes) > MAX_PDF_BYTES:
+        raise ValueError(f"PDF is too large ({len(pdf_bytes) // (1024 * 1024)} MB, max 20 MB)")
+
+    model = model or os.getenv("CLAUDE_MODEL")
+    if not model:
+        raise ClaudeAPIError("CLAUDE_MODEL is not set in backend/.env")
+    if client is None:
+        if not os.getenv("ANTHROPIC_API_KEY"):
+            raise ClaudeAPIError("ANTHROPIC_API_KEY is not set in backend/.env")
+        client = anthropic.Anthropic(timeout=300.0, max_retries=2)
+
+    pdf_b64 = base64.standard_b64encode(pdf_bytes).decode("ascii")
+    messages: list[dict[str, Any]] = [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "document",
+                    "source": {"type": "base64", "media_type": "application/pdf", "data": pdf_b64},
+                },
+                {"type": "text", "text": USER_PROMPT},
+            ],
+        }
+    ]
+    tool = tool_definition()
+
+    errors: list[str] = []
+    in_tok = out_tok = 0
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            response = client.messages.create(
+                model=model,
+                max_tokens=MAX_TOKENS,
+                system=SYSTEM_PROMPT,
+                tools=[tool],
+                tool_choice={"type": "tool", "name": TOOL_NAME},
+                messages=messages,
+            )
+        except anthropic.APIStatusError as exc:
+            raise ClaudeAPIError(f"Claude API error {exc.status_code}: {_api_error_detail(exc)}") from None
+        except anthropic.APIConnectionError as exc:
+            raise ClaudeAPIError(f"could not reach Claude API: {exc}") from None
+
+        in_tok += response.usage.input_tokens
+        out_tok += response.usage.output_tokens
+
+        block = _find_tool_use(response)
+        if block is None:
+            errors.append(f"attempt {attempt}: Claude did not call {TOOL_NAME}")
+            break
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            errors.append(f"attempt {attempt}: response hit max_tokens, spec is truncated")
+            # A truncated spec will fail validation below anyway; the repair
+            # message tells Claude what went wrong.
+
+        try:
+            spec = _check_spec(block.input)
+        except ValueError as exc:
+            errors.append(f"attempt {attempt}: {exc}")
+            if attempt == MAX_ATTEMPTS:
+                break
+            # Feed the error back as the tool result and let Claude fix it.
+            messages.append({"role": "assistant", "content": response.content})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "is_error": True,
+                            "content": repair_prompt(str(exc)),
+                        }
+                    ],
+                }
+            )
+            continue
+
+        return ExtractionResult(
+            spec=spec,
+            attempts=attempt,
+            model=model,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            warnings=_smoke_test(spec),
+        )
+
+    raise ExtractionError(f"could not get a valid spec after {MAX_ATTEMPTS} attempts", errors)

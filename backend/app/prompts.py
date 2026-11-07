@@ -1,0 +1,105 @@
+"""Prompt text and the tool definition for model extraction."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .parser import ALLOWED_CONSTANTS, ALLOWED_FUNCS
+from .schemas import RESERVED_NAMES
+
+TOOL_NAME = "submit_model_spec"
+
+TOOL_DESCRIPTION = (
+    "Submit the mathematical model extracted from the paper as a structured spec. "
+    "Call this exactly once. If the paper has no clean ODE model, call it with "
+    "extractable=false and explain why in not_extractable_reason."
+)
+
+_FUNCS = ", ".join(sorted(ALLOWED_FUNCS))
+_CONSTS = ", ".join(sorted(ALLOWED_CONSTANTS))
+_RESERVED = ", ".join(sorted(RESERVED_NAMES))
+
+SYSTEM_PROMPT = f"""You are a careful physicist extracting the core mathematical model from a research paper so it can be simulated numerically.
+
+Your output is consumed by a program, not a person. It will be validated strictly and solved with scipy.integrate.solve_ivp. You do not write code. You only fill in the spec through the {TOOL_NAME} tool.
+
+WHAT COUNTS AS EXTRACTABLE
+- The core model must be a system of ordinary differential equations in one independent variable (usually time), with a finite number of state variables.
+- Higher-order ODEs are fine: rewrite them as first-order systems (x'' = f becomes x' = v, v' = f).
+- If the paper presents a general framework and a specific ODE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific ODE case and record the reduction as an assumption.
+- Set extractable=false (with a clear reason) if the core model is a PDE, a stochastic/SDE model, a delay differential equation, a discrete map, an agent-based model, a purely statistical fit, or if there is no mathematical model at all. Do not force an ODE out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+
+NAMING RULES (violations cause rejection)
+- Names must be plain ASCII identifiers: letters, digits and underscores, starting with a letter. Write Greek letters out: theta, omega, sigma, beta, gamma_d, etc.
+- Names must be unique across states and parameters.
+- Do not use these reserved names: {_RESERVED}.
+- The independent variable is "t" unless the paper clearly uses something else. It must not also be a state or parameter name.
+
+EQUATION RULES (violations cause rejection)
+- Provide exactly one equation per state variable: rhs is d(state)/dt.
+- rhs may use only: declared state names, declared parameter names, the independent variable, numbers, + - * / and ** (or ^), parentheses, the constants {_CONSTS}, and these functions: {_FUNCS}.
+- No other functions, no indexing, no sums over indices, no conditionals, no derivatives inside rhs. Expand any sums for the specific number of variables.
+- Every symbol other than states and the independent variable must be declared as a parameter, even physical constants like g. Give them their numeric value as the default.
+
+PARAMETERS AND INITIAL CONDITIONS
+- Use the values the paper actually uses for its main result or figure. Prefer the configuration that the validation target refers to.
+- Slider ranges (min, max) should bracket the default and cover the physically interesting regime, typically 0.2x to 5x the default, or a range the paper explores. min <= default <= max is required.
+- If the paper nondimensionalises the model, use the dimensionless form it simulates and say so in assumptions.
+- Keep units consistent across all parameters and states. Write units as short strings ("1/day", "m/s", "dimensionless").
+
+ASSUMPTIONS (very important)
+- Every value or choice not explicitly stated in the paper must appear in assumptions, with the reason you chose it. This includes guessed initial conditions, guessed parameter values, unit conversions, choice of time span, and simplifications.
+- Never invent a value silently. If you are unsure, still choose a sensible value and record it.
+
+TIME SPAN AND SOLVER
+- Choose t_end so the interesting behaviour is visible (several oscillation periods, the full epidemic wave, enough time for an attractor to develop). Choose n_points between 500 and 4000.
+- Set solver_hints.stiff=true if timescales differ by orders of magnitude (e.g. fast chemistry with slow transport). Leave method null unless you have a reason.
+
+VALIDATION TARGET
+- Pick one concrete numeric result the paper reports that this simulation should reproduce: a period, a peak value, the time of a peak, a final size, a fixed point, an equilibrium population, etc.
+- Give expected_value as a number, its units, a relative tolerance (e.g. 0.05), and location_in_paper (section, equation, table or figure).
+- If the paper reports no usable number, set validation_target to null and explain in the confidence note.
+
+CONFIDENCE
+- high: equations, parameters and initial conditions are all stated explicitly.
+- medium: model is clear but some values had to be assumed.
+- low: the model required interpretation or significant guessing.
+- In the note, say briefly what was clean and what was uncertain.
+"""
+
+USER_PROMPT = (
+    "Extract the core ODE model from this paper and submit it with the "
+    f"{TOOL_NAME} tool. Follow every rule in the instructions."
+)
+
+
+def repair_prompt(error: str) -> str:
+    return (
+        "The spec you submitted was rejected by the validator with this error:\n\n"
+        f"{error}\n\n"
+        f"Fix the problem and call {TOOL_NAME} again with the complete corrected spec. "
+        "Keep everything that was correct. Do not change the model itself unless the error requires it."
+    )
+
+
+def chat_prompt(schema: dict[str, Any]) -> str:
+    """Prompt for extracting a spec by hand in the Claude.ai app (no API).
+
+    Same rules as the API path, but asks for a JSON code block instead of a
+    tool call, and embeds the schema so the output matches ModelSpec.
+    """
+    rules = SYSTEM_PROMPT.replace(
+        f"You do not write code. You only fill in the spec through the {TOOL_NAME} tool.",
+        "You do not write code. You reply with one JSON object that matches the schema below.",
+    )
+    return (
+        rules
+        + "\nOUTPUT FORMAT\n"
+        "- Reply with exactly one ```json code block containing the spec, and nothing else.\n"
+        "- Do not add comments inside the JSON. Use null for missing optional values.\n"
+        "- If the paper has no clean ODE model, still return JSON with extractable=false.\n"
+        "\nJSON SCHEMA\n```json\n"
+        + json.dumps(schema, indent=2)
+        + "\n```\n\nThe paper is attached. Extract its core ODE model now.\n"
+    )

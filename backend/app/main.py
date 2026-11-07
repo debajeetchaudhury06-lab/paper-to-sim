@@ -6,19 +6,27 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-
-from .parser import ParseError
-from .schemas import ModelSpec, SimulateRequest, SimulateResponse
-from .solver import SimulationError, simulate
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+from .extractor import MAX_PDF_BYTES, ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
+from .parser import ParseError  # noqa: E402
+from .schemas import (  # noqa: E402
+    ExtractResponse,
+    ModelSpec,
+    SimulateRequest,
+    SimulateResponse,
+    TokenUsage,
+)
+from .solver import SimulationError, simulate  # noqa: E402
 
 EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
 PENDULUM = ModelSpec.model_validate_json((EXAMPLES_DIR / "pendulum.json").read_text())
 
-app = FastAPI(title="Paper-to-Simulation API", version="0.1.0")
+app = FastAPI(title="Paper-to-Simulation API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,4 +63,32 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         states={k: v.tolist() for k, v in result.states.items()},
         params_used=result.params_used,
         initial_used=result.initial_used,
+    )
+
+
+# Also plain `def`: the Claude call blocks for tens of seconds, so it must not
+# run on the event loop.
+@app.post("/extract", response_model=ExtractResponse)
+def run_extraction(file: UploadFile = File(...)) -> ExtractResponse:
+    data = file.file.read(MAX_PDF_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="uploaded file is empty")
+
+    try:
+        result = extract_spec(data)
+    except ValueError as exc:  # not a PDF, too large
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except ClaudeAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    except ExtractionError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "errors": exc.errors}
+        ) from None
+
+    return ExtractResponse(
+        spec=result.spec,
+        attempts=result.attempts,
+        model=result.model,
+        usage=TokenUsage(input_tokens=result.input_tokens, output_tokens=result.output_tokens),
+        warnings=result.warnings,
     )

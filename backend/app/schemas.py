@@ -16,9 +16,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 MAX_POINTS = 5000
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
-# Names that clash with SymPy constants or whitelisted functions.
+# Names that would clash with whitelisted functions, plus pi.
+# "I", "E", "S", "N" are deliberately allowed: SIR/SEIR models use them, and
+# our parser builds its own symbols, so they never collide with SymPy's
+# imaginary unit or Euler's number. A state named E simply shadows the
+# constant E inside that model (use exp(1) if needed).
 RESERVED_NAMES = {
-    "pi", "E", "I", "e", "oo", "nan", "zoo",
+    "pi",
     "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
     "sinh", "cosh", "tanh", "exp", "log", "sqrt", "Abs", "abs",
     "sign", "Min", "Max", "min", "max", "Heaviside",
@@ -216,3 +220,16 @@ class SimulateResponse(BaseModel):
     states: dict[str, list[float]]
     params_used: dict[str, float]
     initial_used: dict[str, float]
+
+
+class TokenUsage(BaseModel):
+    input_tokens: int
+    output_tokens: int
+
+
+class ExtractResponse(BaseModel):
+    spec: ModelSpec
+    attempts: int
+    model: str
+    usage: TokenUsage
+    warnings: list[str] = Field(default_factory=list)

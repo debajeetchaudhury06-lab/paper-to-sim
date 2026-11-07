@@ -1,0 +1,159 @@
+"""Extract a model spec from a paper, or check one you got from Claude.ai.
+
+Usage (from backend/, venv active):
+
+    # Live extraction through the API (needs API credits)
+    python -m scripts.extract_cli ../papers/sir_prodanov.pdf
+
+    # Print the prompt to paste into Claude.ai along with the PDF
+    python -m scripts.extract_cli --print-chat-prompt > ../papers/chat_prompt.md
+
+    # Check a spec you saved from Claude.ai (no API needed)
+    python -m scripts.extract_cli --from-json ../papers/sir_prodanov.spec.json
+
+Both paths run the same validation, safe parsing and a test simulation.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from app.extractor import (  # noqa: E402
+    ClaudeAPIError,
+    ExtractionError,
+    check_spec_json,
+    extract_spec,
+    tool_definition,
+)
+from app.prompts import chat_prompt  # noqa: E402
+from app.schemas import ModelSpec  # noqa: E402
+from app.solver import SimulationError, simulate  # noqa: E402
+
+
+def load_pasted_json(path: Path) -> dict:
+    """Read JSON saved from a chat reply. Tolerates a ```json fence around it."""
+    text = path.read_text(encoding="utf-8").strip()
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1).strip()
+    return json.loads(text)
+
+
+def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
+    print(f"title: {spec.title}")
+    print(f"confidence: {spec.confidence.level.value} ({spec.confidence.note})")
+
+    if not spec.extractable:
+        print(f"\nNOT EXTRACTABLE: {spec.not_extractable_reason}")
+        return
+
+    print("\nstates:")
+    for s in spec.state_variables:
+        print(f"  {s.name} = {s.initial_value} [{s.units}]  {s.description}")
+    print("parameters:")
+    for p in spec.parameters:
+        print(f"  {p.name} = {p.default} in [{p.min}, {p.max}] [{p.units}]  {p.description}")
+    print("equations:")
+    for e in spec.equations:
+        print(f"  d{e.state}/d{spec.independent_var} = {e.rhs}")
+    assert spec.time_span is not None
+    print(f"time: {spec.time_span.t_start} to {spec.time_span.t_end}, {spec.time_span.n_points} points")
+    print("assumptions:")
+    for a in spec.assumptions:
+        print(f"  - {a.target}: {a.value}  ({a.reason})")
+    vt = spec.validation_target
+    if vt:
+        print(f"validation target: {vt.quantity} = {vt.expected_value} {vt.units} (tol {vt.tolerance}) @ {vt.location_in_paper}")
+    else:
+        print("validation target: none")
+
+    for w in warnings:
+        print(f"WARNING: {w}")
+
+    try:
+        sim = simulate(spec)
+        print("\nsimulation OK, final values:")
+        for name, arr in sim.states.items():
+            print(f"  {name}(t_end) = {arr[-1]:.6g}   max = {arr.max():.6g}")
+    except SimulationError as exc:
+        print(f"\nsimulation failed: {exc}")
+
+
+def run_from_json(path: Path) -> int:
+    try:
+        raw = load_pasted_json(path)
+    except json.JSONDecodeError as exc:
+        print(f"INVALID JSON in {path.name}: {exc}")
+        print("Make sure you copied the whole code block from the chat reply.")
+        return 2
+    try:
+        spec, warnings = check_spec_json(raw)
+    except ValueError as exc:
+        print(f"SPEC REJECTED:\n{exc}")
+        print("\nPaste this error back into the Claude.ai chat and ask it to fix the spec.")
+        return 2
+
+    # Rewrite the file as clean, validated JSON (drops any ``` fence).
+    path.write_text(spec.model_dump_json(indent=2))
+    print(f"spec OK: {path}\n")
+    print_summary(spec, warnings)
+    return 0
+
+
+def run_live(pdf: Path, model: str | None) -> int:
+    print(f"Extracting from {pdf.name} ... (this can take 30-90 s)")
+    try:
+        res = extract_spec(pdf.read_bytes(), model=model)
+    except (ValueError, ClaudeAPIError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    except ExtractionError as exc:
+        print(f"EXTRACTION FAILED: {exc}")
+        for e in exc.errors:
+            print(e)
+        return 2
+
+    out = pdf.with_suffix(".spec.json")
+    out.write_text(res.spec.model_dump_json(indent=2))
+    print(f"\nmodel: {res.model} | attempts: {res.attempts} | tokens in/out: {res.input_tokens}/{res.output_tokens}")
+    print_summary(res.spec, res.warnings)
+    print(f"\nsaved: {out}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Extract or check an ODE model spec")
+    ap.add_argument("pdf", type=Path, nargs="?", help="paper PDF for live extraction")
+    ap.add_argument("--model", help="override CLAUDE_MODEL for this run")
+    ap.add_argument("--from-json", type=Path, metavar="SPEC", help="check a spec saved from Claude.ai")
+    ap.add_argument("--print-chat-prompt", action="store_true", help="print the Claude.ai extraction prompt")
+    args = ap.parse_args()
+
+    if args.print_chat_prompt:
+        print(chat_prompt(tool_definition()["input_schema"]))
+        return 0
+    if args.from_json:
+        if not args.from_json.is_file():
+            print(f"no such file: {args.from_json}")
+            return 1
+        return run_from_json(args.from_json)
+    if args.pdf:
+        if not args.pdf.is_file():
+            print(f"no such file: {args.pdf}")
+            return 1
+        return run_live(args.pdf, args.model)
+
+    ap.print_help()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

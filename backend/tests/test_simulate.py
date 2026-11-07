@@ -177,3 +177,35 @@ def test_simulate_bad_equation_returns_422():
     r = client.post("/simulate", json={"spec": spec})
     assert r.status_code == 422
     assert "unknown symbol 'm'" in r.json()["detail"]
+
+
+def test_seir_names_E_and_I_allowed():
+    # E and I are SymPy's Euler number / imaginary unit, but valid model names here.
+    spec = ModelSpec.model_validate(
+        {
+            "title": "SEIR",
+            "state_variables": [
+                {"name": "S", "initial_value": 0.99},
+                {"name": "E", "initial_value": 0.0},
+                {"name": "I", "initial_value": 0.01},
+                {"name": "R", "initial_value": 0.0},
+            ],
+            "parameters": [
+                {"name": "beta", "default": 0.5, "min": 0, "max": 2},
+                {"name": "sigma", "default": 0.2, "min": 0, "max": 1},
+                {"name": "gamma", "default": 0.1, "min": 0, "max": 1},
+            ],
+            "equations": [
+                {"state": "S", "rhs": "-beta*S*I"},
+                {"state": "E", "rhs": "beta*S*I - sigma*E"},
+                {"state": "I", "rhs": "sigma*E - gamma*I"},
+                {"state": "R", "rhs": "gamma*I"},
+            ],
+            "time_span": {"t_start": 0, "t_end": 200, "n_points": 400},
+            "confidence": {"level": "high"},
+        }
+    )
+    res = simulate(spec)
+    total = res.states["S"] + res.states["E"] + res.states["I"] + res.states["R"]
+    assert np.allclose(total, 1.0, atol=1e-6)  # population conserved
+    assert res.states["I"].max() > 0.05  # an epidemic actually happened

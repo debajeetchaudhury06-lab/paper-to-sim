@@ -1,0 +1,113 @@
+{
+  "title": "Deterministic Nonperiodic Flow (Lorenz 1963 convection equations)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "X",
+      "description": "Intensity of the convective motion (amplitude of the stream-function mode)",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    },
+    {
+      "name": "Y",
+      "description": "Temperature difference between ascending and descending currents",
+      "units": "dimensionless",
+      "initial_value": 1.0
+    },
+    {
+      "name": "Z",
+      "description": "Distortion of the vertical temperature profile from linearity",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "sigma",
+      "description": "Prandtl number",
+      "units": "dimensionless",
+      "default": 10.0,
+      "min": 2.0,
+      "max": 50.0
+    },
+    {
+      "name": "r",
+      "description": "Rayleigh number divided by its critical value (normalized Rayleigh number)",
+      "units": "dimensionless",
+      "default": 28.0,
+      "min": 0.5,
+      "max": 140.0
+    },
+    {
+      "name": "b",
+      "description": "Geometric factor b = 4/(1+a^2), with a^2 = 1/2 giving b = 8/3",
+      "units": "dimensionless",
+      "default": 2.6666666666666665,
+      "min": 0.5333333333333333,
+      "max": 13.333333333333334
+    }
+  ],
+  "equations": [
+    {
+      "state": "X",
+      "rhs": "-sigma*X + sigma*Y"
+    },
+    {
+      "state": "Y",
+      "rhs": "-X*Z + r*X - Y"
+    },
+    {
+      "state": "Z",
+      "rhs": "X*Y - b*Z"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 60.0,
+    "n_points": 4000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "model form",
+      "value": "Equations (25)-(27) of the paper in dimensionless time tau, written here with t as the independent variable",
+      "reason": "The paper truncates the Rayleigh convection PDEs (17)-(18) to three Fourier modes, giving the three-variable ODE system it integrates numerically; the PDE origin is not part of the simulated model"
+    },
+    {
+      "target": "time span",
+      "value": "t_end = 60 (dimensionless)",
+      "reason": "The paper reports the first 6000 iterations with time step 0.01, i.e. dimensionless time 0 to 60, which covers the early transient, the growing oscillations near steady convection, and the onset of irregular switching near step 1650 (t about 16.5)"
+    },
+    {
+      "target": "integration scheme",
+      "value": "scipy solve_ivp adaptive integrator instead of the paper's double-approximation (Heun-type) scheme with dt = 0.01",
+      "reason": "The specific numerical scheme is not part of the model. Because the flow is chaotic, trajectories will diverge from the paper's Table 2 after roughly t = 15 to 20, so only early-time values are expected to match exactly"
+    },
+    {
+      "target": "parameter slider ranges",
+      "value": "sigma 2 to 50, r 0.5 to 140, b 0.533 to 13.33",
+      "reason": "Roughly 0.2x to 5x the defaults; r range spans the no-convection regime (r < 1), stable steady convection (1 < r < 24.74) and the chaotic regime the paper studies"
+    },
+    {
+      "target": "default value of b",
+      "value": "8/3 written as 2.6666666666666665",
+      "reason": "The paper sets a^2 = 1/2 so b = 4/(1+a^2) = 8/3; JSON requires a decimal number"
+    }
+  ],
+  "validation_target": {
+    "quantity": "Value of Z at its first relative maximum (occurs at iteration N = 45, t about 0.45)",
+    "expected_value": 48.3,
+    "units": "dimensionless",
+    "tolerance": 0.02,
+    "location_in_paper": "Section 7, Table 1 and Table 2 (first row: N = 0045, Z printed as 0483, values scaled by 10)"
+  },
+  "confidence": {
+    "level": "high",
+    "note": "Equations (25)-(27), parameters (sigma = 10, b = 8/3, r = 28), initial condition (0, 1, 0), time step and run length are all stated explicitly in Section 7. The first Z maximum is an early-time quantity, before chaotic divergence sets in, and a high-accuracy solve_ivp run gives Z_max of about 48.37 at t of about 0.446, matching the paper's printed 48.3 at N = 45. Later table entries should not be used for validation because sensitivity to initial conditions and differences in integration scheme make them unreproducible. The steady convection fixed points (+-sqrt(72), +-sqrt(72), 27) are also stated but are unstable at r = 28, so the trajectory does not settle on them."
+  }
+}
