@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listExamples } from '../api'
-import type { CurveComparison, ExampleInfo, ModelSpec, SanityResult, Theme, ValidationResult } from '../types'
+import type { CurveComparison, ExampleInfo, ModelSpec, SanityResult, Theme, ThresholdResult, ValidationResult } from '../types'
 import ValidationChip from './ValidationChip'
 
 interface Props {
@@ -8,6 +8,7 @@ interface Props {
   validations: ValidationResult[]
   curves: CurveComparison[]
   sanity: SanityResult[]
+  thresholds: ThresholdResult[] | null
   busy: boolean
   theme: Theme
   edited: boolean
@@ -60,7 +61,12 @@ export default function TopBar(props: Props) {
           results={validations}
           tables={props.curves.filter((c) => c.is_check)}
           sanity={props.sanity}
-          hasTargets={spec.validation_targets.length > 0 || spec.reference_curves.some((c) => c.kind === 'table')}
+          thresholds={props.thresholds}
+          hasTargets={
+            spec.validation_targets.length > 0 ||
+            spec.reference_curves.some((c) => c.kind === 'table') ||
+            (props.thresholds?.length ?? 0) > 0
+          }
           onOpenDetails={() => props.onOpenDetails('checks')}
         />
       )}

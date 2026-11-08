@@ -18,7 +18,7 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
     label: 'Events',
     items: [
       { id: 'bouncing_ball', name: 'Bouncing ball', blurb: 'Impacts; infinitely many bounces before 4.06 s' },
-      { id: 'integrate_and_fire', name: 'Integrate-and-fire neuron', blurb: 'Spike and reset; exact firing rate' },
+      { id: 'integrate_and_fire', name: 'Integrate-and-fire neuron', blurb: 'Spike and reset; firing threshold checked' },
     ],
   },
   {
@@ -39,7 +39,7 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
   {
     label: 'Maps',
     items: [
-      { id: 'logistic_map', name: 'Logistic map', blurb: 'Period doubling to chaos; cobweb diagram' },
+      { id: 'logistic_map', name: 'Logistic map', blurb: 'Bifurcation diagram; Feigenbaum point checked' },
       { id: 'henon_map', name: 'Hénon map', blurb: 'Strange attractor, Lyapunov exponent checked' },
     ],
   },

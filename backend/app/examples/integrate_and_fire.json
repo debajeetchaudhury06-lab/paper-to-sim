@@ -1,49 +1,159 @@
 {
   "title": "Leaky integrate-and-fire neuron (built-in event example, checked against the exact firing rate)",
   "extractable": true,
+  "not_extractable_reason": null,
   "kind": "ode",
+  "hamiltonian": null,
+  "events": [
+    {
+      "name": "spike",
+      "condition": "V - V_th",
+      "direction": "rising",
+      "reset": [
+        {
+          "state": "V",
+          "value": "V_reset"
+        }
+      ],
+      "terminal": false
+    }
+  ],
+  "pde": null,
   "independent_var": "t",
   "state_variables": [
-    {"name": "V", "description": "Membrane potential", "units": "mV", "initial_value": -65.0}
+    {
+      "name": "V",
+      "description": "Membrane potential",
+      "units": "mV",
+      "initial_value": -65.0
+    }
   ],
   "parameters": [
-    {"name": "tau", "description": "Membrane time constant", "units": "ms", "default": 10.0, "min": 1.0, "max": 50.0},
-    {"name": "E_L", "description": "Resting (leak) potential", "units": "mV", "default": -65.0, "min": -80.0, "max": -55.0},
-    {"name": "V_th", "description": "Spike threshold", "units": "mV", "default": -50.0, "min": -60.0, "max": -40.0},
-    {"name": "V_reset", "description": "Reset potential after a spike", "units": "mV", "default": -65.0, "min": -80.0, "max": -55.0},
-    {"name": "RI", "description": "Input current times membrane resistance", "units": "mV", "default": 20.0, "min": 0.0, "max": 60.0}
+    {
+      "name": "tau",
+      "description": "Membrane time constant",
+      "units": "ms",
+      "default": 10.0,
+      "min": 1.0,
+      "max": 50.0
+    },
+    {
+      "name": "E_L",
+      "description": "Resting (leak) potential",
+      "units": "mV",
+      "default": -65.0,
+      "min": -80.0,
+      "max": -55.0
+    },
+    {
+      "name": "V_th",
+      "description": "Spike threshold",
+      "units": "mV",
+      "default": -50.0,
+      "min": -60.0,
+      "max": -40.0
+    },
+    {
+      "name": "V_reset",
+      "description": "Reset potential after a spike",
+      "units": "mV",
+      "default": -65.0,
+      "min": -80.0,
+      "max": -55.0
+    },
+    {
+      "name": "RI",
+      "description": "Input current times membrane resistance",
+      "units": "mV",
+      "default": 20.0,
+      "min": 0.0,
+      "max": 60.0
+    }
   ],
   "equations": [
-    {"state": "V", "rhs": "(-(V - E_L) + RI)/tau"}
+    {
+      "state": "V",
+      "rhs": "(-(V - E_L) + RI)/tau"
+    }
   ],
-  "events": [
-    {"name": "spike", "condition": "V - V_th", "direction": "rising", "reset": [{"state": "V", "value": "V_reset"}], "terminal": false}
-  ],
-  "time_span": {"t_start": 0, "t_end": 200, "n_points": 3000},
-  "solver_hints": {"stiff": false, "method": null},
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 200.0,
+    "n_points": 3000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
   "assumptions": [
-    {"target": "refractory period", "value": "none", "reason": "Keeps the textbook closed form T = tau ln(RI / (RI + E_L - V_th)) exact", "reviewed": false}
+    {
+      "target": "refractory period",
+      "value": "none",
+      "reason": "Keeps the textbook closed form T = tau ln(RI / (RI + E_L - V_th)) exact",
+      "reviewed": false
+    }
   ],
   "validation_targets": [
     {
       "quantity": "Firing rate, 1 / (tau ln(RI / (RI + E_L - V_th)))",
       "expected_value": 0.072135,
-      "printed_value": "0.072135",
       "units": "spikes/ms (72.13 Hz)",
-      "tolerance": null, "tolerance_reason": null,
+      "tolerance": null,
+      "tolerance_reason": null,
       "location_in_paper": "exact f-I curve of the LIF neuron (Gerstner et al., Neuronal Dynamics, ch. 1.3)",
-      "expression": null, "metric": "event_rate", "event": "spike",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "expression": null,
+      "metric": "event_rate",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.072135",
+      "event": "spike"
     },
     {
       "quantity": "Time of the first spike from rest",
       "expected_value": 13.863,
-      "printed_value": "13.863",
       "units": "ms",
-      "tolerance": null, "tolerance_reason": null,
+      "tolerance": null,
+      "tolerance_reason": null,
       "location_in_paper": "exact: tau ln 4 for these values",
-      "expression": null, "metric": "first_event_time", "event": "spike",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "expression": null,
+      "metric": "first_event_time",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "13.863",
+      "event": "spike"
+    }
+  ],
+  "threshold_checks": [
+    {
+      "quantity": "Rheobase: the smallest input that makes the neuron fire, RI = V_th - E_L",
+      "parameter": "RI",
+      "search_range": [
+        0.0,
+        40.0
+      ],
+      "measure": {
+        "metric": "event_count",
+        "expression": null,
+        "event": "spike",
+        "at_time": null,
+        "at_x": null,
+        "t_window": null,
+        "level": null
+      },
+      "crosses": 0.5,
+      "direction": "rising",
+      "t_end": null,
+      "samples": 24,
+      "expected_value": 15.0,
+      "printed_value": null,
+      "units": "mV",
+      "tolerance": 0.001,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: below V_th - E_L the steady state E_L + RI never reaches threshold"
     }
   ],
   "reference_curves": [],

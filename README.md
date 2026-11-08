@@ -17,6 +17,8 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
 - **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
+- **Parameter sweeps**: run the model at up to 200 values of one parameter (in parallel, streamed into the plot as they finish) and draw a bifurcation diagram or any measured quantity against the parameter, e.g. the logistic-map tree or a neuron's firing rate against input.
+- **Threshold checks**: when a paper reports a critical parameter value (an epidemic threshold, a Hopf point, the onset of chaos, a firing threshold), the app finds where the measured quantity crosses its level by a coarse sweep plus bisection and compares with the paper.
 - **Events (impacts, spikes, switches)**: an ODE can carry events that fire when a condition crosses zero and reset states (v → −e·v, V → V_reset). Jumps are exact, Zeno pile-ups (a bouncing ball's infinitely many bounces) are detected and stop the run cleanly, and checks can measure event counts, rates, intervals and times.
 - **Hamiltonian systems**: Claude writes only H(q, p); the app derives the equations of motion and integrates them with a 4th-order symplectic method, so energy stays conserved over long runs. Poincaré sections for 2+ degrees of freedom, an energy-error plot, and an automatic energy check.
 - **Discrete maps**: x[n+1] = f(x[n]) (logistic, Hénon, standard map, population models with non-overlapping generations). Iterates as points, the attractor, and a cobweb diagram for 1D maps. Checks include the period of the attracting cycle and the Lyapunov exponent per iteration; fixed points are classified by |λ| < 1.
@@ -45,6 +47,8 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Built-in Van der Pol oscillator (mu = 1) | period 6.6633, amplitude 2.0086 | **2/2**, within 0.01% |
 | Built-in logistic map (r = 3.2) | cycle period 2, upper cycle point 0.7995, fixed point 1 − 1/r | **3/3**, exact |
 | Built-in Hénon map (a = 1.4, b = 0.3) | Lyapunov exponent 0.4192, fixed point 0.6314 | **2/2**, 0.65% and 0.01% |
+| Logistic map thresholds | first period doubling r = 3, onset of chaos r∞ = 3.5699 | **2/2**: 2.999947 and 3.569946 (Feigenbaum: 3.5699456) |
+| Integrate-and-fire threshold | rheobase RI = V_th − E_L = 15 mV | **1/1**: 15.0001 |
 | Built-in bouncing ball (h = 1 m, e = 0.8) | first impact 0.4515 s, rest (Zeno) time 4.0637 s | **2/2**, 1e-7 and 6e-7 relative |
 | Built-in integrate-and-fire neuron | firing rate 1/(τ ln 4) = 0.072135 /ms, first spike 13.863 ms | **2/2**, 1e-9 relative |
 | Built-in Hamiltonian pendulum (90° release) | exact period 4K(1/2) = 7.4163, amplitude π/2 | **2/2**, within 0.0001% |
@@ -87,6 +91,8 @@ flowchart LR
 **Stability is computed, not asked for.** Fixed points come from numeric root finding seeded along the simulated trajectory (and its mirror image, which finds symmetric partners like Lorenz's C+ and C-). The Jacobian is exact (SymPy), so classification is reliable, and a stated equilibrium can be checked without depending on chaos or the transient.
 
 **PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
+
+**Sweeps run in worker processes, and thresholds are found, not eyeballed.** Runs at different parameter values are independent, so they are split into chunks and spread over up to 4 worker processes; each chunk rebuilds the spec from JSON (so every expression still goes through the whitelisted parser) and results stream back as newline-delimited JSON. A threshold search does a first pass of 24 to 200 runs, takes the first crossing in the requested direction, and bisects it to 1e-5 of the range; the bracket's half-width is reported as the search's own uncertainty. Near a bifurcation systems settle slowly, so a check can ask for longer runs; inside chaos, periodic windows can fake a crossing, so the onset-of-chaos check uses a dense first pass (100 samples on [3.5, 3.6]; with 24 samples on a wider range it landed in a window at 3.583). Workers are started with `spawn`, not `fork`: forked workers inherited the server's socket and kept port 8000 busy after Ctrl+C.
 
 **Events are solved exactly, and Zeno is handled.** The solver integrates up to each event (SciPy's root finding locates it), applies the reset, and restarts; the states just before and after are both stored, so a jump is vertical on the plot, not a steep line. Restarting exactly on the event surface would re-detect the same crossing, so each restart first takes a tiny step with detection off, kept to a thousandth of the last gap between events so no event can hide inside it (an earlier version used a fixed step and let the ball fall through the floor once bounces got shorter than it). When the gaps keep shrinking below 1e-7 of the run, events are accumulating at a finite time, and the run stops there with a message. Lyapunov checks are refused for models with events, and the Stability tab warns that fixed points of the flow may never be reached.
 
@@ -185,6 +191,7 @@ backend/
     solver.py       lambdify + solve_ivp, map iteration, cobweb curve, overrides, timeout
     validation.py   checks vs paper values, peak refinement, printed-digit tolerance, curve and table scoring
     metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent, map cycle period
+    sweep.py        parameter sweeps (worker processes, streamed), bifurcation points, threshold search
     sanity.py       conservation, non-negativity, energy (Hamiltonian), grid refinement
     hamiltonian.py  symplectic integrator (leapfrog / implicit midpoint, Yoshida 4th order), Poincaré sections
     analysis.py     fixed points, exact Jacobian, stability classification
@@ -211,6 +218,7 @@ papers/             test PDFs (gitignored) and their specs
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
 | ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
 | ![Cobweb](docs/screenshots/v32_cobweb.png) Logistic map at r = 3.9: the cobweb never settles. | ![Hénon](docs/screenshots/v32_henon.png) The Hénon strange attractor with its two saddle fixed points. |
+| ![Bifurcation](docs/screenshots/v33_bifurcation.png) Logistic-map bifurcation diagram: 200 runs in about 2 s. | ![f-I](docs/screenshots/v33_fI.png) Integrate-and-fire firing rate against input; zero below the 15 mV threshold. |
 | ![Ball](docs/screenshots/v32_ball.png) Bouncing ball: exact impacts, vertical velocity jumps, stops at the Zeno time 4.06 s. | |
 | ![Poincaré](docs/screenshots/v32_poincare.png) Hénon-Heiles at E = 1/8: a chaotic orbit scatters over the section. | ![Energy](docs/screenshots/v32_energy.png) Energy error stays at 3e-8 for the whole run. |
 | ![Sanity](docs/screenshots/v31_sanity.png) A wrong recovery term: the paper's peak still matches, but S + I + R is no longer conserved. | ![Refine](docs/screenshots/v31_refine.png) Fisher-KPP front with the grid-refinement check. |

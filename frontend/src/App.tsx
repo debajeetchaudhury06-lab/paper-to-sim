@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, askAboutModel, extractFromPdf, getExample, simulate } from './api'
+import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate } from './api'
 import ControlRail from './components/ControlRail'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
@@ -8,7 +8,7 @@ import PdePlotArea from './components/PdePlotArea'
 import PlotArea from './components/PlotArea'
 import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
-import type { ChatMessage, ModelSpec, SanityResult, SimulateResponse, SpecSource } from './types'
+import type { ChatMessage, ModelSpec, SanityResult, SimulateResponse, SpecSource, ThresholdResult } from './types'
 
 const DEBOUNCE_MS = 150
 
@@ -32,6 +32,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     pde: s.pde ?? null,
     hamiltonian: s.hamiltonian ?? null,
     events: s.events ?? [],
+    threshold_checks: s.threshold_checks ?? [],
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],
@@ -215,6 +216,27 @@ export default function App() {
   const runKey = `${simKey}|${JSON.stringify(params)}|${JSON.stringify(initial)}|${tEnd}`
   const refineFor = refine && refine.key === runKey ? refine : null
 
+  // Threshold checks (each a sweep plus bisection): on request, tied to the exact run like refinement.
+  const [thresholds, setThresholds] = useState<{
+    key: string
+    running: boolean
+    results: ThresholdResult[] | null
+    error: string | null
+  } | null>(null)
+  const thresholdsFor = thresholds && thresholds.key === runKey ? thresholds : null
+
+  const runThresholdChecks = async () => {
+    if (!spec) return
+    const key = runKey
+    setThresholds({ key, running: true, results: null, error: null })
+    try {
+      const results = await runThresholds(spec, params, initial)
+      setThresholds({ key, running: false, results, error: null })
+    } catch (err) {
+      setThresholds({ key, running: false, results: null, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const runRefine = async () => {
     if (!spec) return
     const key = runKey
@@ -325,6 +347,7 @@ export default function App() {
         validations={result?.validations ?? []}
         curves={result?.curves ?? []}
         sanity={result?.sanity ?? []}
+        thresholds={thresholdsFor?.results ?? null}
         busy={extracting !== null}
         theme={theme}
         edited={edited}
@@ -391,6 +414,9 @@ export default function App() {
               simulating={simulating}
               status={result?.message ?? ''}
               simError={simError}
+              params={params}
+              initial={initial}
+              tEnd={tEnd}
             />
           )}
 
@@ -402,6 +428,9 @@ export default function App() {
               simulating={simulating}
               status={result?.message ?? ''}
               simError={simError}
+              params={params}
+              initial={initial}
+              tEnd={tEnd}
             />
           )}
         </main>
@@ -420,6 +449,8 @@ export default function App() {
           sanity={result?.sanity ?? []}
           refine={refineFor}
           onRefine={runRefine}
+          thresholds={thresholdsFor}
+          onThresholds={runThresholdChecks}
           edited={edited}
           onChange={updateSpec}
           onRevert={revertEdits}

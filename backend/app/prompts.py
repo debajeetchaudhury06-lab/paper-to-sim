@@ -126,6 +126,17 @@ REFERENCE CURVES (optional, up to 4)
 - expression says which quantity the curve is, e.g. "I" or "l*y".
 - Only use curves the paper actually shows or prints. Never generate points by solving the model yourself: that makes the comparison circular.
 
+THRESHOLD CHECKS (optional, up to 3)
+- Use these when the paper reports a critical parameter value: an epidemic threshold (R0 = 1), the onset of oscillations (a Hopf point), a period doubling or the onset of chaos, the smallest input that makes a neuron fire, a buckling or escape threshold.
+- Each threshold check: quantity, parameter (which parameter is varied), search_range [low, high] containing the paper's value, measure (what changes at the threshold, using the same metric fields as a validation target: metric plus expression or event, optional t_window, level), crosses (the level the measure crosses), direction ("rising" if the measure goes from below to above as the parameter increases), expected_value (the paper's threshold), printed_value, tolerance, location_in_paper.
+- Pick a measure that changes sharply at the threshold:
+  - onset of firing or of any event: event_count, crosses 0.5
+  - onset of oscillation (Hopf) or of a 2-cycle: amplitude with t_window at the end of the run, crosses a small level such as 1e-3 of the typical size
+  - epidemic threshold: max of the infected compartment, crosses its initial value
+  - onset of chaos: lyapunov, crosses 0; use a narrow search_range and samples 60 to 100 so periodic windows inside chaos are not mistaken for the onset
+- Near a threshold systems settle slowly. Set t_end to a longer run if the paper's simulations are short.
+- These are run when the user asks (they need many simulations), so only add them when the paper states the threshold as a number.
+
 SANITY CHECKS (no number from the paper needed)
 - conserved (up to 4): quantities that the model's own equations keep constant, e.g. S + I + R in a closed SIR model, total energy in an undamped oscillator, the integral of u with insulated (Neumann 0) ends for a pure diffusion PDE. Give label and expression; for pde1d the app integrates the expression over x. Only list a quantity if the equations as written conserve it exactly: no damping, forcing, births, deaths or flux through the boundary. Leave tolerance at its default unless the quantity involves space derivatives on a coarse grid.
 - nonnegative: names of states or fields that cannot be negative physically (populations, concentrations, densities, probabilities). Do not list quantities that oscillate around zero (positions, velocities, currents).

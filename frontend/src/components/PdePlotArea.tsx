@@ -4,6 +4,7 @@ import { fmt } from '../format'
 import { plotBase, SERIES_COLORS } from '../theme'
 import PaperOverlay from './PaperOverlay'
 import Plot from './Plot'
+import SweepPanel from './SweepPanel'
 
 interface Props {
   spec: ModelSpec
@@ -12,9 +13,12 @@ interface Props {
   simulating: boolean
   status: string
   simError: string | null
+  params: Record<string, number>
+  initial: Record<string, number>
+  tEnd: number
 }
 
-type Tab = 'heatmap' | 'profile' | 'surface' | 'probe' | 'paper'
+type Tab = 'heatmap' | 'profile' | 'surface' | 'probe' | 'paper' | 'sweep'
 
 const MAX_SURFACE = 120 // per axis; keeps the WebGL surface responsive
 
@@ -23,7 +27,7 @@ function stride(n: number, max: number) {
 }
 
 /** Plots for 1D PDE models: x-t heatmap, animated profile, 3D surface, probe time series. */
-export default function PdePlotArea({ spec, result, theme, simulating, status, simError }: Props) {
+export default function PdePlotArea({ spec, result, theme, simulating, status, simError, params, initial, tEnd }: Props) {
   const pde = spec.pde!
   const fieldNames = pde.fields.map((f) => f.name)
   const [tab, setTab] = useState<Tab>('heatmap')
@@ -274,7 +278,12 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
     { id: 'surface', label: 'Surface 3D', show: true },
     { id: 'probe', label: 'Probe', show: true },
     { id: 'paper', label: 'vs Paper', show: hasCurves },
+    { id: 'sweep', label: 'Sweep', show: spec.parameters.length > 0 },
   ]
+  const [sweepOpened, setSweepOpened] = useState(false)
+  useEffect(() => {
+    if (tab === 'sweep') setSweepOpened(true)
+  }, [tab])
 
   return (
     <div className="stage-inner" ref={hostRef}>
@@ -317,7 +326,12 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
         </div>
       </div>
       {simError && <pre className="sim-error">{simError}</pre>}
-      <div className={`plot-host ${simulating ? 'stale' : ''}`}>
+      {sweepOpened && (
+        <div className="plot-host" style={{ display: tab === 'sweep' ? undefined : 'none' }}>
+          <SweepPanel key={`${spec.title}-${spec.kind}`} spec={spec} theme={theme} params={params} initial={initial} tEnd={tEnd} />
+        </div>
+      )}
+      <div className={`plot-host ${simulating ? 'stale' : ''}`} style={{ display: tab === 'sweep' ? 'none' : undefined }}>
         {!result ? (
           <div className="plot-placeholder">
             <span className="dot pulse" /> Solving...

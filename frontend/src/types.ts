@@ -145,6 +145,7 @@ export interface ModelSpec {
   kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian'
   hamiltonian: HamiltonianSpec | null
   events: ModelEvent[]
+  threshold_checks: ThresholdCheck[]
   pde: PDESpec | null
   independent_var: string
   state_variables: StateVariable[]
@@ -159,6 +160,72 @@ export interface ModelSpec {
   nonnegative: string[]
   confidence: Confidence
 }
+
+export interface SweepMeasure {
+  metric: ValidationMetric
+  expression?: string | null
+  event?: string | null
+  at_time?: number | null
+  at_x?: number | null
+  t_window?: [number, number] | null
+  level?: number | null
+}
+
+export interface ThresholdCheck {
+  quantity: string
+  parameter: string
+  search_range: [number, number]
+  measure: SweepMeasure
+  crosses: number
+  direction: 'rising' | 'falling' | 'either'
+  t_end: number | null
+  samples: number
+  expected_value: number
+  printed_value: string | null
+  units: string
+  tolerance: number | null
+  tolerance_reason: string | null
+  location_in_paper: string
+}
+
+export interface ThresholdResult {
+  quantity: string
+  parameter: string
+  expected: number
+  found: boolean
+  value: number | null
+  uncertainty: number | null
+  error: number | null
+  tolerance: number | null
+  passed: boolean | null
+  note: string
+  coarse: [number, number | null][]
+}
+
+export interface SweepRequest {
+  spec: ModelSpec
+  parameter: string
+  low: number
+  high: number
+  n: number
+  mode: 'bifurcation' | 'measure'
+  variable?: string | null
+  measure?: SweepMeasure | null
+  params: Record<string, number>
+  initial: Record<string, number>
+  t_end?: number | null
+}
+
+export interface SweepPoint {
+  value: number
+  y?: number
+  points?: number[]
+  error?: string
+}
+
+export type SweepMessage =
+  | { type: 'points'; points: SweepPoint[]; done: number; total: number }
+  | { type: 'done'; elapsed: number; stopped: string; done: number; total: number }
 
 export interface ModelEvent {
   name: string

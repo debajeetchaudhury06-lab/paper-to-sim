@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CurveComparison, SanityResult, ValidationResult } from '../types'
+import type { CurveComparison, SanityResult, ThresholdResult, ValidationResult } from '../types'
 import { SanityRow, TableRow } from './CheckRows'
 import ValidationRow from './ValidationRow'
 
@@ -7,6 +7,7 @@ interface Props {
   results: ValidationResult[]
   tables: CurveComparison[]
   sanity: SanityResult[]
+  thresholds?: ThresholdResult[] | null
   hasTargets: boolean
   onOpenDetails: () => void
 }
@@ -16,7 +17,7 @@ interface Props {
  * count. Sanity checks (conservation, non-negativity) need no paper value, so they
  * are kept out of that count and only flagged when one fails.
  */
-export default function ValidationChip({ results, tables, sanity, hasTargets, onOpenDetails }: Props) {
+export default function ValidationChip({ results, tables, sanity, thresholds, hasTargets, onOpenDetails }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -48,7 +49,12 @@ export default function ValidationChip({ results, tables, sanity, hasTargets, on
     )
   }
 
-  const outcomes = [...results.map((r) => (r.checkable ? r.passed : null)), ...tables.map((c) => (c.checkable ? c.passed : null))]
+  // Threshold checks count once they have been run (they are on request).
+  const outcomes = [
+    ...results.map((r) => (r.checkable ? r.passed : null)),
+    ...tables.map((c) => (c.checkable ? c.passed : null)),
+    ...(thresholds ?? []).map((t) => t.passed),
+  ]
   const checked = outcomes.filter((o) => o !== null)
   const passed = checked.filter(Boolean).length
   const total = outcomes.length
@@ -69,6 +75,14 @@ export default function ValidationChip({ results, tables, sanity, hasTargets, on
           ))}
           {tables.map((c, i) => (
             <TableRow key={`t${i}`} curve={c} compact />
+          ))}
+          {(thresholds ?? []).map((t, i) => (
+            <div key={`th${i}`} className={`vrow ${t.passed ? 'vrow-pass' : t.passed === false ? 'vrow-fail' : 'vrow-none'}`}>
+              <div className="vrow-head">
+                <span className="verdict">{t.passed ? '✓ threshold matches' : t.passed === false ? '✗ threshold differs' : '? threshold not found'}</span>
+              </div>
+              <div className="vrow-q">{t.quantity}</div>
+            </div>
           ))}
           {sanityFailed.map((s, i) => (
             <SanityRow key={`s${i}`} result={s} />

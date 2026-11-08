@@ -5,6 +5,7 @@ import CobwebPlot from './CobwebPlot'
 import { EnergyPlot, PoincarePlot } from './HamiltonianPlots'
 import PaperOverlay from './PaperOverlay'
 import PhasePlot from './PhasePlot'
+import SweepPanel from './SweepPanel'
 import TimeSeriesPlot from './TimeSeriesPlot'
 
 interface Props {
@@ -14,11 +15,14 @@ interface Props {
   simulating: boolean
   status: string
   simError: string | null
+  params: Record<string, number>
+  initial: Record<string, number>
+  tEnd: number
 }
 
-type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper'
+type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper' | 'sweep'
 
-export default function PlotArea({ spec, result, theme, simulating, status, simError }: Props) {
+export default function PlotArea({ spec, result, theme, simulating, status, simError, params, initial, tEnd }: Props) {
   const names = spec.state_variables.map((s) => s.name)
   const hasPhase = names.length >= 2
   const [tab, setTab] = useState<Tab>('time')
@@ -38,6 +42,11 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
   const hasEnergy = isHam && (result?.energy.length ?? 0) > 0
   const [cobPart, setCobPart] = useState<'first' | 'last'>('first')
   const [cobSteps, setCobSteps] = useState(50)
+  // The sweep panel stays mounted once opened, so switching tabs does not throw away a finished sweep.
+  const [sweepOpened, setSweepOpened] = useState(false)
+  useEffect(() => {
+    if (tab === 'sweep') setSweepOpened(true)
+  }, [tab])
 
   // New model: reset the phase-space axes to its first three variables.
   useEffect(() => {
@@ -106,10 +115,15 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
             Stability
             {fpCount > 0 && <span className="tab-count">{fpCount}</span>}
           </button>
+          {spec.parameters.length > 0 && (
+            <button role="tab" className={tab === 'sweep' ? 'tab active' : 'tab'} onClick={() => setTab('sweep')}>
+              Sweep
+            </button>
+          )}
         </div>
 
         <div className="tab-tools">
-          {tab === 'analysis' || tab === 'paper' || tab === 'poincare' || tab === 'energy' ? null : tab === 'cobweb' ? (
+          {tab === 'analysis' || tab === 'paper' || tab === 'poincare' || tab === 'energy' || tab === 'sweep' ? null : tab === 'cobweb' ? (
             <>
               <label>
                 <select value={cobPart} onChange={(e) => setCobPart(e.target.value as 'first' | 'last')}>
@@ -154,7 +168,12 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
 
       {simError && <pre className="sim-error">{simError}</pre>}
 
-      <div className={`plot-host ${simulating ? 'stale' : ''}`}>
+      {sweepOpened && (
+        <div className="plot-host" style={{ display: tab === 'sweep' ? undefined : 'none' }}>
+          <SweepPanel key={`${spec.title}-${spec.kind}`} spec={spec} theme={theme} params={params} initial={initial} tEnd={tEnd} />
+        </div>
+      )}
+      <div className={`plot-host ${simulating ? 'stale' : ''}`} style={{ display: tab === 'sweep' ? 'none' : undefined }}>
         {!result ? (
           <div className="plot-placeholder">
             <span className="dot pulse" /> Solving...

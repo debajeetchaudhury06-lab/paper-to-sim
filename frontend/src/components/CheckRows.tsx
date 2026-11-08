@@ -1,4 +1,4 @@
-import type { CurveComparison, SanityResult } from '../types'
+import type { CurveComparison, SanityResult, ThresholdCheck, ThresholdResult } from '../types'
 import { fmt } from '../format'
 
 const pct = (x: number) => (x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`)
@@ -80,6 +80,68 @@ export function SanityRow({ result: s }: { result: SanityResult }) {
       </div>
       <div className="vrow-q">{s.label}</div>
       {s.note && <div className="muted small">{s.note}</div>}
+    </div>
+  )
+}
+
+/** Enough digits to compare a threshold with the paper's (e.g. 3.569946, not 3.57). */
+const fmt7 = (v: number) => (Math.abs(v) >= 1e-3 && Math.abs(v) < 1e6 ? String(Number(v.toPrecision(7))) : v.toExponential(3))
+
+/** A critical parameter value from the paper, found by a sweep plus bisection. */
+export function ThresholdRow({
+  check,
+  result,
+  compact = false,
+}: {
+  check: ThresholdCheck
+  result: ThresholdResult | null
+  compact?: boolean
+}) {
+  const cls = !result ? 'vrow-none' : result.passed === null ? 'vrow-none' : result.passed ? 'vrow-pass' : 'vrow-fail'
+  const verdict = !result
+    ? 'not run yet'
+    : !result.found
+      ? '? not found'
+      : result.passed
+        ? '✓ matches'
+        : '✗ differs'
+  const what = check.measure.event
+    ? `${check.measure.metric} of ${check.measure.event}`
+    : `${check.measure.metric}${check.measure.expression ? ` of ${check.measure.expression}` : ''}`
+  return (
+    <div className={`vrow ${cls}`}>
+      <div className="vrow-head">
+        <span className="verdict">{verdict}</span>
+        {result?.found && result.error !== null && (
+          <span className="muted small">
+            {pct(result.error)} off · tol {pct(result.tolerance ?? 0)}
+          </span>
+        )}
+      </div>
+      <div className="vrow-q">{check.quantity}</div>
+      <div className="vrow-nums small">
+        <span>
+          paper <strong>{check.parameter} = {check.printed_value ?? fmt7(check.expected_value)}</strong>
+        </span>
+        {result?.found && result.value !== null && (
+          <span>
+            sim <strong>{check.parameter} = {fmt7(result.value)}</strong>
+            {result.uncertainty ? <span className="muted"> ± {result.uncertainty.toExponential(1)}</span> : null}
+          </span>
+        )}
+        {check.units && <span className="muted">{check.units}</span>}
+      </div>
+      {!compact && (
+        <>
+          <div className="muted small">
+            Where {what} crosses {fmt(check.crosses)}
+            {check.direction !== 'either' ? ` (${check.direction})` : ''}, searching {check.parameter} in [
+            {fmt(check.search_range[0])}, {fmt(check.search_range[1])}].
+          </div>
+          {check.location_in_paper && <div className="muted small">source: {check.location_in_paper}</div>}
+          {result?.note && <div className="muted small">{result.note}</div>}
+        </>
+      )}
     </div>
   )
 }

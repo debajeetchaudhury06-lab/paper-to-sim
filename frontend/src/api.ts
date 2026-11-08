@@ -1,4 +1,15 @@
-import type { AskResponse, ChatMessage, ExampleInfo, ExtractResponse, ModelSpec, SimulateRequest, SimulateResponse } from './types'
+import type {
+  AskResponse,
+  ChatMessage,
+  ExampleInfo,
+  ExtractResponse,
+  ModelSpec,
+  SimulateRequest,
+  SimulateResponse,
+  SweepMessage,
+  SweepRequest,
+  ThresholdResult,
+} from './types'
 
 // Vite proxies /api to the FastAPI server (see vite.config.ts).
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
@@ -88,4 +99,64 @@ export function askAboutModel(body: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+
+/** Run every threshold check of the spec (a coarse sweep plus bisection each; can take several seconds). */
+export function runThresholds(
+  spec: ModelSpec,
+  params: Record<string, number>,
+  initial: Record<string, number>,
+  signal?: AbortSignal,
+): Promise<ThresholdResult[]> {
+  return request<ThresholdResult[]>('/threshold', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spec, params, initial }),
+    signal,
+  })
+}
+
+/**
+ * Stream a parameter sweep. The backend sends one JSON line per finished chunk of runs, so the
+ * plot can fill in while the sweep is still going.
+ */
+export async function streamSweep(req: SweepRequest, onMessage: (m: SweepMessage) => void, signal?: AbortSignal) {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/sweep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+      signal,
+    })
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ApiError(0, 'Cannot reach the backend. Is uvicorn running on port 8000?')
+  }
+  if (!res.ok || !res.body) {
+    let message = `${res.status} ${res.statusText}`
+    try {
+      const body = await res.json()
+      if (body?.detail !== undefined) message = formatDetail(body.detail)
+    } catch {
+      /* keep status text */
+    }
+    throw new ApiError(res.status, message)
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (line) onMessage(JSON.parse(line) as SweepMessage)
+    }
+  }
+  if (buf.trim()) onMessage(JSON.parse(buf) as SweepMessage)
 }

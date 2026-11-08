@@ -239,6 +239,79 @@ class ValidationTarget(BaseModel):
         return self
 
 
+class SweepMeasure(BaseModel):
+    """What to measure on each run of a sweep (same meaning as in a validation target)."""
+
+    metric: ValidationMetric
+    expression: Optional[str] = None
+    event: Optional[str] = None
+    at_time: Optional[float] = None
+    at_x: Optional[float] = None
+    t_window: Optional[list[float]] = None
+    level: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _ok(self) -> "SweepMeasure":
+        if self.metric == ValidationMetric.equilibrium_value:
+            raise ValueError("equilibrium_value cannot be swept; measure final_value instead")
+        self.as_target("sweep")  # same rules as a validation target
+        return self
+
+    def as_target(self, quantity: str, expected: float = 1.0) -> "ValidationTarget":
+        return ValidationTarget(
+            quantity=quantity,
+            expected_value=expected,
+            location_in_paper="sweep",
+            tolerance=0.0,
+            **self.model_dump(),
+        )
+
+
+MAX_THRESHOLDS = 3
+
+
+class ThresholdCheck(BaseModel):
+    """A critical parameter value printed in the paper: where a measured quantity crosses a level.
+
+    E.g. firing starts (event_count crosses 0.5) at RI = 15 mV, oscillations appear (amplitude crosses
+    1e-3) at a Hopf point, chaos starts (lyapunov crosses 0) at r = 3.5699.
+    """
+
+    quantity: str = Field(description="What the threshold is, e.g. 'onset of firing (rheobase)'")
+    parameter: str = Field(description="Name of the parameter being varied")
+    search_range: list[float] = Field(description="[low, high] values of the parameter to search")
+    measure: SweepMeasure = Field(description="What changes at the threshold, measured on each run")
+    crosses: float = Field(description="The level the measure crosses at the threshold")
+    direction: Literal["rising", "falling", "either"] = Field(
+        default="either", description="rising: the measure goes from below to above crosses as the parameter increases"
+    )
+    t_end: Optional[float] = Field(
+        default=None, description="Optional longer run for each point (slow transients near a threshold)"
+    )
+    samples: int = Field(
+        default=24, ge=8, le=200,
+        description="Points in the first pass over search_range. Raise it (and narrow the range) when the measure "
+        "has narrow windows, e.g. periodic windows inside chaos",
+    )
+    expected_value: float = Field(description="The threshold value of the parameter printed in the paper")
+    printed_value: Optional[str] = None
+    units: str = ""
+    tolerance: Optional[float] = Field(default=None, ge=0, description="Relative tolerance on the threshold")
+    tolerance_reason: Optional[str] = None
+    location_in_paper: str = ""
+
+    @model_validator(mode="after")
+    def _ok(self) -> "ThresholdCheck":
+        r = self.search_range
+        if len(r) != 2 or not r[1] > r[0]:
+            raise ValueError("search_range must be [low, high] with high > low")
+        if not (r[0] <= self.expected_value <= r[1]):
+            raise ValueError(f"the expected threshold {self.expected_value} is outside search_range {r}")
+        if self.tolerance is not None and self.tolerance > LOOSE_TOLERANCE and not (self.tolerance_reason or "").strip():
+            raise ValueError(f"threshold tolerance {self.tolerance} is above {LOOSE_TOLERANCE}; give tolerance_reason")
+        return self
+
+
 class ReferenceCurve(BaseModel):
     label: str = Field(description="What the curve shows, e.g. 'weekly plague deaths, fitted curve'")
     expression: str = Field(
@@ -453,6 +526,12 @@ class ModelSpec(BaseModel):
         description=f"1 to {MAX_TARGETS} independent numbers printed in the paper that the simulation "
         "should reproduce, e.g. a peak's time and its height. Empty if the paper reports none.",
     )
+    threshold_checks: list[ThresholdCheck] = Field(
+        default_factory=list,
+        max_length=MAX_THRESHOLDS,
+        description="Critical parameter values printed in the paper (a threshold, an onset, a bifurcation point), "
+        "checked by sweeping the parameter. Run on request because each needs many simulations.",
+    )
     reference_curves: list[ReferenceCurve] = Field(
         default_factory=list,
         max_length=MAX_CURVES,
@@ -496,6 +575,7 @@ class ModelSpec(BaseModel):
             if not self.not_extractable_reason:
                 raise ValueError("extractable is false but not_extractable_reason is missing")
             return self
+        self._check_thresholds()
 
         if self.time_span is None:
             raise ValueError("model has no time_span")
@@ -549,7 +629,7 @@ class ModelSpec(BaseModel):
                 if bad:
                     raise ValueError(f"event '{ev.name}' resets unknown states: {bad}")
         ev_names = {e.name for e in self.events}
-        for vt in self.validation_targets:
+        for vt in self._all_targets():
             if vt.metric is not None and vt.metric.value in EVENT_METRICS and vt.event not in ev_names:
                 raise ValueError(f"check '{vt.quantity}' measures event '{vt.event}', which is not in events")
             if vt.metric == ValidationMetric.lyapunov and self.events:
@@ -564,7 +644,7 @@ class ModelSpec(BaseModel):
                 raise ValueError(f"a map can run at most {MAX_MAP_ITER} iterations (got {ts.t_end - ts.t_start:g})")
             if self.solver_hints.stiff or self.solver_hints.method:
                 raise ValueError("solver_hints do not apply to maps; leave stiff false and method null")
-        for vt in self.validation_targets:
+        for vt in self._all_targets():
             if vt.at_x is not None:
                 raise ValueError("at_x in a validation target is only for PDE models")
             if vt.metric == ValidationMetric.front_speed:
@@ -575,6 +655,16 @@ class ModelSpec(BaseModel):
             if c.at_x is not None or c.at_time is not None:
                 raise ValueError("at_x / at_time on a reference curve are only for PDE models")
         return self
+
+    def _all_targets(self) -> list[ValidationTarget]:
+        """Validation targets plus the measures of threshold checks: both obey the same rules."""
+        return list(self.validation_targets) + [tc.measure.as_target(tc.quantity) for tc in self.threshold_checks]
+
+    def _check_thresholds(self) -> None:
+        names = {p.name for p in self.parameters}
+        for tc in self.threshold_checks:
+            if tc.parameter not in names:
+                raise ValueError(f"threshold check '{tc.quantity}' varies '{tc.parameter}', which is not a parameter")
 
     def _derive_hamiltonian_equations(self) -> None:
         """Hamilton's equations from H: dq/dt = dH/dp, dp/dt = -dH/dq.
@@ -653,7 +743,7 @@ class ModelSpec(BaseModel):
             raise ValueError("duplicate parameter names")
         if p.space_var == self.independent_var:
             raise ValueError("space and time variables must have different names")
-        for vt in self.validation_targets:
+        for vt in self._all_targets():
             if vt.metric == ValidationMetric.lyapunov:
                 raise ValueError("the lyapunov metric is for ODE models and maps")
             if vt.metric == ValidationMetric.orbit_period:
@@ -750,6 +840,40 @@ class SanityResult(BaseModel):
     value: Optional[float] = Field(default=None, description="drift, minimum value, or relative change")
     tolerance: Optional[float] = None
     note: str = ""
+
+
+class SweepRequest(BaseModel):
+    spec: ModelSpec
+    parameter: str
+    low: float
+    high: float
+    n: int = Field(default=100, ge=2, le=200)
+    mode: Literal["bifurcation", "measure"] = "bifurcation"
+    variable: Optional[str] = Field(default=None, description="bifurcation mode: the state to plot")
+    measure: Optional[SweepMeasure] = Field(default=None, description="measure mode: what to measure per run")
+    params: dict[str, float] = Field(default_factory=dict)
+    initial: dict[str, float] = Field(default_factory=dict)
+    t_end: Optional[float] = None
+
+
+class ThresholdRequest(BaseModel):
+    spec: ModelSpec
+    params: dict[str, float] = Field(default_factory=dict)
+    initial: dict[str, float] = Field(default_factory=dict)
+
+
+class ThresholdResult(BaseModel):
+    quantity: str
+    parameter: str
+    expected: float
+    found: bool
+    value: Optional[float] = None
+    uncertainty: Optional[float] = None
+    error: Optional[float] = None
+    tolerance: Optional[float] = None
+    passed: Optional[bool] = None
+    note: str = ""
+    coarse: list[list[Optional[float]]] = Field(default_factory=list, description="[parameter, measure] of the first pass")
 
 
 class Poincare(BaseModel):

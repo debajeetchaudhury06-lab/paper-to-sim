@@ -4,16 +4,45 @@
   "kind": "map",
   "independent_var": "n",
   "state_variables": [
-    {"name": "x", "description": "Population as a fraction of its maximum", "units": "dimensionless", "initial_value": 0.2}
+    {
+      "name": "x",
+      "description": "Population as a fraction of its maximum",
+      "units": "dimensionless",
+      "initial_value": 0.2
+    }
   ],
   "parameters": [
-    {"name": "r", "description": "Growth rate", "units": "dimensionless", "default": 3.2, "min": 2.5, "max": 4.0}
+    {
+      "name": "r",
+      "description": "Growth rate",
+      "units": "dimensionless",
+      "default": 3.2,
+      "min": 2.5,
+      "max": 4.0
+    }
   ],
-  "equations": [{"state": "x", "rhs": "r*x*(1 - x)"}],
-  "time_span": {"t_start": 0, "t_end": 2000, "n_points": 1000},
-  "solver_hints": {"stiff": false, "method": null},
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "r*x*(1 - x)"
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 2000,
+    "n_points": 1000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
   "assumptions": [
-    {"target": "x(0)", "value": "0.2", "reason": "Any start in (0, 1) other than the fixed points gives the same long-run behaviour", "reviewed": false}
+    {
+      "target": "x(0)",
+      "value": "0.2",
+      "reason": "Any start in (0, 1) other than the fixed points gives the same long-run behaviour",
+      "reviewed": false
+    }
   ],
   "validation_targets": [
     {
@@ -26,7 +55,10 @@
       "location_in_paper": "exact: the 2-cycle is born at r = 3 and loses stability at r = 1 + sqrt(6) = 3.449 (May 1976)",
       "expression": "x",
       "metric": "orbit_period",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
     },
     {
       "quantity": "Upper point of the 2-cycle, (r + 1 + sqrt((r - 3)(r + 1))) / (2r)",
@@ -38,7 +70,13 @@
       "location_in_paper": "exact closed form for the 2-cycle (May 1976, Nature 261, 459)",
       "expression": "x",
       "metric": "max",
-      "at_time": null, "at_x": null, "t_window": [1000, 2000], "level": null
+      "at_time": null,
+      "at_x": null,
+      "t_window": [
+        1000,
+        2000
+      ],
+      "level": null
     },
     {
       "quantity": "Non-zero fixed point x* = 1 - 1/r (unstable for r > 3)",
@@ -50,14 +88,69 @@
       "location_in_paper": "exact fixed point of x = r x (1 - x)",
       "expression": "x",
       "metric": "equilibrium_value",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
     }
   ],
   "reference_curves": [],
   "conserved": [],
-  "nonnegative": ["x"],
+  "nonnegative": [
+    "x"
+  ],
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. Move r: the 2-cycle doubles to 4 at r = 3.449, 8 at 3.544, and chaos starts near r = 3.5699. At r = 4 the Lyapunov exponent is exactly ln 2."
-  }
+  },
+  "threshold_checks": [
+    {
+      "quantity": "First period doubling: the fixed point gives way to a 2-cycle",
+      "parameter": "r",
+      "search_range": [
+        2.5,
+        3.4
+      ],
+      "measure": {
+        "metric": "amplitude",
+        "expression": "x",
+        "t_window": [
+          18000,
+          20000
+        ]
+      },
+      "crosses": 0.001,
+      "direction": "rising",
+      "t_end": 20000,
+      "samples": 24,
+      "expected_value": 3.0,
+      "printed_value": null,
+      "units": "",
+      "tolerance": 0.001,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: the fixed point 1 - 1/r loses stability when f'(x*) = 2 - r = -1 (May 1976)"
+    },
+    {
+      "quantity": "Onset of chaos (Feigenbaum point): the Lyapunov exponent first becomes positive",
+      "parameter": "r",
+      "search_range": [
+        3.5,
+        3.6
+      ],
+      "measure": {
+        "metric": "lyapunov",
+        "expression": "x"
+      },
+      "crosses": 0.0,
+      "direction": "rising",
+      "t_end": 10000,
+      "samples": 100,
+      "expected_value": 3.5699,
+      "printed_value": "3.5699",
+      "units": "",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "r_inf = 3.5699456 (Feigenbaum 1978; May 1976 gives 3.57)"
+    }
+  ]
 }

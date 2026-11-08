@@ -433,6 +433,8 @@ def _event_metric(vt: ValidationTarget, result: SimulationResult) -> float:
     M = vt.metric.value
     if M == "event_count":
         return float(len(times))
+    if M == "event_rate" and len(times) == 0:
+        return 0.0  # never fired in the window: a rate of zero is a measurement, not a failure
     if len(times) == 0:
         raise ValueError(f"event '{vt.event}' never happened in [{a:g}, {b:g}]")
     if M == "first_event_time":

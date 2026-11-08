@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,8 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import StreamingResponse  # noqa: E402
+import json  # noqa: E402
 
 from .extractor import MAX_PDF_BYTES, ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
 from .parser import ParseError  # noqa: E402
@@ -24,11 +27,15 @@ from .schemas import (  # noqa: E402
     SimulateRequest,
     SimulateResponse,
     TokenUsage,
+    SweepRequest,
+    ThresholdRequest,
+    ThresholdResult,
 )
 from .solver import SimulationError, cobweb, simulate  # noqa: E402
 from .analysis import analyze  # noqa: E402
 from .ask import ask  # noqa: E402
 from .sanity import run_sanity  # noqa: E402
+from . import sweep as sweep_mod  # noqa: E402
 from .validation import compare_curves, validate  # noqa: E402
 
 EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
@@ -45,7 +52,13 @@ def _load_examples() -> dict[str, ModelSpec]:
 EXAMPLES = _load_examples()
 PENDULUM = EXAMPLES["pendulum"]
 
-app = FastAPI(title="Paper-to-Simulation API", version="1.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    sweep_mod.shutdown_pool()  # stop sweep workers with the server
+
+
+app = FastAPI(title="Paper-to-Simulation API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -124,6 +137,52 @@ def _cobweb(spec, result):
 
 # Also plain `def`: the Claude call blocks for tens of seconds, so it must not
 # run on the event loop.
+@app.post("/sweep")
+def run_sweep(req: SweepRequest) -> StreamingResponse:
+    """Stream sweep results as newline-delimited JSON, one line per finished chunk of runs."""
+    spec = req.spec
+    if req.parameter not in {p.name for p in spec.parameters}:
+        raise HTTPException(status_code=422, detail=f"'{req.parameter}' is not a parameter of this model")
+    if not req.high > req.low:
+        raise HTTPException(status_code=422, detail="high must be greater than low")
+    if req.mode == "bifurcation":
+        if spec.kind == "pde1d":
+            raise HTTPException(status_code=422, detail="bifurcation diagrams are for ODEs, maps and Hamiltonian models")
+        names = [s_.name for s_ in spec.state_variables]
+        variable = req.variable or (names[0] if names else None)
+        if variable not in names:
+            raise HTTPException(status_code=422, detail=f"'{req.variable}' is not a state variable")
+    else:
+        variable = None
+        if req.measure is None:
+            raise HTTPException(status_code=422, detail="measure mode needs measure (metric and expression or event)")
+        try:
+            ModelSpec.model_validate({**spec.model_dump(), "threshold_checks": [], "validation_targets": [
+                req.measure.as_target("sweep").model_dump()]})
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"this measure does not fit the model: {exc}") from None
+
+    def lines():
+        for msg in sweep_mod.sweep(spec, req.parameter, req.low, req.high, req.n, req.mode, req.measure, variable,
+                                   req.params, req.initial, req.t_end):
+            yield json.dumps(msg) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
+@app.post("/threshold", response_model=list[ThresholdResult])
+def run_thresholds(req: ThresholdRequest) -> list[ThresholdResult]:
+    """Run every threshold check of the spec (each is a coarse sweep plus bisection)."""
+    out = []
+    for tc in req.spec.threshold_checks:
+        try:
+            out.append(ThresholdResult(**sweep_mod.find_threshold(req.spec, tc, req.params, req.initial)))
+        except Exception as exc:  # report, do not 500: one bad check should not hide the others
+            out.append(ThresholdResult(quantity=tc.quantity, parameter=tc.parameter, expected=tc.expected_value,
+                                       found=False, note=f"search failed: {exc}"))
+    return out
+
+
 @app.post("/extract", response_model=ExtractResponse)
 def run_extraction(file: UploadFile = File(...)) -> ExtractResponse:
     data = file.file.read(MAX_PDF_BYTES + 1)

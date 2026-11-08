@@ -104,6 +104,17 @@ REFERENCE CURVES (optional, up to 4)
 - expression says which quantity the curve is, e.g. "I" or "l*y".
 - Only use curves the paper actually shows or prints. Never generate points by solving the model yourself: that makes the comparison circular.
 
+THRESHOLD CHECKS (optional, up to 3)
+- Use these when the paper reports a critical parameter value: an epidemic threshold (R0 = 1), the onset of oscillations (a Hopf point), a period doubling or the onset of chaos, the smallest input that makes a neuron fire, a buckling or escape threshold.
+- Each threshold check: quantity, parameter (which parameter is varied), search_range [low, high] containing the paper's value, measure (what changes at the threshold, using the same metric fields as a validation target: metric plus expression or event, optional t_window, level), crosses (the level the measure crosses), direction ("rising" if the measure goes from below to above as the parameter increases), expected_value (the paper's threshold), printed_value, tolerance, location_in_paper.
+- Pick a measure that changes sharply at the threshold:
+  - onset of firing or of any event: event_count, crosses 0.5
+  - onset of oscillation (Hopf) or of a 2-cycle: amplitude with t_window at the end of the run, crosses a small level such as 1e-3 of the typical size
+  - epidemic threshold: max of the infected compartment, crosses its initial value
+  - onset of chaos: lyapunov, crosses 0; use a narrow search_range and samples 60 to 100 so periodic windows inside chaos are not mistaken for the onset
+- Near a threshold systems settle slowly. Set t_end to a longer run if the paper's simulations are short.
+- These are run when the user asks (they need many simulations), so only add them when the paper states the threshold as a number.
+
 SANITY CHECKS (no number from the paper needed)
 - conserved (up to 4): quantities that the model's own equations keep constant, e.g. S + I + R in a closed SIR model, total energy in an undamped oscillator, the integral of u with insulated (Neumann 0) ends for a pure diffusion PDE. Give label and expression; for pde1d the app integrates the expression over x. Only list a quantity if the equations as written conserve it exactly: no damping, forcing, births, deaths or flux through the boundary. Leave tolerance at its default unless the quantity involves space derivatives on a coarse grid.
 - nonnegative: names of states or fields that cannot be negative physically (populations, concentrations, densities, probabilities). Do not list quantities that oscillate around zero (positions, velocities, currents).
@@ -852,6 +863,252 @@ JSON SCHEMA
       },
       "maxItems": 3,
       "title": "Validation Targets",
+      "type": "array"
+    },
+    "threshold_checks": {
+      "description": "Critical parameter values printed in the paper (a threshold, an onset, a bifurcation point), checked by sweeping the parameter. Run on request because each needs many simulations.",
+      "items": {
+        "description": "A critical parameter value printed in the paper: where a measured quantity crosses a level.\n\nE.g. firing starts (event_count crosses 0.5) at RI = 15 mV, oscillations appear (amplitude crosses\n1e-3) at a Hopf point, chaos starts (lyapunov crosses 0) at r = 3.5699.",
+        "properties": {
+          "quantity": {
+            "description": "What the threshold is, e.g. 'onset of firing (rheobase)'",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "parameter": {
+            "description": "Name of the parameter being varied",
+            "title": "Parameter",
+            "type": "string"
+          },
+          "search_range": {
+            "description": "[low, high] values of the parameter to search",
+            "items": {
+              "type": "number"
+            },
+            "title": "Search Range",
+            "type": "array"
+          },
+          "measure": {
+            "description": "What changes at the threshold, measured on each run",
+            "properties": {
+              "metric": {
+                "enum": [
+                  "max",
+                  "min",
+                  "time_of_max",
+                  "time_of_min",
+                  "first_local_max",
+                  "time_of_first_local_max",
+                  "final_value",
+                  "value_at",
+                  "equilibrium_value",
+                  "period",
+                  "frequency",
+                  "angular_frequency",
+                  "amplitude",
+                  "growth_rate",
+                  "decay_rate",
+                  "time_average",
+                  "rms",
+                  "oscillation_count",
+                  "front_speed",
+                  "lyapunov",
+                  "orbit_period",
+                  "event_count",
+                  "event_rate",
+                  "mean_event_interval",
+                  "first_event_time",
+                  "last_event_time"
+                ],
+                "title": "ValidationMetric",
+                "type": "string"
+              },
+              "expression": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Expression"
+              },
+              "event": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Event"
+              },
+              "at_time": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "At Time"
+              },
+              "at_x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "At X"
+              },
+              "t_window": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "T Window"
+              },
+              "level": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Level"
+              }
+            },
+            "required": [
+              "metric"
+            ],
+            "title": "SweepMeasure",
+            "type": "object"
+          },
+          "crosses": {
+            "description": "The level the measure crosses at the threshold",
+            "title": "Crosses",
+            "type": "number"
+          },
+          "direction": {
+            "default": "either",
+            "description": "rising: the measure goes from below to above crosses as the parameter increases",
+            "enum": [
+              "rising",
+              "falling",
+              "either"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "t_end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional longer run for each point (slow transients near a threshold)",
+            "title": "T End"
+          },
+          "samples": {
+            "default": 24,
+            "description": "Points in the first pass over search_range. Raise it (and narrow the range) when the measure has narrow windows, e.g. periodic windows inside chaos",
+            "maximum": 200,
+            "minimum": 8,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "expected_value": {
+            "description": "The threshold value of the parameter printed in the paper",
+            "title": "Expected Value",
+            "type": "number"
+          },
+          "printed_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Printed Value"
+          },
+          "units": {
+            "default": "",
+            "title": "Units",
+            "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Relative tolerance on the threshold",
+            "title": "Tolerance"
+          },
+          "tolerance_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tolerance Reason"
+          },
+          "location_in_paper": {
+            "default": "",
+            "title": "Location In Paper",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "parameter",
+          "search_range",
+          "measure",
+          "crosses",
+          "expected_value"
+        ],
+        "title": "ThresholdCheck",
+        "type": "object"
+      },
+      "maxItems": 3,
+      "title": "Threshold Checks",
       "type": "array"
     },
     "reference_curves": {

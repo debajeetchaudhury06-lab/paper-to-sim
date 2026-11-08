@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import type { ChatMessage, CurveComparison, ModelSpec, SanityResult, SpecSource, ValidationResult } from '../types'
+import type { ChatMessage, CurveComparison, ModelSpec, SanityResult, SpecSource, ThresholdResult, ValidationResult } from '../types'
 import AskPanel from './AskPanel'
 import AssumptionsPanel from './AssumptionsPanel'
-import { CurveRow, SanityRow, TableRow } from './CheckRows'
+import { CurveRow, SanityRow, TableRow, ThresholdRow } from './CheckRows'
 import ModelSummary from './ModelSummary'
 import SpecEditor from './SpecEditor'
 import type { DrawerTab } from './TopBar'
@@ -20,6 +20,8 @@ interface Props {
   sanity: SanityResult[]
   refine: { running: boolean; result: SanityResult | null; error: string | null } | null
   onRefine: () => void
+  thresholds: { running: boolean; results: ThresholdResult[] | null; error: string | null } | null
+  onThresholds: () => void
   edited: boolean
   onChange: (s: ModelSpec) => void
   onRevert: () => void
@@ -49,7 +51,10 @@ export default function DetailsDrawer(props: Props) {
   const reviewed = spec.assumptions.filter((a) => a.reviewed).length
   const tables = props.curves.filter((c) => c.is_check)
   const overlays = props.curves.filter((c) => !c.is_check)
-  const nChecks = spec.validation_targets.length + spec.reference_curves.filter((c) => c.kind === 'table').length
+  const nChecks =
+    spec.validation_targets.length +
+    spec.reference_curves.filter((c) => c.kind === 'table').length +
+    spec.threshold_checks.length
   const tabs: { id: DrawerTab; label: string; show: boolean }[] = [
     { id: 'overview', label: 'Overview', show: true },
     { id: 'checks', label: `Checks (${nChecks})`, show: spec.extractable },
@@ -80,7 +85,7 @@ export default function DetailsDrawer(props: Props) {
           {tab === 'checks' && (
             <div className="drawer-section">
               <h3>Against the paper</h3>
-              {props.validations.length === 0 && tables.length === 0 ? (
+              {props.validations.length === 0 && tables.length === 0 && spec.threshold_checks.length === 0 ? (
                 <p className="muted">No value from the paper to compare against. Add one in the Edit tab.</p>
               ) : (
                 <>
@@ -95,6 +100,30 @@ export default function DetailsDrawer(props: Props) {
                   {tables.map((c, i) => (
                     <TableRow key={`t${i}`} curve={c} />
                   ))}
+                </>
+              )}
+
+              {spec.threshold_checks.length > 0 && (
+                <>
+                  <h3>Thresholds from the paper</h3>
+                  <p className="muted small">
+                    Critical parameter values: each is found by sweeping the parameter and narrowing down where the
+                    measured quantity crosses its level. Every other parameter stays at its current value. This needs
+                    many runs, so it runs when you ask.
+                  </p>
+                  {spec.threshold_checks.map((tc, i) => (
+                    <ThresholdRow key={i} check={tc} result={props.thresholds?.results?.[i] ?? null} />
+                  ))}
+                  {props.thresholds?.error && <div className="warning small">{props.thresholds.error}</div>}
+                  <div className="refine">
+                    <button disabled={props.thresholds?.running} onClick={props.onThresholds}>
+                      {props.thresholds?.running
+                        ? 'Searching…'
+                        : props.thresholds?.results
+                          ? 'Run again'
+                          : `Run threshold check${spec.threshold_checks.length > 1 ? 's' : ''}`}
+                    </button>
+                  </div>
                 </>
               )}
 

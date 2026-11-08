@@ -207,34 +207,54 @@ def map_lyapunov(
     n1: int,
     window: Optional[list[float]],
 ) -> float:
-    """Largest Lyapunov exponent of a map: average of log|J d| with d renormalised each step (per iteration)."""
+    """Largest Lyapunov exponent of a map: average of log|J d| with d renormalised each step (per iteration).
+
+    The loop works on plain floats (math-module functions): for a handful of variables that is many
+    times faster than numpy, and threshold searches call this hundreds of times.
+    """
+    import math
+
     k = len(x_syms)
     exprs = [e.subs(param_subs) for e in rhs_exprs]
     jac = sp.Matrix(exprs).jacobian(x_syms)
-    f = sp.lambdify([n_sym, *x_syms], exprs, "numpy")
-    J = sp.lambdify([n_sym, *x_syms], jac, "numpy")
+    args = [n_sym, *x_syms]
+    try:
+        f = sp.lambdify(args, exprs, "math")
+        J = sp.lambdify(args, [list(jac.row(i)) for i in range(k)], "math")
+        f(n0, *[float(v) for v in x0])
+        J(n0, *[float(v) for v in x0])
+    except (NameError, AttributeError, TypeError):
+        fn, Jn = sp.lambdify(args, exprs, "numpy"), sp.lambdify(args, jac, "numpy")
+        f = lambda *a: [float(v) for v in fn(*a)]  # noqa: E731
+        J = lambda *a: np.asarray(Jn(*a), dtype=float).reshape(k, k).tolist()  # noqa: E731
+    except (ValueError, ZeroDivisionError, OverflowError):
+        pass
     a, b = (window if window is not None else (n0 + 0.1 * (n1 - n0), n1))
     if not (n0 <= a < b <= n1):
         raise ValueError(f"t_window [{a}, {b}] must lie inside the iterations [{n0}, {n1}]")
-    x = np.asarray(x0, dtype=float)
-    d = np.ones(k) / np.sqrt(k)
+    x = [float(v) for v in x0]
+    d = [1.0 / math.sqrt(k)] * k
     acc, count = 0.0, 0
-    with np.errstate(all="ignore"):
+    log = math.log
+    try:
         for n in range(n0, n1):
-            d = np.asarray(J(n, *x), dtype=float).reshape(k, k) @ d
-            s = float(np.linalg.norm(d))
-            if not np.isfinite(s):
+            Jx = J(n, *x)
+            d = [sum(Jx[i][j] * d[j] for j in range(k)) for i in range(k)]
+            s = math.sqrt(sum(v * v for v in d))
+            if not math.isfinite(s):
                 raise ValueError(f"the tangent vector blew up at n = {n}")
             if s == 0.0:
                 # Landed exactly on a critical point (e.g. x = 1/2 in the logistic map), a measure-zero
                 # event in exact arithmetic: skip this step and restart the direction.
-                d = np.ones(k) / np.sqrt(k)
+                d = [1.0 / math.sqrt(k)] * k
             else:
                 if a <= n < b:
-                    acc += np.log(s)
+                    acc += log(s)
                     count += 1
-                d = d / s
-            x = np.asarray(f(n, *x), dtype=float)
+                d = [v / s for v in d]
+            x = list(f(n, *x))
+    except (OverflowError, ZeroDivisionError) as exc:
+        raise ValueError(f"the orbit blew up while measuring the Lyapunov exponent ({exc})") from None
     if count < 10:
         raise ValueError("the measurement window contains fewer than 10 iterations")
     return float(acc / count)

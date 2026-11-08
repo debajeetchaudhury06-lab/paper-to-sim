@@ -80,6 +80,9 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print("  derived equations of motion:")
     for e in spec.equations:
         print(f"  {e.state}[{n}+1] = {e.rhs}" if spec.kind == "map" else f"  d{e.state}/d{n} = {e.rhs}")
+    for tc in spec.threshold_checks:
+        print(f"  threshold: {tc.quantity}: {tc.parameter} in {tc.search_range}, {tc.measure.metric.value} crosses "
+              f"{tc.crosses:g}; paper {tc.expected_value:g}")
     for ev in spec.events:
         resets = ", ".join(f"{x.state} -> {x.value}" for x in ev.reset) or "record only"
         print(f"  event {ev.name}: {ev.condition} crosses 0 ({ev.direction}); {resets}{' [terminal]' if ev.terminal else ''}")

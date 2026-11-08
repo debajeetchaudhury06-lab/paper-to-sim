@@ -1223,3 +1223,46 @@ table.vars td:first-child {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* v3.3: sweeps */
+.sweep {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.sweep-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  align-items: flex-end;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.sweep-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.sweep-controls .num {
+  width: 5.5rem;
+}
+.sweep-expr {
+  width: 8rem;
+}
+.sweep-status {
+  align-self: center;
+}
+.sweep-failed {
+  padding: 0.3rem 0.9rem;
+}
+.sweep-plot {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.sweep-empty {
+  max-width: 34rem;
+  margin: 3rem auto;
+  text-align: center;
+}
