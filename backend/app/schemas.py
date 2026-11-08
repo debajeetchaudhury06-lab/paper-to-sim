@@ -154,6 +154,14 @@ class ValidationMetric(str, Enum):
     front_speed = "front_speed"
     lyapunov = "lyapunov"
     orbit_period = "orbit_period"
+    event_count = "event_count"
+    event_rate = "event_rate"
+    mean_event_interval = "mean_event_interval"
+    first_event_time = "first_event_time"
+    last_event_time = "last_event_time"
+
+
+EVENT_METRICS = {"event_count", "event_rate", "mean_event_interval", "first_event_time", "last_event_time"}
 
 
 # Metrics that describe sustained behaviour: by default they skip the first
@@ -206,9 +214,14 @@ class ValidationTarget(BaseModel):
         description="The number exactly as printed in the paper (e.g. '48.3' or '6.66'), in the spec's units. "
         "Its last digit sets a minimum tolerance.",
     )
+    event: Optional[str] = Field(
+        default=None, description="Event metrics (event_count, event_rate, ...): the name of the event to measure"
+    )
 
     @model_validator(mode="after")
     def _at_time(self) -> "ValidationTarget":
+        if self.metric is not None and self.metric.value in EVENT_METRICS and not self.event:
+            raise ValueError(f"validation metric {self.metric.value} needs event: the name of the event to measure")
         if self.metric == ValidationMetric.value_at and self.at_time is None:
             raise ValueError("validation metric value_at needs at_time")
         if self.metric == ValidationMetric.front_speed and self.level is None:
@@ -273,6 +286,31 @@ class ConservedQuantity(BaseModel):
         "insulated ends)."
     )
     tolerance: float = Field(default=1e-4, ge=0, description="Allowed relative drift")
+
+
+class Reset(BaseModel):
+    state: str = Field(description="State variable that jumps")
+    value: str = Field(description="Its new value, an expression of the states just before the event, e.g. '-e*v'")
+
+
+class Event(BaseModel):
+    name: str = Field(description="Short identifier, e.g. 'bounce' or 'spike'")
+    condition: str = Field(description="The event happens when this expression crosses zero, e.g. 'y' or 'V - V_th'")
+    direction: Literal["rising", "falling", "both"] = Field(
+        default="both", description="rising: crossing from negative to positive; falling: positive to negative"
+    )
+    reset: list[Reset] = Field(
+        default_factory=list, description="New values applied at the event (all computed from the old state). "
+        "Empty: the event is only recorded."
+    )
+    terminal: bool = Field(default=False, description="Stop the simulation at the first occurrence")
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not IDENT_RE.match(v):
+            raise ValueError(f"event name '{v}' must be a plain identifier")
+        return v
 
 
 class CanonicalPair(BaseModel):
@@ -395,6 +433,12 @@ class ModelSpec(BaseModel):
         "derived from H)",
     )
     hamiltonian: Optional[HamiltonianSpec] = None
+    events: list[Event] = Field(
+        default_factory=list,
+        max_length=4,
+        description="kind 'ode' only: discontinuous jumps (impacts, spikes and resets, switches). Each event fires "
+        "when its condition crosses zero and can reset states.",
+    )
     pde: Optional[PDESpec] = None
     independent_var: str = "t"
     state_variables: list[StateVariable] = Field(default_factory=list)
@@ -493,6 +537,25 @@ class ModelSpec(BaseModel):
         if missing:
             raise ValueError(f"no equation for states: {sorted(missing)}")
 
+        if self.events:
+            if self.kind != "ode":
+                raise ValueError("events are only for kind 'ode'")
+            names_ev = [e.name for e in self.events]
+            if len(set(names_ev)) != len(names_ev):
+                raise ValueError("event names must be unique")
+            states = {s_.name for s_ in self.state_variables}
+            for ev in self.events:
+                bad = [r.state for r in ev.reset if r.state not in states]
+                if bad:
+                    raise ValueError(f"event '{ev.name}' resets unknown states: {bad}")
+        ev_names = {e.name for e in self.events}
+        for vt in self.validation_targets:
+            if vt.metric is not None and vt.metric.value in EVENT_METRICS and vt.event not in ev_names:
+                raise ValueError(f"check '{vt.quantity}' measures event '{vt.event}', which is not in events")
+            if vt.metric == ValidationMetric.lyapunov and self.events:
+                raise ValueError(
+                    "lyapunov checks are not available for models with events: the tangent method ignores the jumps"
+                )
         if self.kind == "map":
             ts = self.time_span
             if ts.t_start != int(ts.t_start) or ts.t_end != int(ts.t_end):
@@ -573,6 +636,8 @@ class ModelSpec(BaseModel):
         self.equations = [Equation(state=n, rhs=rhs[n]) for n in names]
 
     def _check_pde(self) -> "ModelSpec":
+        if self.events:
+            raise ValueError("events are only for kind 'ode'")
         if self.pde is None:
             raise ValueError("kind is 'pde1d' but pde is missing")
         if self.state_variables or self.equations:
@@ -635,6 +700,7 @@ class ValidationResult(BaseModel):
     loose_tolerance: bool = False
     tolerance_reason: Optional[str] = None
     tolerance_source: Optional[str] = Field(default=None, description="spec, printed digits, or default")
+    event: Optional[str] = None
     passed: Optional[bool] = None
 
 
@@ -717,6 +783,7 @@ class SimulateResponse(BaseModel):
     cobweb: Optional[Cobweb] = Field(default=None, description="1D maps: f(x) sampled over the orbit's range")
     energy: list[float] = Field(default_factory=list, description="Hamiltonian models: H along the saved times")
     poincare: Optional[Poincare] = None
+    events: dict[str, list[float]] = Field(default_factory=dict, description="Event name -> times it fired")
     derived_equations: list[Equation] = Field(
         default_factory=list, description="Hamiltonian models: the equations of motion the app derived from H"
     )

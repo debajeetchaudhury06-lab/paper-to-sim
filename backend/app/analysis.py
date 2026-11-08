@@ -219,6 +219,11 @@ def analyze(
         points = [p for p in points if not has_zero_eig(p)] + reps
     if not points:
         note += " None found near the trajectory."
+    if spec.events:
+        note += (
+            " These are fixed points of the smooth flow between events. A reset can stop the system from ever "
+            "reaching one (for example a neuron whose resting point lies above its firing threshold keeps firing)."
+        )
 
     return AnalysisResult(
         autonomous=True,

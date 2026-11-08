@@ -61,7 +61,13 @@ export const VALIDATION_METRICS = [
   'front_speed',
   'lyapunov',
   'orbit_period',
+  'event_count',
+  'event_rate',
+  'mean_event_interval',
+  'first_event_time',
+  'last_event_time',
 ] as const
+export const EVENT_METRICS = new Set<string>(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time'])
 export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
 
 export interface ValidationTarget {
@@ -78,6 +84,7 @@ export interface ValidationTarget {
   t_window: [number, number] | null
   level: number | null
   printed_value: string | null
+  event: string | null
 }
 
 export interface ValidationResult {
@@ -97,6 +104,7 @@ export interface ValidationResult {
   loose_tolerance: boolean
   tolerance_reason: string | null
   tolerance_source: 'spec' | 'printed digits' | 'default' | null
+  event: string | null
   passed: boolean | null
 }
 
@@ -136,6 +144,7 @@ export interface ModelSpec {
   not_extractable_reason: string | null
   kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian'
   hamiltonian: HamiltonianSpec | null
+  events: ModelEvent[]
   pde: PDESpec | null
   independent_var: string
   state_variables: StateVariable[]
@@ -149,6 +158,14 @@ export interface ModelSpec {
   conserved: ConservedQuantity[]
   nonnegative: string[]
   confidence: Confidence
+}
+
+export interface ModelEvent {
+  name: string
+  condition: string
+  direction: 'rising' | 'falling' | 'both'
+  reset: { state: string; value: string }[]
+  terminal: boolean
 }
 
 export interface HamiltonianSpec {
@@ -206,6 +223,7 @@ export interface SimulateResponse {
   energy: number[]
   poincare: PoincareData | null
   derived_equations: Equation[]
+  events: Record<string, number[]>
 }
 
 export interface ReferenceCurve {

@@ -18,7 +18,7 @@ import sympy as sp
 
 from .parser import ParseError, make_symbols, parse_equation
 from . import metrics
-from .schemas import STEADY_METRICS, AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
+from .schemas import EVENT_METRICS, STEADY_METRICS, AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
 from .solver import SimulationResult
 
 DEFAULT_TOLERANCE = 0.05
@@ -225,11 +225,14 @@ def validate_target(
         "units": vt.units,
         "location_in_paper": vt.location_in_paper,
         "at_time": vt.at_time,
+        "event": vt.event,
     }
 
     if vt.expected_value is None:
         return ValidationResult(checkable=False, note="The paper's value is not given as a number.", **base)
-    if vt.metric is None or (not vt.expression and vt.metric != ValidationMetric.lyapunov):
+    if vt.metric is None or (
+        not vt.expression and vt.metric != ValidationMetric.lyapunov and vt.metric.value not in EVENT_METRICS
+    ):
         return ValidationResult(
             checkable=False,
             note="The target does not say what to measure (expression and metric). Add them to check automatically.",
@@ -259,6 +262,13 @@ def validate_target(
             return ValidationResult(checkable=False, note="The validation expression is NaN or infinite somewhere.", **base)
         try:
             computed = _measure(vt, result.t, y)
+        except ValueError as exc:
+            return ValidationResult(checkable=False, note=str(exc), **base)
+        return _compare(vt, computed, base)
+
+    if vt.metric.value in EVENT_METRICS:
+        try:
+            computed = _event_metric(vt, result)
         except ValueError as exc:
             return ValidationResult(checkable=False, note=str(exc), **base)
         return _compare(vt, computed, base)
@@ -413,6 +423,26 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
             )
         )
     return out
+
+
+def _event_metric(vt: ValidationTarget, result: SimulationResult) -> float:
+    """Counts, rates and times of a named event (spikes, impacts, switchings) inside the window."""
+    times = np.asarray(getattr(result, "events", {}).get(vt.event, []), dtype=float)
+    a, b = vt.t_window if vt.t_window is not None else (float(result.t[0]), float(result.t[-1]))
+    times = times[(times >= a) & (times <= b)]
+    M = vt.metric.value
+    if M == "event_count":
+        return float(len(times))
+    if len(times) == 0:
+        raise ValueError(f"event '{vt.event}' never happened in [{a:g}, {b:g}]")
+    if M == "first_event_time":
+        return float(times[0])
+    if M == "last_event_time":
+        return float(times[-1])
+    if len(times) < 2:
+        raise ValueError(f"event '{vt.event}' happened only once in [{a:g}, {b:g}]; an interval needs two")
+    mean = float(np.mean(np.diff(times)))
+    return mean if M == "mean_event_interval" else 1.0 / mean
 
 
 def _lyapunov(spec: ModelSpec, result: SimulationResult, vt: ValidationTarget) -> float:

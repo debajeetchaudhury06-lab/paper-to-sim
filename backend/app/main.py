@@ -107,7 +107,11 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         energy=getattr(result, "energy", np.array([])).tolist(),
         poincare=getattr(result, "poincare", None),
         derived_equations=spec.equations if spec.kind == "hamiltonian" else [],
+        events={k: v[:MAX_EVENT_TIMES] for k, v in getattr(result, "events", {}).items()},
     )
+
+
+MAX_EVENT_TIMES = 2000  # per event, sent to the browser
 
 
 def _cobweb(spec, result):

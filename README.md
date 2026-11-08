@@ -17,6 +17,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
 - **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
+- **Events (impacts, spikes, switches)**: an ODE can carry events that fire when a condition crosses zero and reset states (v → −e·v, V → V_reset). Jumps are exact, Zeno pile-ups (a bouncing ball's infinitely many bounces) are detected and stop the run cleanly, and checks can measure event counts, rates, intervals and times.
 - **Hamiltonian systems**: Claude writes only H(q, p); the app derives the equations of motion and integrates them with a 4th-order symplectic method, so energy stays conserved over long runs. Poincaré sections for 2+ degrees of freedom, an energy-error plot, and an automatic energy check.
 - **Discrete maps**: x[n+1] = f(x[n]) (logistic, Hénon, standard map, population models with non-overlapping generations). Iterates as points, the attractor, and a cobweb diagram for 1D maps. Checks include the period of the attracting cycle and the Lyapunov exponent per iteration; fixed points are classified by |λ| < 1.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
@@ -44,6 +45,8 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Built-in Van der Pol oscillator (mu = 1) | period 6.6633, amplitude 2.0086 | **2/2**, within 0.01% |
 | Built-in logistic map (r = 3.2) | cycle period 2, upper cycle point 0.7995, fixed point 1 − 1/r | **3/3**, exact |
 | Built-in Hénon map (a = 1.4, b = 0.3) | Lyapunov exponent 0.4192, fixed point 0.6314 | **2/2**, 0.65% and 0.01% |
+| Built-in bouncing ball (h = 1 m, e = 0.8) | first impact 0.4515 s, rest (Zeno) time 4.0637 s | **2/2**, 1e-7 and 6e-7 relative |
+| Built-in integrate-and-fire neuron | firing rate 1/(τ ln 4) = 0.072135 /ms, first spike 13.863 ms | **2/2**, 1e-9 relative |
 | Built-in Hamiltonian pendulum (90° release) | exact period 4K(1/2) = 7.4163, amplitude π/2 | **2/2**, within 0.0001% |
 | Built-in Hénon-Heiles (Hénon and Heiles 1964) | escape energy 1/6 (energy of the saddles) | **1/1**, exact; energy error 2e-7 over t = 3000 |
 | Built-in Fisher-KPP front | front speed 2√(Dr) = 2 | **1/1**, 2.8% (the front approaches the minimal speed slowly, as theory says); grid converged |
@@ -84,6 +87,8 @@ flowchart LR
 **Stability is computed, not asked for.** Fixed points come from numeric root finding seeded along the simulated trajectory (and its mirror image, which finds symmetric partners like Lorenz's C+ and C-). The Jacobian is exact (SymPy), so classification is reliable, and a stated equilibrium can be checked without depending on chaos or the transient.
 
 **PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
+
+**Events are solved exactly, and Zeno is handled.** The solver integrates up to each event (SciPy's root finding locates it), applies the reset, and restarts; the states just before and after are both stored, so a jump is vertical on the plot, not a steep line. Restarting exactly on the event surface would re-detect the same crossing, so each restart first takes a tiny step with detection off, kept to a thousandth of the last gap between events so no event can hide inside it (an earlier version used a fixed step and let the ball fall through the floor once bounces got shorter than it). When the gaps keep shrinking below 1e-7 of the run, events are accumulating at a finite time, and the run stops there with a message. Lyapunov checks are refused for models with events, and the Stability tab warns that fixed points of the flow may never be reached.
 
 **For Hamiltonian systems, Claude writes H, not the equations.** The app derives dq/dt = ∂H/∂p and dp/dt = −∂H/∂q with SymPy, so a sign error or an inconsistent term in the equations of motion is impossible by construction; anything Claude sends as `equations` is replaced. Integration is symplectic: leapfrog when H = T(p) + V(q), implicit midpoint otherwise, each composed into a 4th-order Yoshida scheme. The step is chosen from the measured energy error (error scales as dt⁴, so one correction is usually enough). On a 2000-time-unit pendulum run, energy error is 1.3e-7 against 2.3e-4 for SciPy's RK45. Poincaré crossings are interpolated between integrator steps, not between saved plot points.
 
@@ -206,6 +211,7 @@ papers/             test PDFs (gitignored) and their specs
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
 | ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
 | ![Cobweb](docs/screenshots/v32_cobweb.png) Logistic map at r = 3.9: the cobweb never settles. | ![Hénon](docs/screenshots/v32_henon.png) The Hénon strange attractor with its two saddle fixed points. |
+| ![Ball](docs/screenshots/v32_ball.png) Bouncing ball: exact impacts, vertical velocity jumps, stops at the Zeno time 4.06 s. | |
 | ![Poincaré](docs/screenshots/v32_poincare.png) Hénon-Heiles at E = 1/8: a chaotic orbit scatters over the section. | ![Energy](docs/screenshots/v32_energy.png) Energy error stays at 3e-8 for the whole run. |
 | ![Sanity](docs/screenshots/v31_sanity.png) A wrong recovery term: the paper's peak still matches, but S + I + R is no longer conserved. | ![Refine](docs/screenshots/v31_refine.png) Fisher-KPP front with the grid-refinement check. |
 | ![Mismatch](docs/screenshots/lorenz_mismatch.png) Leave the paper's parameters and the checks fail, as they should. | ![Refusal](docs/screenshots/refusal.png) A PDE paper is refused with the reason. |

@@ -36,6 +36,22 @@ export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: 
     hovermode: 'x unified',
   }
 
+  // Events (impacts, spikes, switches): faint vertical lines at the times they fired.
+  const eventTimes = Object.values(result.events ?? {}).flat()
+  if (eventTimes.length > 0 && eventTimes.length <= 400) {
+    layout.shapes = eventTimes.map((t) => ({
+      type: 'line',
+      xref: 'x',
+      yref: 'paper',
+      x0: t,
+      x1: t,
+      y0: 0,
+      y1: 1,
+      line: { color: theme === 'dark' ? 'rgba(148,163,184,0.18)' : 'rgba(100,116,139,0.18)', width: 1 },
+      layer: 'below',
+    }))
+  }
+
   if (separate && n > 1) {
     layout.grid = { rows: n, columns: 1, pattern: 'coupled', roworder: 'top to bottom' }
     names.forEach((name, i) => {

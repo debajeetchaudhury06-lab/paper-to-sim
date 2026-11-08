@@ -31,6 +31,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     kind: s.kind ?? 'ode',
     pde: s.pde ?? null,
     hamiltonian: s.hamiltonian ?? null,
+    events: s.events ?? [],
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],
@@ -45,6 +46,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
       t_window: t.t_window ?? null,
       level: t.level ?? null,
       printed_value: t.printed_value ?? null,
+      event: t.event ?? null,
     })),
   }
 }

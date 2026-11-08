@@ -130,6 +130,31 @@ export default function ModelSummary({ spec, source }: Props) {
             ))}
           </div>
 
+          {spec.events.length > 0 && (
+            <>
+              <h3>Events</h3>
+              <div className="equations">
+                {spec.events.map((ev) => (
+                  <div key={ev.name} className="eq event-row">
+                    <span className="eq-lhs">{ev.name}</span>
+                    <span className="eq-rhs">
+                      when <span className="mono">{ev.condition}</span> crosses 0
+                      {ev.direction !== 'both' ? ` (${ev.direction})` : ''}:{' '}
+                      {ev.reset.length
+                        ? ev.reset.map((r) => `${r.state} → ${r.value}`).join(', ')
+                        : 'recorded only'}
+                      {ev.terminal ? '; stops the run' : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="muted small">
+                Between events the equations above are integrated normally. At each event the solver stops, applies
+                the reset and restarts, so jumps are exact rather than smoothed.
+              </p>
+            </>
+          )}
+
           <h3>Variables</h3>
           <table className="vars">
             <tbody>

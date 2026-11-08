@@ -80,6 +80,9 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print("  derived equations of motion:")
     for e in spec.equations:
         print(f"  {e.state}[{n}+1] = {e.rhs}" if spec.kind == "map" else f"  d{e.state}/d{n} = {e.rhs}")
+    for ev in spec.events:
+        resets = ", ".join(f"{x.state} -> {x.value}" for x in ev.reset) or "record only"
+        print(f"  event {ev.name}: {ev.condition} crosses 0 ({ev.direction}); {resets}{' [terminal]' if ev.terminal else ''}")
     assert spec.time_span is not None
     if spec.kind == "map":
         print(f"iterations: {spec.time_span.t_start:g} to {spec.time_span.t_end:g}")
@@ -114,13 +117,14 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         else:
             passed = sum(1 for v in results if v.passed)
             print(f"\nvalidation: {passed} of {len(results)} match the paper")
+        events_of = {vt.quantity: vt.event for vt in spec.validation_targets}
         for v in results:
             if not v.checkable:
                 print(f"  NOT CHECKED  {v.quantity}: {v.note}")
             else:
                 verdict = "PASS" if v.passed else "FAIL"
                 print(
-                    f"  {verdict}  {v.metric}({v.expression}) = {v.computed:.6g}, paper {v.expected:.6g}, "
+                    f"  {verdict}  {v.metric}({v.expression or events_of.get(v.quantity) or ''}) = {v.computed:.6g}, paper {v.expected:.6g}, "
                     f"{v.error_kind} error {v.error:.2%} (tol {v.tolerance:.2%})"
                 )
     except SimulationError as exc:

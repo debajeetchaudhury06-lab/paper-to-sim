@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { BoundaryCondition, ModelSpec, PDEField, Parameter, ValidationMetric, ValidationTarget } from '../types'
-import { VALIDATION_METRICS } from '../types'
+import { EVENT_METRICS, VALIDATION_METRICS } from '../types'
 import NumberField from './NumberField'
 
 interface Props {
@@ -46,11 +46,12 @@ const NEW_TARGET: ValidationTarget = {
   t_window: null,
   level: null,
   printed_value: null,
+  event: null,
 }
 
 // Metrics that measure a steady oscillation: a time window (or the default
 // transient skip) matters most for these.
-const WINDOWED = new Set(['period', 'frequency', 'angular_frequency', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
+const WINDOWED = new Set(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time', 'period', 'frequency', 'angular_frequency', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
 const USES_LEVEL = new Set(['front_speed', 'period', 'frequency', 'angular_frequency'])
 
 export default function SpecEditor({ spec, edited, onChange, onRevert, onExport }: Props) {
@@ -93,7 +94,9 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
   const metrics = VALIDATION_METRICS.filter((m) =>
     isPde
       ? m !== 'equilibrium_value' && m !== 'lyapunov' && m !== 'orbit_period'
-      : m !== 'front_speed' && (spec.kind === 'map' || m !== 'orbit_period'),
+      : m !== 'front_speed' &&
+        (spec.kind === 'map' || m !== 'orbit_period') &&
+        (spec.events.length > 0 ? m !== 'lyapunov' : !EVENT_METRICS.has(m)),
   )
 
   const targets = spec.validation_targets
@@ -101,6 +104,7 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     const next = { ...targets[i], ...patch }
     if (next.metric === 'value_at' && next.at_time === null) next.at_time = spec.time_span?.t_start ?? 0
     if (next.metric === 'front_speed' && next.level === null) next.level = 0.5
+    if (next.metric && EVENT_METRICS.has(next.metric) && !next.event) next.event = spec.events[0]?.name ?? null
     onChange({ ...spec, validation_targets: targets.map((t, j) => (j === i ? next : t)) })
   }
   const addTarget = () =>
@@ -222,10 +226,23 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
                 ))}
               </select>
             </label>
-            <label>
-              <span className="small muted">of expression</span>
-              <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget(i, { expression: v || null })} />
-            </label>
+            {vt.metric && EVENT_METRICS.has(vt.metric) ? (
+              <label>
+                <span className="small muted">of event</span>
+                <select value={vt.event ?? ''} onChange={(e) => setTarget(i, { event: e.target.value })}>
+                  {spec.events.map((ev) => (
+                    <option key={ev.name} value={ev.name}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                <span className="small muted">of expression</span>
+                <TextField value={vt.expression ?? ''} onCommit={(v) => setTarget(i, { expression: v || null })} />
+              </label>
+            )}
             {isPde && vt.metric !== 'front_speed' && (
               <label>
                 <span className="small muted">at position {spec.pde?.space_var}</span>

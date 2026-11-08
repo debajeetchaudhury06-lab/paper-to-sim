@@ -15,6 +15,13 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
     ],
   },
   {
+    label: 'Events',
+    items: [
+      { id: 'bouncing_ball', name: 'Bouncing ball', blurb: 'Impacts; infinitely many bounces before 4.06 s' },
+      { id: 'integrate_and_fire', name: 'Integrate-and-fire neuron', blurb: 'Spike and reset; exact firing rate' },
+    ],
+  },
+  {
     label: 'Hamiltonian',
     items: [
       { id: 'pendulum_hamiltonian', name: 'Pendulum', blurb: 'Large swings: exact elliptic period' },

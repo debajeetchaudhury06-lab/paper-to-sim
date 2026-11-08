@@ -115,6 +115,19 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except Exception as exc:  # analysis is a nice-to-have here
         out["fixed_points"] = f"unavailable ({exc})"
         a = None
+    if spec.events:
+        ev = getattr(r, "events", {})
+        out["events"] = {
+            e.name: {
+                "condition": e.condition,
+                "reset": {x.state: x.value for x in e.reset},
+                "count": len(ev.get(e.name, [])),
+                "first_times": [float(t) for t in ev.get(e.name, [])[:5]],
+                "mean_interval": float(np.mean(np.diff(ev[e.name]))) if len(ev.get(e.name, [])) > 1 else None,
+            }
+            for e in spec.events
+        }
+        out["solver_message"] = r.message
     if spec.kind == "hamiltonian":
         out["energy_error_relative"] = float(getattr(r, "energy_error", 0.0))
         out["equations_of_motion"] = {e.state: e.rhs for e in spec.equations}

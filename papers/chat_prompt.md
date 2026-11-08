@@ -25,6 +25,13 @@ MAP RULES (kind = "map")
 - Useful checks: orbit_period (the period of the attracting cycle, e.g. 2 or 4; give tolerance 0 and no printed_value, since it is a whole number), lyapunov (largest Lyapunov exponent per iteration), equilibrium_value (a fixed point x* = f(x*)), max or min with t_window over the last part of the run (the points of a cycle).
 - If the paper's main result is a bifurcation diagram or a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), that is not yet checkable: pick a value the paper reports at one fixed parameter setting instead, and say so in the confidence note.
 
+EVENTS (kind = "ode" only, optional)
+- Use events when the model has instantaneous jumps: an impact (bouncing ball, impact oscillator), a spike and reset (integrate-and-fire neurons), a switch (relay, thermostat, a diode turning on), or a stopping condition.
+- Each event: name (identifier), condition (an expression that crosses zero at the event, e.g. "y" for the floor or "V - V_th" for a threshold), direction ("rising" for negative to positive, "falling" for positive to negative, or "both"), reset (a list of {"state": ..., "value": ...}; each value is computed from the state just before the event, e.g. {"state": "v", "value": "-e*v"}), terminal (true to stop the run at the first occurrence).
+- A switch between two regimes is a state with value 0 or 1 that the event toggles (reset value "1 - s"), with the equations written as s*(regime A) + (1 - s)*(regime B).
+- Checks on events: event_count, event_rate (1 / mean interval, e.g. a firing rate), mean_event_interval, first_event_time, last_event_time. Give event (the event's name) and leave expression null. Do not use lyapunov with events.
+- If the paper uses a refractory period, model it with a counter state or record it as an assumption if you leave it out.
+
 HAMILTONIAN RULES (kind = "hamiltonian")
 - hamiltonian.H: one expression of the coordinates, momenta and parameters. It must not depend on time (driven or damped systems are kind "ode").
 - hamiltonian.pairs: one {"q": ..., "p": ...} per degree of freedom. Declare every q and every p in state_variables with its initial value. Leave equations empty: the app derives dq/dt = dH/dp and dp/dt = -dH/dq itself.
@@ -76,6 +83,7 @@ VALIDATION TARGETS
     - front_speed (pde1d only): speed of the point where the expression crosses level (e.g. level 0.5 for a front going from 1 to 0). Requires level.
     - lyapunov (ode or map): the largest Lyapunov exponent of the whole system (per time unit, or per iteration for a map). Use only when the paper prints its value; expression can be any state.
     - orbit_period (map only): the period of the attracting cycle the orbit settles on, in iterations.
+    - event_count, event_rate, mean_event_interval, first_event_time, last_event_time (models with events): see EVENTS.
   - t_window [a, b] (optional): measure only inside this time interval. Use it to skip a transient before a period, amplitude or average (e.g. [50, 100] for a limit cycle reached by t = 50), to pick one passage of a wave, or to match the interval the paper measured over. Period, frequency, amplitude and oscillation_count skip the first 25% of the run by default if no window is given.
   - level (optional): the crossing level for front_speed, and for period if the oscillation is not centred on its mean.
   - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
@@ -227,6 +235,74 @@ JSON SCHEMA
         }
       ],
       "default": null
+    },
+    "events": {
+      "description": "kind 'ode' only: discontinuous jumps (impacts, spikes and resets, switches). Each event fires when its condition crosses zero and can reset states.",
+      "items": {
+        "properties": {
+          "name": {
+            "description": "Short identifier, e.g. 'bounce' or 'spike'",
+            "title": "Name",
+            "type": "string"
+          },
+          "condition": {
+            "description": "The event happens when this expression crosses zero, e.g. 'y' or 'V - V_th'",
+            "title": "Condition",
+            "type": "string"
+          },
+          "direction": {
+            "default": "both",
+            "description": "rising: crossing from negative to positive; falling: positive to negative",
+            "enum": [
+              "rising",
+              "falling",
+              "both"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "reset": {
+            "description": "New values applied at the event (all computed from the old state). Empty: the event is only recorded.",
+            "items": {
+              "properties": {
+                "state": {
+                  "description": "State variable that jumps",
+                  "title": "State",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Its new value, an expression of the states just before the event, e.g. '-e*v'",
+                  "title": "Value",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "title": "Reset",
+              "type": "object"
+            },
+            "title": "Reset",
+            "type": "array"
+          },
+          "terminal": {
+            "default": false,
+            "description": "Stop the simulation at the first occurrence",
+            "title": "Terminal",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "condition"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "maxItems": 4,
+      "title": "Events",
+      "type": "array"
     },
     "pde": {
       "anyOf": [
@@ -669,7 +745,12 @@ JSON SCHEMA
                   "oscillation_count",
                   "front_speed",
                   "lyapunov",
-                  "orbit_period"
+                  "orbit_period",
+                  "event_count",
+                  "event_rate",
+                  "mean_event_interval",
+                  "first_event_time",
+                  "last_event_time"
                 ],
                 "title": "ValidationMetric",
                 "type": "string"
@@ -748,6 +829,19 @@ JSON SCHEMA
             "default": null,
             "description": "The number exactly as printed in the paper (e.g. '48.3' or '6.66'), in the spec's units. Its last digit sets a minimum tolerance.",
             "title": "Printed Value"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Event metrics (event_count, event_rate, ...): the name of the event to measure",
+            "title": "Event"
           }
         },
         "required": [

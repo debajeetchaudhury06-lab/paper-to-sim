@@ -23,6 +23,11 @@ const METRIC_LABEL: Record<string, string> = {
   front_speed: 'front speed of',
   lyapunov: 'largest Lyapunov exponent',
   orbit_period: 'period of the orbit of',
+  event_count: 'number of events:',
+  event_rate: 'rate (1 / mean interval) of event',
+  mean_event_interval: 'mean interval between events',
+  first_event_time: 'time of the first event',
+  last_event_time: 'time of the last event',
 }
 
 const SOURCE_NOTE: Record<string, string> = {
@@ -44,6 +49,8 @@ export default function ValidationRow({ result: r, compact = false }: Props) {
   const measured =
     r.metric === 'lyapunov'
       ? METRIC_LABEL.lyapunov
+      : r.metric && r.event
+        ? `${METRIC_LABEL[r.metric] ?? r.metric} ${r.event}`
       : r.metric && r.expression
         ? `${(METRIC_LABEL[r.metric] ?? r.metric).replace('?', fmt(r.at_time ?? 0))} ${r.expression}`
         : null

@@ -238,7 +238,7 @@ def test_solver_timeout(monkeypatch):
 def test_examples_endpoint():
     items = client.get("/examples").json()
     ids = {i["id"] for i in items}
-    assert {"pendulum", "lorenz1963", "sir_prodanov", "kermack1927", "heat_equation", "wave_string", "van_der_pol", "fisher_kpp", "logistic_map", "henon_map", "pendulum_hamiltonian", "henon_heiles"} <= ids
+    assert {"pendulum", "lorenz1963", "sir_prodanov", "kermack1927", "heat_equation", "wave_string", "van_der_pol", "fisher_kpp", "logistic_map", "henon_map", "pendulum_hamiltonian", "henon_heiles", "bouncing_ball", "integrate_and_fire"} <= ids
     assert client.get("/examples/lorenz1963").json()["title"].startswith("Deterministic")
     assert client.get("/examples/nope").status_code == 404
 
@@ -259,6 +259,8 @@ def test_all_examples_validate_as_documented():
         "henon_map": [True, True],
         "pendulum_hamiltonian": [True, True],
         "henon_heiles": [True],
+        "bouncing_ball": [True, True],
+        "integrate_and_fire": [True, True],
     }
     for name, spec in EXAMPLES.items():
         if not spec.extractable:

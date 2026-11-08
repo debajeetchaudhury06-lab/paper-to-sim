@@ -1,0 +1,123 @@
+{
+  "title": "Bouncing ball (built-in event example, checked against exact impact times)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "ode",
+  "hamiltonian": null,
+  "events": [
+    {
+      "name": "bounce",
+      "condition": "y",
+      "direction": "falling",
+      "reset": [
+        {
+          "state": "v",
+          "value": "-e*v"
+        }
+      ],
+      "terminal": false
+    }
+  ],
+  "pde": null,
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "y",
+      "description": "Height above the floor",
+      "units": "m",
+      "initial_value": 1.0
+    },
+    {
+      "name": "v",
+      "description": "Vertical velocity (up is positive)",
+      "units": "m/s",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "g",
+      "description": "Gravitational acceleration",
+      "units": "m/s^2",
+      "default": 9.81,
+      "min": 1.0,
+      "max": 25.0
+    },
+    {
+      "name": "e",
+      "description": "Coefficient of restitution (rebound speed / impact speed)",
+      "units": "dimensionless",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 0.98
+    }
+  ],
+  "equations": [
+    {
+      "state": "y",
+      "rhs": "v"
+    },
+    {
+      "state": "v",
+      "rhs": "-g"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 6.0,
+    "n_points": 2000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "impacts",
+      "value": "instantaneous, rebound speed = e x impact speed",
+      "reason": "Standard Newton restitution model; no air drag",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Time of the first impact, sqrt(2h/g)",
+      "expected_value": 0.4515,
+      "units": "s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: free fall from h = 1 m",
+      "expression": null,
+      "metric": "first_event_time",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.4515",
+      "event": "bounce"
+    },
+    {
+      "quantity": "Time to come to rest, sqrt(2h/g) (1 + e) / (1 - e) (the Zeno time)",
+      "expected_value": 4.0637,
+      "units": "s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: geometric series of bounce times; infinitely many bounces before this time",
+      "expression": null,
+      "metric": "last_event_time",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "4.0637",
+      "event": "bounce"
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. The ball bounces infinitely often before t = 4.06 s; the app detects the pile-up and stops the run there instead of hanging."
+  }
+}
