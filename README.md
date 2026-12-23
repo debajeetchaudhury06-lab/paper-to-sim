@@ -1,4 +1,4 @@
-# Paper-to-Simulation
+# SpecPhys: from physics paper to simulation
 
 Upload a physics paper. Claude reads it, extracts the core model (a system of ODEs or a PDE in one space dimension), and the app turns it into a live simulation with sliders, then checks the result against numbers the paper reports.
 

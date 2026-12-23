@@ -41,7 +41,7 @@ export default function TopBar(props: Props) {
         <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
           <path d="M2 22 Q8 4 14 16 T26 10" fill="none" stroke="currentColor" strokeWidth="3" />
         </svg>
-        <span>Paper-to-Sim</span>
+        <span>SpecPhys</span>
       </div>
 
       <div className="model-title" title={spec?.title}>

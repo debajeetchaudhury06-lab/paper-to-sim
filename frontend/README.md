@@ -1,4 +1,4 @@
-# Paper-to-Simulation frontend
+# SpecPhys frontend
 
 React + Vite + TypeScript + Plotly.
 

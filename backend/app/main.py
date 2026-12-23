@@ -71,7 +71,7 @@ async def lifespan(_app: FastAPI):
     sweep_mod.shutdown_pool()  # stop sweep workers with the server
 
 
-app = FastAPI(title="Paper-to-Simulation API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="SpecPhys API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
