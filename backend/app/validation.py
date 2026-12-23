@@ -370,7 +370,9 @@ def _compare(vt: ValidationTarget, computed: float, base: dict) -> ValidationRes
         error=error,
         error_kind=kind,
         tolerance=tol,
-        loose_tolerance=tol > LOOSE_TOLERANCE,
+        # Only a tolerance someone chose can be loose. One set by the paper's own rounding ("1.5" is
+        # good to 7%) is as tight as the printed number allows.
+        loose_tolerance=source == "spec" and tol > LOOSE_TOLERANCE,
         tolerance_source=source,
         tolerance_reason=vt.tolerance_reason,
         passed=bool(error <= tol),

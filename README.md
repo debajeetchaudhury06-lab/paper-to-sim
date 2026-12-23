@@ -72,6 +72,20 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 
 Evaluation harness on the saved specs: 14/15 criteria (`python -m scripts.eval`). The one miss is the heat-rod spec saved before PDE support, which still says "not extractable"; re-extracting the paper live clears it.
 
+### The Supersonic Man (skydive from 40 km)
+
+Byrne, Lewis, Dangerfield and Walton, Journal of Physics Special Topics (University of Leicester). Extracted in one attempt with claude-opus-5-5; 14 of 14 quotes found on the cited page.
+
+| Check | Paper | Simulation | Result |
+|---|---|---|---|
+| Maximum speed | 444.8 m/s | 443.4 m/s | matches (0.32%) |
+| Peak Mach number | 1.5 | 1.504 | matches (0.28%) |
+| Time of maximum speed | 60 s | 58.7 s | differs (2.2%, tolerance 1.7%) |
+
+The failed check is left failing. An independent solution also gives 58.7 s. The paper describes "an iterative simulation in R" without a time step; a fixed 1 s loop gives 59 s, and counting steps from 1, as R does, would give 60. That is a likely explanation, not a proven one: the same reading does not reproduce every time in the paper.
+
+This run also exposed four problems, all fixed in v3.8a.1: exports kept a "verified" quote on values changed with a slider, a quote could be green without containing its number, tolerances set by the paper's own rounding were called loose, and physical constants written as bare numbers raised misleading unit mismatches.
+
 ## Architecture
 
 ```mermaid
@@ -137,6 +151,8 @@ flowchart LR
 
 **A threshold result is kept only while it is still true.** The search overrides the varied parameter, so moving that slider keeps the result; changing anything else, or the model, drops it from the match count.
 
+**A citation must contain the number it backs.** A quote can be real and still stop short of the value. After locating a quote the backend looks for the number in it (thousands separators, powers of ten, fractions, percentages and rounding included, reference marks like [4] ignored) and shows "found, but does not contain this value" when it is missing. Editing a value takes its badge off green, and an exported file carries the paper's own spec next to the edited one, so it can always be compared and reset.
+
 **Peaks are refined, not read off the grid.** Peak values and times use a 3-point parabola fit around the grid maximum, so a coarse output grid isn't reported as model error.
 
 **Works across models.** Newer models (e.g. Claude Sonnet 5.5) reject forced `tool_choice`, so the extractor uses `auto` and treats a text-only reply as a repairable attempt.
@@ -149,6 +165,7 @@ flowchart LR
 
 - ODEs (with events, constant delays or Itô noise), Hamiltonian systems (time-independent H), PDEs in one space dimension, discrete maps, and linear eigenvalue problems in one variable (no nonlinear or 2D eigenproblems, no eigenvalue-dependent boundary conditions). State-dependent delays, jump processes (Gillespie) and 2D PDEs are not supported. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
 - The PDE solver uses central differences, which suit diffusion and smooth waves. Strongly advection-dominated problems or shocks (e.g. inviscid Burgers) would need upwind or shock-capturing schemes, which are not implemented.
+- Physical constants written as bare numbers (288, 0.0065) make a unit mismatch undecidable. The check then says it cannot tell, in one "unnamed constants" item, rather than calling the equation wrong; a real mistake in the same term would be reported the same way.
 - The unit check is only as good as the declared unit strings: unknown or "scaled" units are skipped (and counted), and a number in an equation is assumed dimensionless, so units hidden inside literals show up as notes at best. It cannot tell Hz from rad/s (pint treats both as 1/s), so it only adds a note when a check's metric and unit string disagree about 2π.
 - Citation checks need a text layer. Scanned PDFs get a banner and every badge stays unverified; quotes copied from typeset equations, figure labels or garbled tables are usually reported as not found even when they are right. A found quote shows where a value is stated, not that it was transcribed correctly, so the value itself still needs a look. Built-in demos carry no citations.
 - A few matching numbers do not prove the whole extraction is right, which is why assumptions are listed for review and sanity checks run on every solve.

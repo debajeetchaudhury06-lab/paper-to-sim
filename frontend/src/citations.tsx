@@ -44,9 +44,18 @@ export function hasCitations(spec: ModelSpec): boolean {
 /** The page the quote is actually on (the backend corrects a wrong page), else the one Claude gave. */
 export const citedPage = (c: Citation) => c.check?.found_page ?? c.page_number
 
+/** What the badge shows: the quote's status, or "no-value" when the quote is real but lacks the number. */
+export function badgeStatus(c: Citation): string {
+  if (!c.check) return 'unchecked'
+  const found = c.check.status === 'verified' || c.check.status === 'page_corrected'
+  return found && c.check.value_in_quote === false ? 'no-value' : c.check.status
+}
+
 /** One sentence on what the check found, for tooltips and the paper pane. */
 export function statusText(c: Citation): string {
   const s = c.check?.status
+  if ((s === 'verified' || s === 'page_corrected') && c.check?.value_in_quote === false)
+    return `Quote found on p.${c.check.found_page}, but it does not contain this value. Read the lines around it to confirm the number.`
   if (s === 'verified') return 'Quote found on this page of the PDF.'
   if (s === 'page_corrected')
     return `Claude cited p.${c.page_number}, but the quote is on p.${c.check?.found_page}. The badge shows the corrected page.`

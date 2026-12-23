@@ -1487,6 +1487,17 @@ button.cite:hover {
   border-color: color-mix(in srgb, var(--partial) 45%, transparent);
   background: var(--partial-bg);
 }
+.cite-no-value {
+  color: var(--partial);
+  border-color: color-mix(in srgb, var(--partial) 45%, transparent);
+  background: var(--partial-bg);
+}
+button.cite.cite-edited {
+  font-size: 0.72rem;
+  color: var(--edited);
+  border-color: color-mix(in srgb, var(--edited) 45%, transparent);
+  background: var(--edited-bg);
+}
 .cite-not_found,
 .cite-no_text_layer,
 .cite-unchecked {
@@ -1504,9 +1515,9 @@ button.cite:hover {
   border-style: dotted;
   font-family: inherit;
 }
-.cite-edited {
+.cite-edited-note {
   font-size: 0.72rem;
-  color: var(--partial);
+  color: var(--edited);
 }
 .assumption-list .cite-line {
   margin-top: 0.3rem;
@@ -1567,6 +1578,7 @@ button.cite:hover {
 .paper-status.status-verified {
   color: var(--pass);
 }
+.paper-status.status-no-value,
 .paper-status.status-page_corrected {
   color: var(--partial);
 }
@@ -1678,9 +1690,11 @@ button.cite:hover {
 .unit-mismatch .unit-sev {
   color: var(--fail);
 }
+.unit-unnamed,
 .unit-conversion {
   border-left-color: var(--partial);
 }
+.unit-unnamed .unit-sev,
 .unit-conversion .unit-sev {
   color: var(--partial);
 }

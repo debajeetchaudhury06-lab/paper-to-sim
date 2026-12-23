@@ -5,6 +5,8 @@ export interface CitationCheck {
   status: 'verified' | 'page_corrected' | 'not_found' | 'no_text_layer'
   found_page: number | null
   score: number
+  /** False: the quote is real but does not contain the number it is cited for. */
+  value_in_quote?: boolean | null
 }
 
 /** Where in the paper an item comes from. page_number counts PDF file pages from 1. */
@@ -22,6 +24,7 @@ export interface CitationReport {
   verified: number
   page_corrected: number
   not_found: number
+  value_missing?: number
 }
 
 export interface StateVariable {
@@ -417,7 +420,7 @@ export interface AnalysisResult {
 // ---- unit consistency (v3.7) ----
 
 export interface UnitIssue {
-  severity: 'mismatch' | 'conversion' | 'note' | 'info'
+  severity: 'mismatch' | 'conversion' | 'unnamed' | 'note' | 'info'
   where: string
   message: string
   suggestion: string | null

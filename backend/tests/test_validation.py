@@ -180,3 +180,15 @@ def test_loose_tolerance_with_reason_is_flagged():
     )
     r = validate(spec, simulate(spec))[0]
     assert r.passed and r.loose_tolerance and r.tolerance_reason == "read off a coarse plot"
+
+
+def test_tolerance_from_printed_digits_is_not_called_loose():
+    # "1.5" is only good to 7%: that is the paper's rounding, not a tolerance someone chose
+    from app.main import EXAMPLES
+    from app.solver import simulate
+
+    spec = EXAMPLES["van_der_pol"].model_copy(deep=True)
+    vt = spec.validation_targets[0]
+    vt.expected_value, vt.printed_value, vt.tolerance, vt.tolerance_reason = 1.5, "1.5", None, None
+    r = validate(spec, simulate(spec))[0]
+    assert r.tolerance > 0.05 and r.tolerance_source == "printed digits" and not r.loose_tolerance

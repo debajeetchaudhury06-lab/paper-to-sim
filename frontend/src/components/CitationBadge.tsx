@@ -1,4 +1,4 @@
-import { citedPage, statusText, useCitations } from '../citations'
+import { badgeStatus, citedPage, statusText, useCitations } from '../citations'
 import type { Citation } from '../types'
 
 interface Props {
@@ -11,11 +11,12 @@ interface Props {
   noneText?: string | null
 }
 
-const ICON: Record<string, string> = { verified: '✓', page_corrected: '↪', not_found: '?', no_text_layer: '?' }
+const ICON: Record<string, string> = { verified: '✓', page_corrected: '↪', not_found: '?', no_text_layer: '?', 'no-value': '~', edited: '✎' }
 
 /**
  * Small chip "p.4 · Eq. (4)". The colour says whether the quote was found in the PDF:
- * green on the cited page, amber on another page (we show that page), grey not found.
+ * green on the cited page, amber on another page (we show that page) or when the quote does not
+ * contain the number, grey not found. An edited value is never green: the quote backs the paper's value.
  * Click opens the paper pane at the page with the quote highlighted.
  */
 export default function CitationBadge({ citation: c, title, paperValue, noneText = 'not stated in the paper' }: Props) {
@@ -30,14 +31,14 @@ export default function CitationBadge({ citation: c, title, paperValue, noneText
     ) : null
   }
 
-  const status = c.check?.status ?? 'unchecked'
+  const status = paperValue != null ? 'edited' : badgeStatus(c)
   const label = `p.${citedPage(c)}${c.location_label ? ` · ${c.location_label}` : ''}`
   return (
     <span className="cite-wrap">
       <button
         type="button"
         className={`cite cite-${status}${ctx.active?.citation === c ? ' cite-active' : ''}`}
-        title={`“${c.quote_snippet}”\n\n${statusText(c)}`}
+        title={`“${c.quote_snippet}”\n\n${paperValue != null ? `You changed this value. The quote is for the paper's value, ${paperValue}.` : statusText(c)}`}
         onClick={(e) => {
           e.preventDefault() // badges sit inside <label>s (assumption checkboxes)
           e.stopPropagation()
@@ -47,7 +48,7 @@ export default function CitationBadge({ citation: c, title, paperValue, noneText
         {ICON[status] && <span className="cite-icon">{ICON[status]}</span>}
         {label}
       </button>
-      {paperValue != null && <span className="cite-edited">edited · paper value {paperValue}</span>}
+      {paperValue != null && <span className="cite-edited-note">edited · paper value {paperValue}</span>}
     </span>
   )
 }

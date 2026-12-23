@@ -7,7 +7,15 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.citations import PdfText, iter_citations, locate, read_pdf_text, squash, verify_citations
+from app.citations import (
+    PdfText,
+    iter_citations,
+    locate,
+    quote_has_value,
+    read_pdf_text,
+    squash,
+    verify_citations,
+)
 from app.extractor import citation_warnings, tool_definition
 from app.main import EXAMPLES, app
 from app.schemas import Citation, ModelSpec
@@ -228,3 +236,46 @@ def test_demo_spec_simulates_and_matches_its_paper():
     res = simulate(spec)
     results = validate(spec, res)
     assert all(v.passed for v in results), [(v.quantity, v.actual) for v in results]
+
+
+# ---- is the number itself in the quote? ----------------------------------------------
+
+
+@pytest.mark.parametrize("quote,value", [
+    ("The initial value of h used is 40, 000m.", 40000),
+    ("a population of 40 000 people", 40000),
+    ("taken to be 0.18m2[4] throughout the dive", 0.18),
+    ("is the molar mass of air, a constant 0.029kgmol\u22121 [5]", 0.029),
+    ("atmospheric pressure at sea level (101325 P a [4])", 101325),
+    ("we use G = 6.674 \u00d7 10\u221211 in SI units", 6.674e-11),
+    ("b = 8/3 as usual", 8 / 3),
+    ("with b = 2.667", 8 / 3),
+    ("35% of the hosts", 0.35),
+    ("a rate of \u22120.5 per day", -0.5),
+])
+def test_value_is_found_in_quote(quote, value):
+    assert quote_has_value(quote, value) is True
+
+
+@pytest.mark.parametrize("quote,value", [
+    ("P0 is the atmospheric pressure at sea level", 101325),
+    ("a constant value of 1.4 [7] used", 1.53865),
+    ("a constant value of 1.4 used", 1.38),  # close is not the same
+    ("the drag coefficient [4]", 4),  # a reference, not a value
+    ("an area in m2", 2),
+])
+def test_value_missing_from_quote(quote, value):
+    assert quote_has_value(quote, value) is False
+
+
+def test_zero_is_not_looked_for():
+    assert quote_has_value("the ball starts from rest", 0) is None
+
+
+def test_verify_reports_quotes_without_their_number():
+    spec = demo_spec()
+    assert verify_citations(spec, PDF).value_missing == 0
+    spec.parameters[1].default = 0.2  # the quote says 0.1
+    rep = verify_citations(spec, PDF)
+    assert rep.value_missing == 1 and spec.parameters[1].citation.check.value_in_quote is False
+    assert spec.assumptions[0].citation.check.value_in_quote is None

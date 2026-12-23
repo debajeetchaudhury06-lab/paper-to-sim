@@ -287,6 +287,27 @@ def _const(node: ast.AST) -> Optional[float]:
 # ---- the expression walker -----------------------------------------------------------------
 
 
+def _hidden_numbers(nodes: Iterable[ast.AST]) -> list[float]:
+    """Literals that look like physical constants: 288, 0.0065, 11000. Small whole numbers, simple
+    fractions (0.5, 1.5) and exponents are ordinary mathematics and are left out."""
+    out: list[float] = []
+
+    def walk(n: ast.AST) -> None:
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+            v = abs(float(n.value))
+            if not (v <= 12 and (v * 8).is_integer()) and v not in out:
+                out.append(v)
+        elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow):
+            walk(n.left)
+        else:
+            for c in ast.iter_child_nodes(n):
+                walk(c)
+
+    for n in nodes:
+        walk(n)
+    return out
+
+
 @dataclass
 class V:
     q: Any  # Quantity or None (unknown)
@@ -306,14 +327,26 @@ class Walker:
         self.unchecked = 0
         self.ratios: list[Any] = []  # term / expected, collected for inference
         self._seen: set[tuple[str, str]] = set()
+        self.hidden: dict[str, list[float]] = {}  # place -> numbers that seem to carry units
         # Initial profiles, boundary values and histories often hide a scale inside a number
         # (exp(-200*(x-0.3)**2) means a width of 0.07 length units). There a mismatch is a note.
         self.soft = False
 
     # -- bookkeeping
-    def issue(self, severity: str, where: str, message: str, suggestion: Optional[str] = None) -> None:
+    def issue(self, severity: str, where: str, message: str, suggestion: Optional[str] = None,
+              nodes: Iterable[ast.AST] = ()) -> None:
+        """nodes: the expressions behind a mismatch. If they contain numbers that look like physical
+        constants, the mismatch proves nothing (the number may carry the missing units), so it is
+        collected and reported once as "unnamed" instead."""
         if self.silent or (where, message) in self._seen or len(self.issues) >= MAX_ISSUES:
             return
+        if severity == "mismatch" and not self.soft:
+            numbers = _hidden_numbers(nodes)
+            if numbers:
+                self._seen.add((where, message))
+                self.unchecked += 1
+                self.hidden.setdefault(where, []).extend(n for n in numbers if n not in self.hidden.get(where, []))
+                return
         if self.soft and severity == "mismatch":
             severity = "note"
             message += (" Profiles like this often carry units inside their numbers (a width, an amplitude); "
@@ -330,7 +363,8 @@ class Walker:
             self.unchecked += 1
 
     # -- comparing two quantities that must agree
-    def compare(self, a: V, b: Any, where: str, a_text: str, b_text: str, purpose: str = "sum") -> None:
+    def compare(self, a: V, b: Any, where: str, a_text: str, b_text: str, purpose: str = "sum",
+                nodes: Iterable[ast.AST] = ()) -> None:
         """a is a term, b the units it must have. purpose 'sum' (added terms) or 'rhs' (required units)."""
         if a.q is None or b is None or not resolved(a.q) or not resolved(b):
             self.skip()
@@ -351,7 +385,7 @@ class Walker:
                 msg = f"'{a_text}' has units {fmt(a.q)}, but {b_text} needs {fmt(b)}."
             else:
                 msg = f"'{a_text}' has units {fmt(a.q)} but is added to '{b_text}' in {fmt(b)}; the dimensions differ."
-            self.issue("mismatch", where, msg, "Check this term and the declared units of the symbols in it.")
+            self.issue("mismatch", where, msg, "Check this term and the declared units of the symbols in it.", nodes)
             return
         if not scale_ok(a.q, b):
             f = factor(a.q, b)
@@ -418,7 +452,7 @@ class Walker:
         for n, v in vals:
             if n is rn:
                 continue
-            self.compare(v, rv.q, where, _short(n), _short(rn), "sum")
+            self.compare(v, rv.q, where, _short(n), _short(rn), "sum", (n, rn))
         return V(rv.q)
 
     def power(self, a: V, b: V, node: ast.BinOp, where: str) -> V:
@@ -458,7 +492,7 @@ class Walker:
                            "Divide by a reference value with the same units, e.g. log(N/K).")
                 return
             self.issue("mismatch", where, f"the argument of {fn}() is '{_short(node)}' with units {fmt(v.q)}; it "
-                       "must be dimensionless.")
+                       "must be dimensionless.", nodes=(node,))
             return
         scale = float(v.q.to("dimensionless").magnitude)
         if abs(scale - 1) > REL_TOL and fn != "log":
@@ -521,7 +555,7 @@ class Walker:
                         self.ratios.append(v.q / expected)
                     except Exception:
                         pass
-                self.compare(v, expected, where, _short(term), need, "rhs")
+                self.compare(v, expected, where, _short(term), need, "rhs", (term,))
         finally:
             self.soft = False
 
@@ -735,7 +769,7 @@ def _measured(w: Walker, spec: ModelSpec, vt: Any, T: Any, X: Any, lam: Any) -> 
 
 
 def _check_value(w: Walker, where: str, declared: str, measured: Any, expected: Optional[float],
-                 what: str, metric: Optional[str]) -> None:
+                 what: str, metric: Optional[str], expression: Optional[str] = None) -> None:
     if measured is None or not resolved(measured):
         w.skip()
         return
@@ -761,7 +795,8 @@ def _check_value(w: Walker, where: str, declared: str, measured: Any, expected: 
                 "differ by 2π.", "Use metric 'angular_frequency'.")
     if not same_dim(d, measured):
         w.issue("mismatch", where, f"the check measures {what} in {fmt(measured)}, but the paper's value is in "
-                f"{fmt(d)}; the dimensions differ.", "Check the metric, the expression, or the units of the check.")
+                f"{fmt(d)}; the dimensions differ.", "Check the metric, the expression, or the units of the check.",
+                [n for n in [_tree(expression) if expression else None] if n is not None])
         return
     if not scale_ok(d, measured):
         f = factor(d, measured)
@@ -848,17 +883,29 @@ def _check(spec: ModelSpec) -> UnitReport:
             continue
         what = vt.metric.value.replace("_", " ") if vt.metric else "it"
         _check_value(w, f"check '{vt.quantity}'", vt.units, meas, vt.expected_value, what,
-                     vt.metric.value if vt.metric else None)
+                     vt.metric.value if vt.metric else None, vt.expression)
     for tc in spec.threshold_checks:
         _check_value(w, f"threshold '{tc.quantity}'", tc.units, ctx.units.get(tc.parameter), tc.expected_value,
                      f"the parameter {tc.parameter}", None)
 
+    if w.hidden:
+        # One cause, one issue: fold in the "plain number" notes from the same places.
+        w.issues = [i for i in w.issues if not (i.where in w.hidden and "is a plain number next to" in i.message)]
+        numbers = list(dict.fromkeys(n for ns in w.hidden.values() for n in ns))
+        shown = ", ".join(f"{n:g}" for n in numbers[:8]) + (", ..." if len(numbers) > 8 else "")
+        info.append(UnitIssue(
+            severity="unnamed", where=", ".join(w.hidden),
+            message=f"The units here cannot be checked, because the numbers {shown} are written straight into the "
+            "expression and seem to carry units of their own. The equation may well be right.",
+            suggestion="Make each one a parameter with its units (for example T0 = 288 K). Then the check, and a "
+            "slider, can see it.",
+        ))
     issues = info + ctx.notes + w.issues
-    order = {"mismatch": 0, "conversion": 1, "note": 2, "info": 3}
+    order = {"mismatch": 0, "conversion": 1, "unnamed": 2, "note": 3, "info": 4}
     issues.sort(key=lambda i: order[i.severity])
     known_units = [q for q in ctx.units.values() if q is not None]
     all_dimless = bool(known_units) and all(is_dimless(q) for q in known_units) and (T is None or is_dimless(T))
-    bad = any(i.severity in ("mismatch", "conversion") for i in issues)
+    bad = any(i.severity in ("mismatch", "conversion", "unnamed") for i in issues)
     status = "warnings" if bad else ("ok" if w.checked else "unchecked")
     return UnitReport(
         status=status,
@@ -891,11 +938,14 @@ def summary(report: UnitReport) -> Optional[str]:
     """One line for extraction warnings, or None if nothing to flag."""
     n_mis = sum(1 for i in report.issues if i.severity == "mismatch")
     n_conv = sum(1 for i in report.issues if i.severity == "conversion")
-    if not (n_mis or n_conv):
+    unnamed = any(i.severity == "unnamed" for i in report.issues)
+    if not (n_mis or n_conv or unnamed):
         return None
     parts = []
     if n_mis:
         parts.append(f"{n_mis} dimension mismatch{'es' if n_mis > 1 else ''}")
     if n_conv:
         parts.append(f"{n_conv} missing unit conversion{'s' if n_conv > 1 else ''}")
+    if unnamed:
+        parts.append("numbers in the equations that need names and units")
     return "unit check: " + " and ".join(parts) + " (see Checks, Units)"

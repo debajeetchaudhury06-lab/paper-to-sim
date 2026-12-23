@@ -290,3 +290,33 @@ def test_units_demo_fixture_flags_three_conversions():
     spec = ModelSpec.model_validate_json(open("tests/fixtures/units_demo.spec.json").read())
     r = check_units(spec)
     assert len(sev(r, "conversion")) == 3 and r.time_units == "day"
+
+
+# ---- physical constants written as bare numbers (found on a real extraction) ---------------
+
+LAYERED = "(288 - 0.0065*h)*Heaviside(11000 - h) + 216.5*Heaviside(h - 11000)"
+
+
+def test_bare_physical_constants_give_one_unnamed_issue():
+    spec = ode([("h", "m"), ("v", "m/s")], [("k", "m/(s^2*K)", 1.0)], [("h", "-v"), ("v", f"k*({LAYERED})")],
+               time_units="s", targets=[{"quantity": "T", "expected_value": 288.0, "units": "K",
+                                         "expression": LAYERED, "metric": "max"}])
+    r = check_units(spec)
+    assert not sev(r, "mismatch") and not sev(r, "note") and len(sev(r, "unnamed")) == 1
+    issue = sev(r, "unnamed")[0]
+    assert "288" in issue.message and "0.0065" in issue.message and "dv/dt" in issue.where and "check 'T'" in issue.where
+    assert r.status == "warnings" and "need names and units" in summary(r)
+
+
+def test_named_constants_check_clean():
+    spec = ode([("h", "m"), ("v", "m/s")],
+               [("k", "m/(s^2*K)", 1.0), ("T0", "K", 288.0), ("lapse", "K/m", 0.0065), ("T1", "K", 216.5), ("h1", "m", 11000.0)],
+               [("h", "-v"), ("v", "k*((T0 - lapse*h)*Heaviside(h1 - h) + T1*Heaviside(h - h1))")], time_units="s")
+    r = check_units(spec)
+    assert r.status == "ok" and not r.issues
+
+
+def test_ordinary_numbers_do_not_excuse_a_mismatch():
+    spec = ode([("x", "m")], [("k", "1/s", 1.0)], [("x", "0.5*k + 2*k*x**2")], time_units="s")
+    r = check_units(spec)
+    assert len(sev(r, "mismatch")) == 2 and not sev(r, "unnamed")

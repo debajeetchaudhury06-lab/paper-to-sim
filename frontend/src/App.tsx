@@ -14,6 +14,7 @@ import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
 import type {
   ChatMessage,
+  Citation,
   CitationReport,
   ModelSpec,
   SanityResult,
@@ -34,11 +35,15 @@ function defaultsOf(spec: Pick<ModelSpec, 'parameters' | 'state_variables' | 'ti
   }
 }
 
-type RawSpec = ModelSpec & { validation_target?: ModelSpec['validation_targets'][number] | null }
+type RawSpec = ModelSpec & {
+  validation_target?: ModelSpec['validation_targets'][number] | null
+  /** Written by our own export when something was changed: the spec as it came from the paper. */
+  original?: RawSpec | null
+}
 
 /** Fill in fields that older saved specs do not have. */
 function normalizeSpec(raw: RawSpec): ModelSpec {
-  const { validation_target, ...s } = raw
+  const { validation_target, original: _original, ...s } = raw
   const targets = s.validation_targets ?? (validation_target ? [validation_target] : [])
   return {
     ...s,
@@ -73,17 +78,40 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
 }
 
 /** Accept a spec file that still has a ```json fence around it. */
-function parseSpecText(text: string): ModelSpec {
+function parseSpecText(text: string): { spec: ModelSpec; original: ModelSpec | null } {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/)
   const obj = JSON.parse(fenced ? fenced[1] : text)
   if (!obj || typeof obj !== 'object' || !('title' in obj) || !('confidence' in obj)) {
     throw new Error('This JSON does not look like a model spec (missing title or confidence).')
   }
-  return normalizeSpec(obj as RawSpec)
+  const raw = obj as RawSpec
+  return { spec: normalizeSpec(raw), original: raw.original ? normalizeSpec(raw.original) : null }
 }
 
 /** JSON of the spec without citations: they never change the simulation. */
 const modelJson = (s: object) => JSON.stringify(s, (k, v) => (k === 'citation' ? undefined : v))
+
+/**
+ * What goes in the exported file. Slider positions become the defaults, so a changed value must not
+ * keep a "verified" quote that states a different number: its check result is dropped. The paper's
+ * own spec travels along, so the file still knows (and can restore) every original value.
+ */
+function exportable(current: ModelSpec, original: ModelSpec | null): RawSpec {
+  if (!original || modelJson(current) === modelJson(original)) return current
+  const clean = <T extends { citation?: Citation | null }>(items: T[], from: T[], id: keyof T, value: keyof T) =>
+    items.map((x) => {
+      const was = from.find((y) => y[id] === x[id])
+      return x.citation && was && was[value] !== x[value] ? { ...x, citation: { ...x.citation, check: null } } : x
+    })
+  return {
+    ...current,
+    state_variables: clean(current.state_variables, original.state_variables, 'name', 'initial_value'),
+    parameters: clean(current.parameters, original.parameters, 'name', 'default'),
+    validation_targets: clean(current.validation_targets, original.validation_targets, 'quantity', 'expected_value'),
+    threshold_checks: clean(current.threshold_checks, original.threshold_checks, 'quantity', 'expected_value'),
+    original,
+  }
+}
 
 function slug(title: string): string {
   return (
@@ -140,11 +168,16 @@ export default function App() {
     })
   }, [])
 
-  const loadSpec = useCallback((raw: ModelSpec, src: SpecSource, paper?: { file: File; report: CitationReport | null }) => {
+  const loadSpec = useCallback((
+    raw: ModelSpec,
+    src: SpecSource,
+    paper?: { file: File; report: CitationReport | null },
+    original?: ModelSpec | null,
+  ) => {
     const s = normalizeSpec(raw as RawSpec)
     const d = defaultsOf(s)
     setSpec(s)
-    setOriginalSpec(s)
+    setOriginalSpec(original ?? s)
     setSource(src)
     replacePdf(paper?.file ?? null)
     setCiteReport(paper?.report ?? null)
@@ -188,7 +221,8 @@ export default function App() {
   const handleJson = async (file: File) => {
     setLoadError(null)
     try {
-      loadSpec(parseSpecText(await file.text()), { kind: 'json', fileName: file.name })
+      const { spec: s, original } = parseSpecText(await file.text())
+      loadSpec(s, { kind: 'json', fileName: file.name }, undefined, original)
     } catch (err) {
       setLoadError(`Could not read ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -379,13 +413,13 @@ export default function App() {
 
   const exportSpec = () => {
     if (!spec) return
-    const out: ModelSpec = {
+    const current: ModelSpec = {
       ...spec,
       parameters: spec.parameters.map((p) => ({ ...p, default: params[p.name] ?? p.default })),
       state_variables: spec.state_variables.map((s) => ({ ...s, initial_value: initial[s.name] ?? s.initial_value })),
       time_span: spec.time_span ? { ...spec.time_span, t_end: tEnd } : null,
     }
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(exportable(current, originalSpec), null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url

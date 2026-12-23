@@ -59,6 +59,10 @@ class CitationCheck(BaseModel):
     status: Literal["verified", "page_corrected", "not_found", "no_text_layer"]
     found_page: Optional[int] = Field(default=None, description="PDF page (1-based) where the quote was found")
     score: float = Field(default=0.0, ge=0, le=100, description="Match score, 100 = exact after normalising")
+    value_in_quote: Optional[bool] = Field(
+        default=None,
+        description="Does the quote contain the number it is cited for? None if there is no number to look for",
+    )
 
 
 class Citation(BaseModel):
@@ -115,6 +119,7 @@ class CitationReport(BaseModel):
     verified: int
     page_corrected: int
     not_found: int
+    value_missing: int = Field(default=0, description="Quotes that were found but do not contain the cited value")
 
 
 class StateVariable(BaseModel):
@@ -1213,9 +1218,9 @@ class Cobweb(BaseModel):
 
 
 class UnitIssue(BaseModel):
-    severity: Literal["mismatch", "conversion", "note", "info"] = Field(
+    severity: Literal["mismatch", "conversion", "unnamed", "note", "info"] = Field(
         description="mismatch: dimensions disagree; conversion: same dimension, different scale (a missing "
-        "factor); note: worth a look; info: what the checker assumed"
+        "factor); unnamed: cannot be checked because numbers in the equation seem to carry units; note: worth a look; info: what the checker assumed"
     )
     where: str
     message: str

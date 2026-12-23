@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
-import { citedPage, statusText, type CiteTarget } from '../citations'
+import { badgeStatus, citedPage, statusText, type CiteTarget } from '../citations'
 import { locateQuote, markItem, type MarkRanges } from '../lib/highlight'
 
 // Must be set in the module that renders <Document> (react-pdf docs). Vite bundles the
@@ -98,7 +98,7 @@ export default function PaperPane({ url, fileName, target, drawerOpen, onClose, 
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [])
 
-  const status = c.check?.status ?? 'unchecked'
+  const status = badgeStatus(c)
 
   return (
     <section className={`paper-pane${drawerOpen ? ' beside-drawer' : ''}`} aria-label="Paper">

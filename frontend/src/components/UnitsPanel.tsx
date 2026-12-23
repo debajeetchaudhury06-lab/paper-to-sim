@@ -13,6 +13,7 @@ interface Props {
 const LABEL: Record<UnitIssue['severity'], string> = {
   mismatch: 'dimension mismatch',
   conversion: 'missing conversion',
+  unnamed: 'unnamed constants',
   note: 'note',
   info: 'assumed',
 }
@@ -43,7 +44,7 @@ export default function UnitsPanel({ spec, report, params }: Props) {
 
   if (!report) return <p className="muted small">Units are checked with the first simulation.</p>
 
-  const main = report.issues.filter((i) => i.severity === 'mismatch' || i.severity === 'conversion')
+  const main = report.issues.filter((i) => ['mismatch', 'conversion', 'unnamed'].includes(i.severity))
   const notes = report.issues.filter((i) => i.severity === 'note')
   const info = report.issues.filter((i) => i.severity === 'info')
 

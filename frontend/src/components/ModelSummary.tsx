@@ -53,7 +53,8 @@ function CitationStatus({ spec, report, pdfName, attaching, onAttach }: {
       <p className="small">
         <strong>Citations:</strong> {report.verified} of {report.total} quotes found on the cited page
         {report.page_corrected > 0 && `, ${report.page_corrected} on a different page (corrected)`}
-        {report.not_found > 0 && `, ${report.not_found} not found in the PDF text`}. Click a badge to open {pdfName} there.
+        {report.not_found > 0 && `, ${report.not_found} not found in the PDF text`}
+        {!!report.value_missing && `, ${report.value_missing} found but without the number itself`}. Click a badge to open {pdfName} there.
       </p>
       {report.not_found > 0 && (
         <p className="muted small">
@@ -119,7 +120,10 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
         </p>
       )}
       {source.kind === 'pdf' &&
-        source.meta.warnings.map((w) => (
+        source.meta.warnings
+          // The live Units line above says the same, and follows edits.
+          .filter((w) => !w.startsWith('unit check:'))
+          .map((w) => (
           <p key={w} className="warning small">
             {w}
           </p>

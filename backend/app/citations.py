@@ -131,6 +131,60 @@ def locate(quote: str, claimed_page: int, text: PdfText) -> CitationCheck:
     return CitationCheck(status="not_found")
 
 
+# ---- does the quote contain the value? ----------------------------------------------------
+
+_REF_MARK = re.compile(r"\[\d+(?:\s*[,\-\u2013]\s*\d+)*\]")  # "[4]" is a reference, not a value
+_START = r"(?<![\w.])(?<![A-Za-z][-\u2212\u2013])"  # not the 2 of m2, the 0 of P0 or the 1 of s-1
+_PLAIN = re.compile(_START + r"\d+(?:\.\d+)?|" + _START + r"\.\d+")
+_GROUPED = re.compile(_START + r"\d{1,3}(?:[,\s]\s?\d{3})+(?!\d)(?:\.\d+)?")  # 40,000  40, 000  40 000
+_EXP = re.compile(_START + r"(\d+(?:\.\d+)?)\s*(?:[eE]|[\u00d7x*\u00b7]\s*10\s*\^?\s*\{?)\s*([-+\u2212\u2013]?)\s*(\d{1,3})")
+_RATIO = re.compile(_START + r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
+
+
+def quote_has_value(quote: str, value: float) -> Optional[bool]:
+    """Whether the number appears in the quote, in any of the usual ways of printing it.
+
+    Every plausible reading of the digits is tried, so the answer leans towards True. None for 0,
+    which papers nearly always state in words ("starts from rest").
+    """
+    if value == 0:
+        return None
+    text = _REF_MARK.sub(" ", unicodedata.normalize("NFKC", quote))
+    target = abs(value)
+    found: list[float] = []
+    for m in _GROUPED.finditer(text):
+        found.append(float(re.sub(r"[,\s]", "", m[0])))
+    for m in _EXP.finditer(text):
+        found.append(float(f"{m[1]}e{'-' if m[2] and m[2] != '+' else ''}{m[3]}"))
+    for m in _RATIO.finditer(text):
+        if float(m[2]):
+            found.append(float(m[1]) / float(m[2]))
+    for m in _PLAIN.finditer(text):
+        x = float(m[0])
+        found.append(x)
+        if text[m.end() :].lstrip().startswith("%"):
+            found.append(x / 100)
+        # A rounded print of the value counts from three digits on: 2.67 for 8/3.
+        decimals = len(m[0].partition(".")[2])
+        if len(m[0].replace(".", "").lstrip("0")) >= 3 and round(target, decimals) == x:
+            return True
+    return any(abs(x - target) <= 1e-6 * target for x in found)
+
+
+def iter_valued(spec: ModelSpec) -> Iterator[tuple[Citation, float]]:
+    """Citations that stand behind one number, with that number."""
+    for items, attr in (
+        (spec.state_variables, "initial_value"),
+        (spec.parameters, "default"),
+        (spec.validation_targets, "expected_value"),
+        (spec.threshold_checks, "expected_value"),
+    ):
+        for it in items:
+            v = getattr(it, attr)
+            if it.citation is not None and v is not None:
+                yield it.citation, float(v)
+
+
 def iter_citations(node: object) -> Iterator[Citation]:
     """Every Citation anywhere inside a spec, in document order."""
     if isinstance(node, Citation):
@@ -153,7 +207,14 @@ def verify_citations(spec: ModelSpec, pdf_bytes: bytes, text: Optional[PdfText] 
         c.check = locate(c.quote_snippet, c.page_number, text)
         if c.check.status in counts:
             counts[c.check.status] += 1
-    return CitationReport(pages=len(text.pages), text_layer=text.has_text, total=total, **counts)
+    missing = 0
+    for c, value in iter_valued(spec):
+        if c.check is not None and c.check.status in ("verified", "page_corrected"):
+            c.check.value_in_quote = quote_has_value(c.quote_snippet, value)
+            missing += c.check.value_in_quote is False
+    return CitationReport(
+        pages=len(text.pages), text_layer=text.has_text, total=total, value_missing=missing, **counts
+    )
 
 
 def clear_checks(spec: ModelSpec) -> None:
