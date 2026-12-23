@@ -1,0 +1,110 @@
+{
+  "title": "Quantum harmonic oscillator (built-in eigenvalue example, exact levels)",
+  "extractable": true,
+  "kind": "eigen",
+  "independent_var": "t",
+  "state_variables": [],
+  "parameters": [
+    {
+      "name": "w",
+      "description": "Oscillator frequency",
+      "units": "dimensionless (hbar = m = 1)",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 3.0
+    }
+  ],
+  "equations": [],
+  "eigen": {
+    "space_var": "x",
+    "function": "psi",
+    "eigenvalue_name": "E",
+    "x_min": -10,
+    "x_max": 10,
+    "A": [
+      {
+        "order": 2,
+        "coef": "-1/2"
+      },
+      {
+        "order": 0,
+        "coef": "w**2*x**2/2"
+      }
+    ],
+    "B": [
+      {
+        "order": 0,
+        "coef": "1"
+      }
+    ],
+    "left": {
+      "type": "dirichlet"
+    },
+    "right": {
+      "type": "dirichlet"
+    },
+    "n_grid": null,
+    "n_modes": 6,
+    "space_units": "dimensionless"
+  },
+  "time_span": null,
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "units",
+      "value": "hbar = m = 1",
+      "reason": "Energies come out in units of hbar w at w = 1",
+      "reviewed": false
+    },
+    {
+      "target": "domain",
+      "value": "x in [-10, 10] with psi = 0 at the ends",
+      "reason": "The low states are far smaller than 1e-20 there, so the walls do not shift them",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Ground-state energy E_0 = hbar w / 2",
+      "expected_value": 0.5,
+      "printed_value": "0.5000",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: E_n = hbar w (n + 1/2)",
+      "expression": null,
+      "metric": "eigenvalue",
+      "mode": 1,
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    },
+    {
+      "quantity": "Fifth level E_4 = 9/2 hbar w",
+      "expected_value": 4.5,
+      "printed_value": "4.5000",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: E_n = hbar w (n + 1/2)",
+      "expression": null,
+      "metric": "eigenvalue",
+      "mode": 5,
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. The potential is drawn with each state raised to its energy: equally spaced levels are the signature of a harmonic potential."
+  }
+}

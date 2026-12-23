@@ -10,7 +10,7 @@ the whitelist raises ParseError.
 from __future__ import annotations
 
 import ast
-from typing import Iterable
+from typing import Iterable, Optional
 
 import sympy as sp
 
@@ -63,11 +63,22 @@ _UNARYOPS = {
 }
 
 
-def parse_equation(text: str, symbols: dict[str, sp.Symbol], context: str = "") -> sp.Expr:
+def parse_equation(
+    text: str,
+    symbols: dict[str, sp.Symbol],
+    context: str = "",
+    lag_states: Optional[set[str]] = None,
+    lags: Optional[dict[sp.Symbol, tuple[str, sp.Expr]]] = None,
+) -> sp.Expr:
     """Turn one rhs string into a SymPy expression.
 
     `symbols` maps every allowed variable name (states, parameters, t) to its
     SymPy Symbol. Any other bare name is an error.
+
+    Delay equations: when `lag_states` is given, `lag(x, tau)` is allowed, where x
+    must be one of `lag_states` and tau an expression of parameters and numbers
+    only. Each distinct (x, tau) becomes a placeholder symbol, recorded in `lags`
+    as placeholder -> (x, tau); the solver fills it with x(t - tau).
     """
     where = f" in {context}" if context else ""
 
@@ -118,6 +129,8 @@ def parse_equation(text: str, symbols: dict[str, sp.Symbol], context: str = "") 
             if not isinstance(node.func, ast.Name):
                 raise ParseError(f"only plain function calls like sin(x) are allowed{where}")
             name = node.func.id
+            if name == "lag":
+                return build_lag(node)
             if name not in ALLOWED_FUNCS:
                 raise ParseError(f"function '{name}' is not allowed{where}")
             if node.keywords:
@@ -132,6 +145,25 @@ def parse_equation(text: str, symbols: dict[str, sp.Symbol], context: str = "") 
         # Attribute access, subscripts, lambdas, comprehensions, strings,
         # comparisons, etc. all land here.
         raise ParseError(f"'{type(node).__name__}' is not allowed in equations{where}")
+
+    def build_lag(node: ast.Call) -> sp.Expr:
+        if lag_states is None or lags is None:
+            raise ParseError(f"lag() is only allowed in delay equations (kind 'dde'){where}")
+        if node.keywords or len(node.args) != 2:
+            raise ParseError(f"lag() takes two arguments, lag(state, delay){where}")
+        target, delay_node = node.args
+        if not isinstance(target, ast.Name) or target.id not in lag_states:
+            raise ParseError(f"the first argument of lag() must be a state variable{where}")
+        delay = build(delay_node)
+        bad = {str(s_) for s_ in delay.free_symbols} & (set(lag_states) | {"t", "n"})
+        if bad:
+            raise ParseError(f"a delay must be constant (parameters and numbers only), got {sorted(bad)}{where}")
+        for ph, (st, d) in lags.items():
+            if st == target.id and sp.simplify(d - delay) == 0:
+                return ph
+        ph = sp.Symbol(f"lag{len(lags)}_{target.id}", real=True)
+        lags[ph] = (target.id, delay)
+        return ph
 
     try:
         expr = build(tree)

@@ -1,0 +1,130 @@
+{
+  "title": "Mackey-Glass equation (built-in delay example: Hopf threshold and chaos)",
+  "extractable": true,
+  "kind": "dde",
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "Blood cell concentration (scaled)",
+      "units": "dimensionless",
+      "initial_value": 1.2
+    }
+  ],
+  "parameters": [
+    {
+      "name": "beta",
+      "description": "Production rate",
+      "units": "1/day",
+      "default": 0.2,
+      "min": 0.05,
+      "max": 0.5
+    },
+    {
+      "name": "gamma",
+      "description": "Decay rate",
+      "units": "1/day",
+      "default": 0.1,
+      "min": 0.02,
+      "max": 0.3
+    },
+    {
+      "name": "n",
+      "description": "Hill exponent",
+      "units": "dimensionless",
+      "default": 10.0,
+      "min": 1.0,
+      "max": 20.0
+    },
+    {
+      "name": "tau",
+      "description": "Production delay",
+      "units": "days",
+      "default": 17.0,
+      "min": 1.0,
+      "max": 30.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "beta*lag(x, tau)/(1 + lag(x, tau)**n) - gamma*x"
+    }
+  ],
+  "history": [],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 600,
+    "n_points": 3000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "history",
+      "value": "x(t) = x(0) = 1.2 for t <= 0",
+      "reason": "Common choice in the literature for tau = 17",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Equilibrium x* = (beta/gamma - 1)^(1/n)",
+      "expected_value": 1.0,
+      "printed_value": "1.000",
+      "units": "",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact for beta/gamma = 2",
+      "expression": "x",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    }
+  ],
+  "threshold_checks": [
+    {
+      "quantity": "Onset of oscillations (Hopf bifurcation): small oscillations about x* = 1 start to grow",
+      "parameter": "tau",
+      "search_range": [
+        2.0,
+        8.0
+      ],
+      "measure": {
+        "metric": "growth_rate",
+        "expression": "x - 1",
+        "t_window": [
+          0,
+          800
+        ]
+      },
+      "crosses": 0.0,
+      "direction": "rising",
+      "t_end": 800,
+      "samples": 24,
+      "expected_value": 4.7082,
+      "printed_value": "4.7082",
+      "units": "days",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "from the linearised equation: lambda = -gamma + f'(1) e^(-lambda tau), f'(1) = beta(2 - n)/4 = -0.4, so omega = 0.3873 and tau = 4.7082. Started 0.01% off x* so the measured growth is the linear one (with n = 10, a 1% offset already shifts it by 0.1%).",
+      "initial": {
+        "x": 1.0001
+      }
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [
+    "x"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec (Mackey and Glass 1977, Science 197, 287). tau = 17 is the classic chaotic setting; lower tau to see a limit cycle, period doubling, and below 4.71 a steady state."
+  },
+  "time_units": "day"
+}

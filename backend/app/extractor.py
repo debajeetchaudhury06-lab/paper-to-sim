@@ -14,6 +14,9 @@ Flow:
    gets one chance to fix it (MAX_ATTEMPTS total).
 5. A short smoke-test solve runs on the final spec. A failure there becomes a
    warning, not a retry, because a model that blows up may be correct physics.
+6. Every source citation (page, label, quote) is looked up in the PDF's own
+   text (citations.py). A citation that is not found is flagged, never
+   retried: it says how far to trust that item, not whether the model runs.
 """
 
 from __future__ import annotations
@@ -27,10 +30,13 @@ from typing import Any, Optional
 import anthropic
 from pydantic import ValidationError
 
+from .citations import clear_checks, verify_citations
 from .parser import ParseError
 from .prompts import NO_TOOL_PROMPT, SYSTEM_PROMPT, TOOL_DESCRIPTION, TOOL_NAME, USER_PROMPT, repair_prompt
-from .schemas import ModelSpec
+from .schemas import CitationReport, ModelSpec
 from .solver import SimulationError, compile_spec, simulate
+from .units import check_units
+from .units import summary as unit_summary
 
 MAX_ATTEMPTS = 3  # first try + up to two repairs (bad spec or no tool call)
 MAX_PDF_BYTES = 20 * 1024 * 1024  # base64 adds ~33%, API request limit is 32 MB
@@ -58,6 +64,7 @@ class ExtractionResult:
     output_tokens: int = 0
     warnings: list[str] = field(default_factory=list)
     attempt_errors: list[str] = field(default_factory=list)
+    citations: Optional[CitationReport] = None
 
 
 def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
@@ -83,11 +90,25 @@ def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
     return walk(schema)
 
 
+def _strip_app_only(node: Any) -> Any:
+    """Remove fields marked x-app-only (e.g. citation.check) so Claude never sees or fills them."""
+    if isinstance(node, dict):
+        props = node.get("properties")
+        if isinstance(props, dict):
+            node["properties"] = {k: v for k, v in props.items() if not (isinstance(v, dict) and v.get("x-app-only"))}
+            if "required" in node:
+                node["required"] = [r for r in node["required"] if r in node["properties"]]
+        return {k: _strip_app_only(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_strip_app_only(v) for v in node]
+    return node
+
+
 def tool_definition() -> dict[str, Any]:
     return {
         "name": TOOL_NAME,
         "description": TOOL_DESCRIPTION,
-        "input_schema": _inline_refs(ModelSpec.model_json_schema()),
+        "input_schema": _strip_app_only(_inline_refs(ModelSpec.model_json_schema())),
     }
 
 
@@ -108,6 +129,8 @@ def _check_spec(raw: dict[str, Any]) -> ModelSpec:
                 from .pde import _compile as compile_pde
 
                 compile_pde(spec)
+            elif spec.kind == "eigen":
+                pass  # coefficients were parsed by the schema; the solve below exercises the rest
             else:
                 compile_spec(spec)
         except ParseError as exc:
@@ -121,11 +144,16 @@ def _check_spec(raw: dict[str, Any]) -> ModelSpec:
 def _smoke_test(spec: ModelSpec) -> list[str]:
     if not spec.extractable:
         return []
+    out = []
+    # Unit problems are warnings, never a repair retry: labels are often loose while the model is right.
+    line = unit_summary(check_units(spec))
+    if line:
+        out.append(line)
     try:
         simulate(spec, n_points=50)
     except SimulationError as exc:
-        return [f"test simulation with default values failed: {exc}"]
-    return []
+        out.append(f"test simulation with default values failed: {exc}")
+    return out
 
 
 def _api_error_detail(exc: anthropic.APIStatusError) -> str:
@@ -153,6 +181,19 @@ def check_spec_json(raw: dict[str, Any]) -> tuple[ModelSpec, list[str]]:
     """
     spec = _check_spec(raw)
     return spec, _smoke_test(spec)
+
+
+def citation_warnings(report: CitationReport) -> list[str]:
+    if report.total == 0:
+        return []
+    if not report.text_layer:
+        return ["the PDF has no text layer (scanned?), so citations could not be checked against it"]
+    if report.not_found:
+        return [
+            f"{report.not_found} of {report.total} citations were not found in the PDF text "
+            "(quoted from an equation or figure, or not verbatim); check those items by hand"
+        ]
+    return []
 
 
 def _find_tool_use(response: Any) -> Any:
@@ -255,14 +296,17 @@ def extract_spec(
             )
             continue
 
+        clear_checks(spec)
+        report = verify_citations(spec, pdf_bytes)
         return ExtractionResult(
             spec=spec,
             attempts=attempt,
             model=model,
             input_tokens=in_tok,
             output_tokens=out_tok,
-            warnings=_smoke_test(spec),
+            warnings=_smoke_test(spec) + citation_warnings(report),
             attempt_errors=errors,
+            citations=report,
         )
 
     raise ExtractionError(f"could not get a valid spec after {MAX_ATTEMPTS} attempts", errors)

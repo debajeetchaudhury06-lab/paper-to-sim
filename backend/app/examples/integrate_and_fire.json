@@ -162,5 +162,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. Lower RI below 15 mV and the neuron stops firing: the resting point E_L + RI is then below threshold."
-  }
+  },
+  "time_units": "ms"
 }

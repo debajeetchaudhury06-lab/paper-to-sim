@@ -29,7 +29,8 @@
         "field": "u",
         "rhs": "k*u_xx"
       }
-    ]
+    ],
+    "space_units": "length"
   },
   "parameters": [
     {
@@ -181,5 +182,6 @@
   "nonnegative": [
     "u"
   ],
-  "conserved": []
+  "conserved": [],
+  "time_units": "time"
 }

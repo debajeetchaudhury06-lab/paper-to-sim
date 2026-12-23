@@ -1,8 +1,68 @@
-import type { ModelSpec, SpecSource } from '../types'
+import { hasCitations, useCitations } from '../citations'
+import { fmt } from '../format'
+import type { CitationReport, ModelSpec, SpecSource, UnitReport } from '../types'
+import CitationBadge from './CitationBadge'
+import { unitsHeadline } from '../lib/units'
 
 interface Props {
   spec: ModelSpec
   source: SpecSource
+  citeReport: CitationReport | null
+  units: UnitReport | null
+  onShowUnits: () => void
+  pdfName: string | null
+  attaching: boolean
+  onAttach: () => void
+}
+
+/** How many citations were found in the PDF, and the button to attach one if there is none. */
+function CitationStatus({ spec, report, pdfName, attaching, onAttach }: {
+  spec: ModelSpec
+  report: CitationReport | null
+  pdfName: string | null
+  attaching: boolean
+  onAttach: () => void
+}) {
+  if (!hasCitations(spec)) return null
+  if (!pdfName) {
+    return (
+      <div className="cite-status">
+        <p className="small">
+          Every value carries a source citation (page, label, quote). Attach the paper to check the quotes against its
+          text and open each one at its page.
+        </p>
+        <button disabled={attaching} onClick={onAttach}>
+          {attaching ? 'Checking citations…' : 'Attach the paper PDF'}
+        </button>
+      </div>
+    )
+  }
+  if (!report) return null
+  if (!report.text_layer) {
+    return (
+      <div className="cite-status">
+        <p className="warning small">
+          {pdfName} has no text layer (probably a scan), so none of the {report.total} citations could be checked.
+          The badges still open the cited page.
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div className="cite-status">
+      <p className="small">
+        <strong>Citations:</strong> {report.verified} of {report.total} quotes found on the cited page
+        {report.page_corrected > 0 && `, ${report.page_corrected} on a different page (corrected)`}
+        {report.not_found > 0 && `, ${report.not_found} not found in the PDF text`}. Click a badge to open {pdfName} there.
+      </p>
+      {report.not_found > 0 && (
+        <p className="muted small">
+          A quote that is not found was copied from an equation or figure, or not word for word. It is not proof that
+          the value is wrong, only that the app could not confirm it.
+        </p>
+      )}
+    </div>
+  )
 }
 
 function sourceLabel(source: SpecSource): string {
@@ -17,8 +77,13 @@ function sourceLabel(source: SpecSource): string {
 }
 
 /** Drawer "Overview" tab: where the model came from and what it is. */
-export default function ModelSummary({ spec, source }: Props) {
+export default function ModelSummary({ spec, source, citeReport, units, onShowUnits, pdfName, attaching, onAttach }: Props) {
   const tv = spec.independent_var
+  const { original } = useCitations()
+  const origParam = (name: string) => original?.parameters.find((p) => p.name === name)?.default
+  const origInit = (name: string) => original?.state_variables.find((s) => s.name === name)?.initial_value
+  const origProfile = (name: string) => original?.pde?.fields.find((g) => g.name === name)?.initial
+  const diff = (a: number | undefined, b: number) => (a !== undefined && a !== b ? fmt(a) : null)
 
   return (
     <div className="drawer-section">
@@ -43,6 +108,15 @@ export default function ModelSummary({ spec, source }: Props) {
             ))}
           </ol>
         </details>
+      )}
+      <CitationStatus spec={spec} report={citeReport} pdfName={pdfName} attaching={attaching} onAttach={onAttach} />
+      {spec.extractable && units && (
+        <p className={`small units-line ${units.status === 'warnings' ? 'warning' : 'muted'}`}>
+          Units: {unitsHeadline(units)}.{' '}
+          <button className="link" onClick={onShowUnits}>
+            details
+          </button>
+        </p>
       )}
       {source.kind === 'pdf' &&
         source.meta.warnings.map((w) => (
@@ -81,6 +155,13 @@ export default function ModelSummary({ spec, source }: Props) {
                     <div className="mono small">
                       {f.name}({spec.pde!.space_var}, 0) = {f.initial}
                     </div>
+                    <div className="cite-line">
+                      <CitationBadge
+                        citation={f.citation}
+                        title={`Initial profile of ${f.name}`}
+                        paperValue={origProfile(f.name) !== undefined && origProfile(f.name) !== f.initial ? origProfile(f.name) : null}
+                      />
+                    </div>
                     <div className="small muted">
                       left: {f.left.type}
                       {f.left.type !== 'periodic' && ` = ${f.left.value}`} · right: {f.right.type}
@@ -94,6 +175,10 @@ export default function ModelSummary({ spec, source }: Props) {
                   <td className="mono">{p.name}</td>
                   <td>
                     {p.description} <span className="muted">{p.units}</span>
+                    <div className="cite-line">
+                      <span className="mono small">= {fmt(p.default)}</span>
+                      <CitationBadge citation={p.citation} title={`Parameter ${p.name}`} paperValue={diff(origParam(p.name), p.default)} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -119,7 +204,8 @@ export default function ModelSummary({ spec, source }: Props) {
               </p>
             </>
           )}
-          <h3>{spec.kind === 'hamiltonian' ? 'Equations of motion (derived)' : 'Equations'}</h3>
+          {spec.kind === 'eigen' && spec.eigen && <EigenSummary spec={spec} />}
+          {spec.kind !== 'eigen' && <h3>{spec.kind === 'hamiltonian' ? 'Equations of motion (derived)' : 'Equations'}</h3>}
           <div className="equations">
             {spec.equations.map((e) => (
               <div key={e.state} className="eq">
@@ -130,6 +216,46 @@ export default function ModelSummary({ spec, source }: Props) {
             ))}
           </div>
 
+          {spec.kind === 'dde' && (
+            <>
+              <p className="muted small">
+                <span className="mono">lag(x, τ)</span> is x at time t − τ. Solved by the method of steps: in pieces
+                no longer than the shortest delay, so every delayed value is already known.
+              </p>
+              <h3>History (before t = {spec.time_span?.t_start ?? 0})</h3>
+              <div className="equations">
+                {spec.state_variables.map((sv) => {
+                  const h = spec.history.find((x) => x.state === sv.name)
+                  return (
+                    <div key={sv.name} className="eq">
+                      <span className="eq-lhs">{sv.name}(t)</span>
+                      <span className="eq-eq">=</span>
+                      <span className="eq-rhs">{h ? h.rhs : `${sv.initial_value} (its initial value)`}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+          {spec.kind === 'sde' && (
+            <>
+              <h3>Noise (Itô, an independent Wiener process per term)</h3>
+              <div className="equations">
+                {spec.noise.map((z) => (
+                  <div key={z.state} className="eq">
+                    <span className="eq-lhs">d{z.state}</span>
+                    <span className="eq-eq">+=</span>
+                    <span className="eq-rhs">{z.rhs} · dW</span>
+                  </div>
+                ))}
+              </div>
+              <p className="muted small">
+                The equations above are the drift. {spec.ensemble?.paths ?? 500} paths with seed{' '}
+                {spec.ensemble?.seed ?? 1}, solved with the Milstein scheme. The seed is fixed, so moving a slider
+                reuses the same noise and the curves change smoothly.
+              </p>
+            </>
+          )}
           {spec.events.length > 0 && (
             <>
               <h3>Events</h3>
@@ -161,14 +287,38 @@ export default function ModelSummary({ spec, source }: Props) {
               {spec.state_variables.map((s) => (
                 <tr key={s.name}>
                   <td className="mono">{s.name}</td>
-                  <td>{s.description}</td>
+                  <td>
+                    {s.description}
+                    {spec.kind !== 'eigen' && (
+                      <div className="cite-line">
+                        <span className="mono small">
+                          {s.name}({spec.time_span?.t_start ?? 0}) = {fmt(s.initial_value)}
+                        </span>
+                        <CitationBadge
+                          citation={s.citation}
+                          title={`Initial value of ${s.name}`}
+                          paperValue={diff(origInit(s.name), s.initial_value)}
+                        />
+                      </div>
+                    )}
+                  </td>
                   <td className="muted">{s.units}</td>
                 </tr>
               ))}
               {spec.parameters.map((p) => (
                 <tr key={p.name}>
                   <td className="mono">{p.name}</td>
-                  <td>{p.description}</td>
+                  <td>
+                    {p.description}
+                    <div className="cite-line">
+                      <span className="mono small">= {fmt(p.default)}</span>
+                      <CitationBadge
+                        citation={p.citation}
+                        title={`Parameter ${p.name}`}
+                        paperValue={diff(origParam(p.name), p.default)}
+                      />
+                    </div>
+                  </td>
                   <td className="muted">{p.units}</td>
                 </tr>
               ))}
@@ -182,5 +332,45 @@ export default function ModelSummary({ spec, source }: Props) {
       <h3>Confidence: {spec.confidence.level}</h3>
       <p className="small">{spec.confidence.note}</p>
     </div>
+  )
+}
+
+const SUPERS = ['', '′', '″', '‴', '⁗']
+
+function terms(list: { order: number; coef: string }[], fn: string) {
+  return list.map((t) => `${t.coef === '1' ? '' : `(${t.coef}) `}${fn}${SUPERS[t.order] ?? `⁽${t.order}⁾`}`).join(' + ')
+}
+
+const BC_TEXT: Record<string, string> = {
+  dirichlet: 'fixed (value 0)',
+  neumann: 'free slope (derivative 0)',
+  periodic: 'periodic',
+  pinned: 'pinned (value and 2nd derivative 0)',
+  clamped: 'clamped (value and slope 0)',
+  free: 'free (2nd and 3rd derivatives 0)',
+}
+
+/** The eigenproblem as an equation, with its boundary conditions and solver settings. */
+function EigenSummary({ spec }: { spec: ModelSpec }) {
+  const e = spec.eigen!
+  const order = Math.max(...[...e.A, ...e.B].map((t) => t.order))
+  return (
+    <>
+      <h3>Eigenvalue problem</h3>
+      <div className="equations">
+        <div className="eq">
+          <span className="eq-rhs">{terms(e.A, e.function)}</span>
+          <span className="eq-eq">=</span>
+          <span className="eq-rhs">
+            {e.eigenvalue_name} · [{terms(e.B, e.function)}]
+          </span>
+        </div>
+      </div>
+      <p className="muted small">
+        On {e.space_var} ∈ [{e.x_min}, {e.x_max}]. Left end: {BC_TEXT[e.left.type] ?? e.left.type}. Right end:{' '}
+        {BC_TEXT[e.right.type] ?? e.right.type}. Solved by Chebyshev collocation with {e.n_grid ?? (order === 4 ? 32 : 160)}{' '}
+        points; the {e.n_modes} lowest eigenvalues are reported.
+      </p>
+    </>
   )
 }

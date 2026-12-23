@@ -47,11 +47,84 @@ def _check_identifier(name: str) -> str:
     return name
 
 
+# ---- source citations (v3.6) ---------------------------------------------------------
+
+MAX_QUOTE = 300
+APP_ONLY = {"x-app-only": True}  # fields the app fills in; stripped from Claude's tool schema
+
+
+class CitationCheck(BaseModel):
+    """Result of looking the quote up in the PDF's own text. Set by the app, never by Claude."""
+
+    status: Literal["verified", "page_corrected", "not_found", "no_text_layer"]
+    found_page: Optional[int] = Field(default=None, description="PDF page (1-based) where the quote was found")
+    score: float = Field(default=0.0, ge=0, le=100, description="Match score, 100 = exact after normalising")
+
+
+class Citation(BaseModel):
+    page_number: int = Field(
+        ge=1,
+        le=2000,
+        description="Page of the PDF FILE, counting the first page of the file as 1. NOT the page number "
+        "printed by the journal (a paper printed as pp. 347-360 starts at page_number 1).",
+    )
+    location_label: Optional[str] = Field(
+        default=None,
+        max_length=60,
+        description="Where on that page, as the paper labels it: 'Eq. (4)', 'Table 2', 'Fig. 1b', "
+        "'Sec. 3.1'. Null if there is no label.",
+    )
+    quote_snippet: str = Field(
+        min_length=1,
+        max_length=MAX_QUOTE,
+        description="Exact words copied from the paper's running text on that page, 5 to 30 words, so the "
+        "app can find and highlight them. Copy the sentence that states or introduces the item, not the "
+        "symbols of an equation (math does not survive PDF text extraction). Never paraphrase.",
+    )
+    check: Optional[CitationCheck] = Field(default=None, json_schema_extra=APP_ONLY)
+
+    @field_validator("quote_snippet")
+    @classmethod
+    def _quote(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("quote_snippet is empty")
+        return v
+
+    @field_validator("location_label")
+    @classmethod
+    def _label(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+CITATION_DESC = (
+    "Where in the paper this comes from. Null if the paper does not state it (then it must be "
+    "listed in assumptions)."
+)
+
+
+class CitationReport(BaseModel):
+    """Summary of how many citations were found in the PDF text."""
+
+    pages: int
+    text_layer: bool = Field(description="False if the PDF has (almost) no extractable text, e.g. a scan")
+    total: int
+    verified: int
+    page_corrected: int
+    not_found: int
+
+
 class StateVariable(BaseModel):
     name: str
     description: str = ""
     units: str = ""
     initial_value: float
+    citation: Optional[Citation] = Field(
+        default=None, description="Where the paper states the initial value. " + CITATION_DESC
+    )
 
     @field_validator("name")
     @classmethod
@@ -66,6 +139,9 @@ class Parameter(BaseModel):
     default: float
     min: float
     max: float
+    citation: Optional[Citation] = Field(
+        default=None, description="Where the paper gives the default value. " + CITATION_DESC
+    )
 
     @field_validator("name")
     @classmethod
@@ -130,6 +206,11 @@ class Assumption(BaseModel):
     reviewed: bool = Field(
         default=False, description="Set by the user in the app after checking it. Always false when extracting."
     )
+    citation: Optional[Citation] = Field(
+        default=None,
+        description="The passage the assumption fills in or is based on (e.g. where the paper says 'initially "
+        "almost everyone is susceptible' without a number). Null if no passage in the paper bears on it.",
+    )
 
 
 class ValidationMetric(str, Enum):
@@ -154,6 +235,7 @@ class ValidationMetric(str, Enum):
     front_speed = "front_speed"
     lyapunov = "lyapunov"
     orbit_period = "orbit_period"
+    eigenvalue = "eigenvalue"
     event_count = "event_count"
     event_rate = "event_rate"
     mean_event_interval = "mean_event_interval"
@@ -217,6 +299,20 @@ class ValidationTarget(BaseModel):
     event: Optional[str] = Field(
         default=None, description="Event metrics (event_count, event_rate, ...): the name of the event to measure"
     )
+    mode: Optional[int] = Field(
+        default=None, ge=1, le=30,
+        description="Eigenvalue checks: which mode, 1 = lowest eigenvalue. expression may use lam (that mode's "
+        "eigenvalue) and parameters, e.g. 'sqrt(lam)' for an angular frequency; default 'lam'",
+    )
+    statistic: Optional[Literal["mean", "variance", "std"]] = Field(
+        default=None,
+        description="Stochastic models only: the ensemble statistic of the expression (across paths, at each time) "
+        "that the metric is applied to. Default mean.",
+    )
+
+    citation: Optional[Citation] = Field(
+        default=None, description="Where the paper prints the expected value. Required when the value is from the paper."
+    )
 
     @model_validator(mode="after")
     def _at_time(self) -> "ValidationTarget":
@@ -249,6 +345,8 @@ class SweepMeasure(BaseModel):
     at_x: Optional[float] = None
     t_window: Optional[list[float]] = None
     level: Optional[float] = None
+    statistic: Optional[Literal["mean", "variance", "std"]] = None
+    mode: Optional[int] = Field(default=None, ge=1, le=30)
 
     @model_validator(mode="after")
     def _ok(self) -> "SweepMeasure":
@@ -288,6 +386,11 @@ class ThresholdCheck(BaseModel):
     t_end: Optional[float] = Field(
         default=None, description="Optional longer run for each point (slow transients near a threshold)"
     )
+    initial: dict[str, float] = Field(
+        default_factory=dict,
+        description="Optional initial values for the search runs, e.g. just off the equilibrium so that growth_rate "
+        "measures the linear growth or decay (its sign flips exactly at a Hopf point)",
+    )
     samples: int = Field(
         default=24, ge=8, le=200,
         description="Points in the first pass over search_range. Raise it (and narrow the range) when the measure "
@@ -299,6 +402,7 @@ class ThresholdCheck(BaseModel):
     tolerance: Optional[float] = Field(default=None, ge=0, description="Relative tolerance on the threshold")
     tolerance_reason: Optional[str] = None
     location_in_paper: str = ""
+    citation: Optional[Citation] = Field(default=None, description="Where the paper prints the threshold value")
 
     @model_validator(mode="after")
     def _ok(self) -> "ThresholdCheck":
@@ -339,6 +443,9 @@ class ReferenceCurve(BaseModel):
         description="Tables only: allowed RMS difference as a fraction of the table's value range (default 0.02)",
     )
     source: str = Field(description="Where in the paper, e.g. 'Fig. 3' or 'eq. 31'")
+    citation: Optional[Citation] = Field(
+        default=None, description="The figure caption, table caption or sentence the curve comes from"
+    )
 
     @field_validator("points")
     @classmethod
@@ -359,6 +466,66 @@ class ConservedQuantity(BaseModel):
         "insulated ends)."
     )
     tolerance: float = Field(default=1e-4, ge=0, description="Allowed relative drift")
+
+
+class OperatorTerm(BaseModel):
+    order: int = Field(ge=0, le=4, description="Derivative order k of y")
+    coef: str = Field(description="Coefficient of d^k y / dx^k: an expression of the space variable and parameters")
+
+
+class EigenBC(BaseModel):
+    type: Literal["dirichlet", "neumann", "periodic", "pinned", "clamped", "free"] = Field(
+        description="2nd order: dirichlet (y = 0), neumann (dy/dx = 0), periodic. 4th order (beams): pinned "
+        "(y and its 2nd derivative zero), clamped (y and its slope zero), free (2nd and 3rd derivatives zero)."
+    )
+
+
+class EigenSpec(BaseModel):
+    """Linear eigenproblem sum_k A_k(x) y^(k) = lam * sum_k B_k(x) y^(k) on [x_min, x_max]."""
+
+    space_var: str = "x"
+    space_units: Optional[str] = Field(
+        default=None, max_length=60, description="Units of the space variable, e.g. 'm', or 'dimensionless' in natural units"
+    )
+    function: str = Field(default="y", description="Name of the eigenfunction, e.g. psi or y")
+    eigenvalue_name: str = Field(default="lam", description="Name of the eigenvalue in the paper, e.g. E, omega2 or P")
+    x_min: float
+    x_max: float
+    A: list[OperatorTerm] = Field(
+        min_length=1, description="Left operator terms, e.g. [{order 2, coef '-1/2'}, {order 0, coef 'V(x)'}]"
+    )
+    B: list[OperatorTerm] = Field(
+        default_factory=lambda: [OperatorTerm(order=0, coef="1")],
+        description="Right operator terms (the weight); default y itself",
+    )
+    left: EigenBC
+    right: EigenBC
+    n_grid: Optional[int] = Field(
+        default=None, ge=16, le=400,
+        description="Chebyshev points. Default 160 for 2nd-order problems, 32 for 4th-order ones (at most 64: the "
+        "4th-derivative matrix grows like N^8, so more points add rounding error instead of accuracy)",
+    )
+    n_modes: int = Field(default=6, ge=1, le=30, description="How many of the lowest eigenvalues to report")
+
+    def order(self) -> int:
+        return max(t.order for t in [*self.A, *self.B])
+
+    def points(self) -> int:
+        return self.n_grid or (32 if self.order() == 4 else 160)
+
+
+class StateExpr(BaseModel):
+    state: str
+    rhs: str
+
+
+class Ensemble(BaseModel):
+    paths: int = Field(default=500, ge=10, le=2000, description="Number of independent sample paths")
+    seed: int = Field(default=1, ge=0, description="Random seed: the same seed gives the same paths")
+    substeps: int = Field(default=10, ge=1, le=200, description="Solver steps per saved time point")
+
+
+MAX_SDE_WORK = 30_000_000  # paths x steps x states
 
 
 class Reset(BaseModel):
@@ -434,6 +601,9 @@ class PDEField(BaseModel):
     description: str = ""
     units: str = ""
     initial: str = Field(description="Initial profile as an expression in the space variable and parameters")
+    citation: Optional[Citation] = Field(
+        default=None, description="Where the paper states the initial profile. " + CITATION_DESC
+    )
     left: BoundaryCondition
     right: BoundaryCondition
 
@@ -468,6 +638,9 @@ class PDEEquation(BaseModel):
 
 class PDESpec(BaseModel):
     space_var: str = "x"
+    space_units: Optional[str] = Field(
+        default=None, max_length=60, description="Units of the space variable, e.g. 'm', 'cm', or 'dimensionless'"
+    )
     x_min: float
     x_max: float
     n_grid: int = Field(default=101, ge=11, le=MAX_GRID, description="Grid points in space (101 is usually plenty)")
@@ -496,15 +669,28 @@ class ModelSpec(BaseModel):
     title: str
     extractable: bool = True
     not_extractable_reason: Optional[str] = None
-    kind: Literal["ode", "pde1d", "map", "hamiltonian"] = Field(
+    kind: Literal["ode", "pde1d", "map", "hamiltonian", "dde", "sde", "eigen"] = Field(
         default="ode",
         description="'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space "
         "dimension plus time (use pde; leave state_variables and equations empty), 'map' for a discrete map "
         "x[n+1] = f(x[n]) (use state_variables + equations, where each rhs is the NEXT value of that state; "
         "time_span.t_end is the number of iterations), 'hamiltonian' for a conservative system given by its "
         "Hamiltonian (fill hamiltonian and state_variables with every q and p; leave equations empty, they are "
-        "derived from H)",
+        "derived from H), 'dde' for delay differential equations (equations may use lag(state, delay); give "
+        "history), 'sde' for stochastic differential equations (equations are the drift; give noise and ensemble), "
+        "'eigen' for a linear eigenvalue problem in x (fill eigen)",
     )
+    history: list[StateExpr] = Field(
+        default_factory=list,
+        description="kind 'dde': the state before t_start as an expression of t, per state. A state not listed is "
+        "held at its initial value.",
+    )
+    noise: list[StateExpr] = Field(
+        default_factory=list,
+        description="kind 'sde': the noise coefficient g in dX = f dt + g dW for each noisy state (Ito, an "
+        "independent Wiener process per state). States not listed have no noise.",
+    )
+    ensemble: Optional[Ensemble] = Field(default=None, description="kind 'sde': number of paths, seed, substeps")
     hamiltonian: Optional[HamiltonianSpec] = None
     events: list[Event] = Field(
         default_factory=list,
@@ -513,7 +699,18 @@ class ModelSpec(BaseModel):
         "when its condition crosses zero and can reset states.",
     )
     pde: Optional[PDESpec] = None
+    eigen: Optional[EigenSpec] = Field(
+        default=None,
+        description="kind 'eigen': a linear eigenproblem (energy levels, vibration modes, buckling loads). Leave "
+        "state_variables and equations empty.",
+    )
     independent_var: str = "t"
+    time_units: Optional[str] = Field(
+        default=None,
+        max_length=60,
+        description="Units of the independent variable, e.g. 's', 'day', 'ms', or 'dimensionless' for a "
+        "nondimensionalised model. Leave null for maps (time is the iteration count) and eigenvalue problems.",
+    )
     state_variables: list[StateVariable] = Field(default_factory=list)
     parameters: list[Parameter] = Field(default_factory=list)
     equations: list[Equation] = Field(default_factory=list)
@@ -577,12 +774,21 @@ class ModelSpec(BaseModel):
             return self
         self._check_thresholds()
 
+        if self.kind == "eigen":
+            return self._check_eigen()  # no time: an eigenproblem in x
         if self.time_span is None:
             raise ValueError("model has no time_span")
         known = {s_.name for s_ in self.state_variables} | ({f.name for f in self.pde.fields} if self.pde else set())
         unknown_nn = set(self.nonnegative) - known
         if unknown_nn:
             raise ValueError(f"nonnegative lists unknown variables: {sorted(unknown_nn)}")
+        if self.kind == "eigen":
+            return self._check_eigen()
+        if self.eigen is not None:
+            raise ValueError("eigen is only for kind 'eigen'")
+        for vt in self._all_targets():
+            if vt.metric == ValidationMetric.eigenvalue:
+                raise ValueError("the eigenvalue metric is for kind 'eigen'")
         if self.kind == "pde1d":
             return self._check_pde()
         if self.pde is not None:
@@ -636,6 +842,7 @@ class ModelSpec(BaseModel):
                 raise ValueError(
                     "lyapunov checks are not available for models with events: the tangent method ignores the jumps"
                 )
+        self._check_dde_sde()
         if self.kind == "map":
             ts = self.time_span
             if ts.t_start != int(ts.t_start) or ts.t_end != int(ts.t_end):
@@ -655,6 +862,54 @@ class ModelSpec(BaseModel):
             if c.at_x is not None or c.at_time is not None:
                 raise ValueError("at_x / at_time on a reference curve are only for PDE models")
         return self
+
+    def _check_dde_sde(self) -> None:
+        states = {s_.name for s_ in self.state_variables}
+        if self.history and self.kind != "dde":
+            raise ValueError("history is only for kind 'dde'")
+        if (self.noise or self.ensemble) and self.kind != "sde":
+            raise ValueError("noise and ensemble are only for kind 'sde'")
+        for item, what in [(h, "history") for h in self.history] + [(n, "noise") for n in self.noise]:
+            if item.state not in states:
+                raise ValueError(f"{what} for unknown state '{item.state}'")
+        if self.kind == "dde":
+            from .parser import ParseError, make_symbols, parse_equation
+
+            params = [p.name for p in self.parameters]
+            syms = make_symbols([self.independent_var, *states, *params])
+            lags: dict = {}
+            for e in self.equations:
+                try:
+                    parse_equation(e.rhs, syms, context=f"equation for d{e.state}/dt", lag_states=states, lags=lags)
+                except ParseError as exc:
+                    raise ValueError(str(exc)) from None
+            if not lags:
+                raise ValueError("kind 'dde' but no equation uses lag(state, delay); use kind 'ode'")
+            tsym = make_symbols([self.independent_var, *params])
+            for h in self.history:
+                try:
+                    parse_equation(h.rhs, tsym, context=f"history of {h.state}")
+                except ParseError as exc:
+                    raise ValueError(f"{exc} (a history may use t and parameters only)") from None
+            if self.events:
+                raise ValueError("events are not supported together with delays")
+        if self.kind == "sde":
+            if not self.noise:
+                raise ValueError("kind 'sde' needs at least one noise term")
+            if self.events:
+                raise ValueError("events are not supported for stochastic models")
+            ens = self.ensemble or Ensemble()
+            steps = (self.time_span.n_points - 1) * ens.substeps
+            work = ens.paths * steps * len(states)
+            if work > MAX_SDE_WORK:
+                raise ValueError(
+                    f"paths x steps x states = {work:.2e} is above {MAX_SDE_WORK:.0e}; use fewer paths, n_points or substeps"
+                )
+        for vt in self._all_targets():
+            if vt.statistic is not None and self.kind != "sde":
+                raise ValueError("statistic in a check is only for stochastic models (kind 'sde')")
+            if vt.metric == ValidationMetric.lyapunov and self.kind in ("dde", "sde"):
+                raise ValueError(f"lyapunov checks are not available for kind '{self.kind}'")
 
     def _all_targets(self) -> list[ValidationTarget]:
         """Validation targets plus the measures of threshold checks: both obey the same rules."""
@@ -725,6 +980,62 @@ class ModelSpec(BaseModel):
                     )
         self.equations = [Equation(state=n, rhs=rhs[n]) for n in names]
 
+    def _check_eigen(self) -> "ModelSpec":
+        from .parser import ParseError, make_symbols, parse_equation
+
+        e = self.eigen
+        if e is None:
+            raise ValueError("kind is 'eigen' but eigen is missing")
+        if self.state_variables or self.equations or self.pde or self.events or self.hamiltonian or self.noise:
+            raise ValueError("an eigen model uses eigen only; leave state_variables, equations, pde and events empty")
+        if not e.x_max > e.x_min:
+            raise ValueError("eigen.x_max must be greater than eigen.x_min")
+        order = e.order()
+        if order not in (2, 4):
+            raise ValueError(f"the highest derivative must be of order 2 or 4 (got {order})")
+        if order == 4 and e.n_grid is not None and e.n_grid > 64:
+            raise ValueError(
+                "4th-order eigen problems use at most 64 points: the 4th-derivative matrix grows like N^8 and rounding "
+                "error then dominates (32 points already give about 1e-9)"
+            )
+        ok = {2: {"dirichlet", "neumann", "periodic"}, 4: {"pinned", "clamped", "free"}}[order]
+        for side, bc in (("left", e.left), ("right", e.right)):
+            if bc.type not in ok:
+                raise ValueError(
+                    f"{side} boundary '{bc.type}' does not fit an order-{order} problem; use one of {sorted(ok)}"
+                )
+        if (e.left.type == "periodic") != (e.right.type == "periodic"):
+            raise ValueError("periodic must be set on both ends")
+        params = [p.name for p in self.parameters]
+        taken = {e.space_var, e.function, e.eigenvalue_name, "lam"}
+        if set(params) & taken:
+            raise ValueError(f"parameter names clash with {sorted(set(params) & taken)}")
+        syms = make_symbols([e.space_var, *params])
+        for side, terms in (("A", e.A), ("B", e.B)):
+            for t in terms:
+                try:
+                    parse_equation(t.coef, syms, context=f"coefficient of order {t.order} in {side}")
+                except ParseError as exc:
+                    raise ValueError(f"{exc} (coefficients may use {e.space_var} and parameters)") from None
+        lam_syms = make_symbols(sorted({"lam", e.eigenvalue_name}) + params)
+        for vt in self._all_targets():
+            if vt.metric != ValidationMetric.eigenvalue:
+                raise ValueError(f"check '{vt.quantity}': eigen models support only the eigenvalue metric")
+            if vt.mode is None:
+                raise ValueError(f"check '{vt.quantity}' needs mode (1 = lowest eigenvalue)")
+            if vt.mode > e.n_modes:
+                raise ValueError(f"check '{vt.quantity}' asks for mode {vt.mode} but n_modes is {e.n_modes}")
+            if vt.expression:
+                try:
+                    parse_equation(vt.expression, lam_syms, context="eigenvalue check expression")
+                except ParseError as exc:
+                    raise ValueError(f"{exc} (use lam or {e.eigenvalue_name} for the eigenvalue)") from None
+        if self.reference_curves or self.conserved or self.nonnegative:
+            raise ValueError("reference curves, conserved and nonnegative are not used for eigen models")
+        self._check_thresholds()
+        return self
+
+
     def _check_pde(self) -> "ModelSpec":
         if self.events:
             raise ValueError("events are only for kind 'ode'")
@@ -791,6 +1102,7 @@ class ValidationResult(BaseModel):
     tolerance_reason: Optional[str] = None
     tolerance_source: Optional[str] = Field(default=None, description="spec, printed digits, or default")
     event: Optional[str] = None
+    mode: Optional[int] = None
     passed: Optional[bool] = None
 
 
@@ -798,7 +1110,7 @@ class FixedPoint(BaseModel):
     coords: dict[str, float]
     eigenvalues: list[list[float]] = Field(description="[real, imag] pairs of the Jacobian's eigenvalues")
     classification: str
-    stability: str = Field(description="stable, unstable or marginal")
+    stability: str = Field(description="stable, unstable, marginal, or unknown (delay equations)")
     hyperbolic: bool
 
 
@@ -834,7 +1146,7 @@ class CurveComparison(BaseModel):
 
 
 class SanityResult(BaseModel):
-    kind: Literal["conservation", "nonnegative", "grid_refinement"]
+    kind: Literal["conservation", "nonnegative", "grid_refinement", "nodes"]
     label: str
     passed: Optional[bool] = None
     value: Optional[float] = Field(default=None, description="drift, minimum value, or relative change")
@@ -876,6 +1188,14 @@ class ThresholdResult(BaseModel):
     coarse: list[list[Optional[float]]] = Field(default_factory=list, description="[parameter, measure] of the first pass")
 
 
+class EigenOutput(BaseModel):
+    x: list[float]
+    values: list[float]
+    modes: list[list[float]]
+    potential: Optional[list[Optional[float]]] = None
+    dropped: int = 0
+
+
 class Poincare(BaseModel):
     section: str
     axes: list[str]
@@ -887,6 +1207,69 @@ class Poincare(BaseModel):
 class Cobweb(BaseModel):
     x: list[float]
     fx: list[float]
+
+
+# ---- unit consistency (v3.7) ------------------------------------------------------------
+
+
+class UnitIssue(BaseModel):
+    severity: Literal["mismatch", "conversion", "note", "info"] = Field(
+        description="mismatch: dimensions disagree; conversion: same dimension, different scale (a missing "
+        "factor); note: worth a look; info: what the checker assumed"
+    )
+    where: str
+    message: str
+    suggestion: Optional[str] = None
+
+
+class UnitReport(BaseModel):
+    """Result of the dimensional check. Warnings only: it never blocks a simulation."""
+
+    status: Literal["ok", "warnings", "unchecked"]
+    time_units: Optional[str] = Field(default=None, description="Units used for the independent variable")
+    time_units_inferred: bool = False
+    space_units: Optional[str] = None
+    space_units_inferred: bool = False
+    all_dimensionless: bool = False
+    checked: int = Field(default=0, description="Comparisons the checker could make")
+    unchecked: int = Field(default=0, description="Comparisons skipped because some units are unknown")
+    issues: list[UnitIssue] = Field(default_factory=list)
+
+
+class DimensionlessGroup(BaseModel):
+    expression: str
+    value: Optional[float] = None
+    exponents: dict[str, int]
+    note: str = ""
+
+
+class Scale(BaseModel):
+    expression: str
+    value: float
+    units: str
+
+
+class RescaledRate(BaseModel):
+    parameter: str
+    expression: str
+    value: float
+
+
+class RescaleRequest(BaseModel):
+    spec: ModelSpec
+    params: dict[str, float] = Field(default_factory=dict)
+
+
+class RescaleResponse(BaseModel):
+    message: str
+    groups: list[DimensionlessGroup] = Field(default_factory=list)
+    time_scales: list[Scale] = Field(default_factory=list)
+    length_scales: list[Scale] = Field(default_factory=list)
+    spread: Optional[float] = Field(default=None, description="Largest time scale / smallest")
+    reference: Optional[Scale] = None
+    rescaled_rates: list[RescaledRate] = Field(default_factory=list)
+    hints: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list, description="Parameters left out (units unknown)")
 
 
 class SimulateResponse(BaseModel):
@@ -908,9 +1291,18 @@ class SimulateResponse(BaseModel):
     energy: list[float] = Field(default_factory=list, description="Hamiltonian models: H along the saved times")
     poincare: Optional[Poincare] = None
     events: dict[str, list[float]] = Field(default_factory=dict, description="Event name -> times it fired")
+    spread: dict[str, list[float]] = Field(
+        default_factory=dict, description="Stochastic models: standard deviation across paths at each time"
+    )
+    samples: dict[str, list[list[float]]] = Field(
+        default_factory=dict, description="Stochastic models: a few individual paths, for display"
+    )
+    paths: int = 0
+    eigen: Optional[EigenOutput] = None
     derived_equations: list[Equation] = Field(
         default_factory=list, description="Hamiltonian models: the equations of motion the app derived from H"
     )
+    units: Optional[UnitReport] = None
 
 
 class TokenUsage(BaseModel):
@@ -927,6 +1319,13 @@ class ExtractResponse(BaseModel):
     attempt_errors: list[str] = Field(
         default_factory=list, description="What went wrong on earlier attempts that Claude then fixed"
     )
+    citations: Optional[CitationReport] = None
+
+
+class VerifyCitationsResponse(BaseModel):
+    spec: ModelSpec
+    citations: CitationReport
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ExampleInfo(BaseModel):

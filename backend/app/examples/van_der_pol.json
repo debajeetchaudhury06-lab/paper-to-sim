@@ -92,5 +92,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. Move mu: for large mu the period grows like (3 - 2 ln 2) mu, a relaxation oscillation."
-  }
+  },
+  "time_units": "dimensionless"
 }

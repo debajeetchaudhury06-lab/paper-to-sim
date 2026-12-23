@@ -22,6 +22,29 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
     ],
   },
   {
+    label: 'Delay',
+    items: [
+      { id: 'hutchinson', name: 'Delayed logistic', blurb: 'Hutchinson 1948: oscillations start at rτ = π/2' },
+      { id: 'mackey_glass', name: 'Mackey-Glass', blurb: 'Blood-cell feedback: steady, cycling, chaotic' },
+    ],
+  },
+  {
+    label: 'Stochastic',
+    items: [
+      { id: 'langevin_ou', name: 'Langevin velocity', blurb: 'Ornstein-Uhlenbeck: exact mean and variance' },
+      { id: 'brownian_trap', name: 'Particle in a trap', blurb: 'Brownian motion; equipartition checked' },
+    ],
+  },
+  {
+    label: 'Eigenvalue',
+    items: [
+      { id: 'quantum_oscillator', name: 'Quantum oscillator', blurb: 'Energy ladder: E = ħω(n + ½)' },
+      { id: 'hydrogen', name: 'Hydrogen atom', blurb: 'Bohr levels −1/2n² from the radial equation' },
+      { id: 'cantilever', name: 'Cantilever beam', blurb: 'Natural frequencies of a clamped-free beam' },
+      { id: 'euler_buckling', name: 'Euler buckling', blurb: 'Critical load π²EI/L² of a pinned column' },
+    ],
+  },
+  {
     label: 'Hamiltonian',
     items: [
       { id: 'pendulum_hamiltonian', name: 'Pendulum', blurb: 'Large swings: exact elliptic period' },
@@ -50,7 +73,7 @@ export default function EmptyState({ onExample, onUpload }: Props) {
     <div className="empty">
       <h1>Turn a physics paper into a simulation you can explore</h1>
       <p className="muted">
-        Upload a paper whose core model is a system of ODEs, a Hamiltonian, a 1D PDE or a discrete map. Claude extracts the model, the app solves it, and every run
+        Upload a paper whose core model is a system of ODEs (with delays, noise or events), a Hamiltonian, a 1D PDE, a discrete map or a 1D eigenvalue problem. Claude extracts the model, the app solves it, and every run
         is checked against numbers printed in the paper.
       </p>
       <button className="primary big" onClick={onUpload}>

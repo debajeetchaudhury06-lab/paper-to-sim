@@ -47,7 +47,8 @@
         "field": "v",
         "rhs": "c**2*u_xx - gamma*v"
       }
-    ]
+    ],
+    "space_units": "length"
   },
   "independent_var": "t",
   "state_variables": [],
@@ -145,5 +146,6 @@
       "tolerance": 0.01
     }
   ],
-  "nonnegative": []
+  "nonnegative": [],
+  "time_units": "time"
 }

@@ -950,6 +950,13 @@ table.vars td:first-child {
 .fp-marginal {
   border-top-color: #f59e0b;
 }
+.fp-unknown {
+  border-top-color: #94a3b8;
+}
+.fp-class-unknown {
+  color: var(--muted);
+  background: var(--surface-2, rgba(148, 163, 184, 0.12));
+}
 .fp-head {
   display: flex;
   align-items: center;
@@ -1265,4 +1272,287 @@ table.vars td:first-child {
   max-width: 34rem;
   margin: 3rem auto;
   text-align: center;
+}
+
+/* ---------- source citations (v3.6) ---------- */
+
+.cite-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.1rem;
+}
+.cite-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font: 500 0.72rem/1.2 var(--mono);
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+button.cite:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.cite-icon {
+  font-weight: 700;
+}
+.cite-verified {
+  color: var(--pass);
+  border-color: color-mix(in srgb, var(--pass) 45%, transparent);
+  background: var(--pass-bg);
+}
+.cite-page_corrected {
+  color: var(--partial);
+  border-color: color-mix(in srgb, var(--partial) 45%, transparent);
+  background: var(--partial-bg);
+}
+.cite-not_found,
+.cite-no_text_layer,
+.cite-unchecked {
+  color: var(--muted);
+}
+.cite-not_found {
+  border-style: dashed;
+}
+.cite-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cite-none {
+  cursor: default;
+  border-style: dotted;
+  font-family: inherit;
+}
+.cite-edited {
+  font-size: 0.72rem;
+  color: var(--partial);
+}
+.assumption-list .cite-line {
+  margin-top: 0.3rem;
+}
+.cite-status {
+  margin: 0.6rem 0 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.cite-status p {
+  margin: 0 0 0.35rem;
+}
+.cite-status p:last-child {
+  margin-bottom: 0;
+}
+
+/* the paper pane sits left of the drawer, over the plot */
+.paper-pane {
+  position: fixed;
+  top: var(--topbar-h);
+  bottom: 0;
+  right: 0;
+  width: min(720px, 100vw);
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+.paper-pane.beside-drawer {
+  right: min(520px, 94vw);
+  width: min(720px, calc(100vw - min(520px, 94vw)));
+}
+@media (max-width: 900px) {
+  .paper-pane.beside-drawer {
+    right: 0;
+    width: 100vw;
+    z-index: 31;
+  }
+}
+.paper-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem 0.3rem;
+}
+.paper-title {
+  flex: 1;
+  min-width: 0;
+}
+.paper-status {
+  font-size: 0.8rem;
+  margin-top: 0.15rem;
+}
+.paper-status.status-verified {
+  color: var(--pass);
+}
+.paper-status.status-page_corrected {
+  color: var(--partial);
+}
+.paper-quote {
+  margin: 0 0.8rem 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid #facc15;
+  background: var(--panel-2);
+  font-size: 0.82rem;
+  font-style: italic;
+}
+.paper-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.paper-tools .spacer {
+  flex: 1;
+}
+.paper-tools .link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0 0.3rem;
+}
+.paper-note {
+  padding: 0.35rem 0.8rem;
+  color: var(--partial);
+  background: var(--partial-bg);
+}
+.paper-body {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--bg);
+}
+.paper-body .react-pdf__Page {
+  margin: 0 auto;
+  width: fit-content;
+  box-shadow: var(--shadow);
+}
+.paper-body .react-pdf__Page__canvas {
+  display: block;
+}
+.paper-empty {
+  padding: 1.5rem 1rem;
+}
+.textLayer mark.cite-mark {
+  color: transparent;
+  background: rgba(250, 204, 21, 0.45);
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.8);
+}
+
+/* ---------- unit checks (v3.7) ---------- */
+
+.units-panel {
+  margin-bottom: 0.5rem;
+}
+.unit-status {
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  margin-bottom: 0.4rem;
+}
+.unit-status-ok {
+  color: var(--pass);
+  background: var(--pass-bg);
+}
+.unit-status-warnings {
+  color: var(--partial);
+  background: var(--partial-bg);
+}
+.unit-status-unchecked {
+  color: var(--muted);
+}
+.unit-issue {
+  border-left: 3px solid var(--border-strong);
+  padding: 0.35rem 0.6rem;
+  margin: 0.45rem 0;
+  background: var(--panel-2);
+  border-radius: 0 6px 6px 0;
+}
+.unit-issue > div + div {
+  margin-top: 0.2rem;
+}
+.unit-issue-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.unit-sev {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.unit-mismatch {
+  border-left-color: var(--fail);
+}
+.unit-mismatch .unit-sev {
+  color: var(--fail);
+}
+.unit-conversion {
+  border-left-color: var(--partial);
+}
+.unit-conversion .unit-sev {
+  color: var(--partial);
+}
+.unit-note .unit-sev {
+  color: var(--muted);
+}
+.unit-notes summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin-top: 0.3rem;
+}
+.rescale {
+  margin-top: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.rescale h4 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0.6rem 0 0.2rem;
+}
+.units-line .link,
+.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.units-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.4rem 0.6rem;
+}
+.units-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }

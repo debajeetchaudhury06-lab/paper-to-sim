@@ -88,5 +88,6 @@
   },
   "validation_targets": [],
   "conserved": [],
-  "nonnegative": []
+  "nonnegative": [],
+  "time_units": "dimensionless"
 }

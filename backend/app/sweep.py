@@ -189,7 +189,7 @@ def find_threshold(spec: ModelSpec, tc: ThresholdCheck, params: Optional[dict] =
                    initial: Optional[dict] = None) -> dict:
     """Coarse sweep for the first crossing, then bisection. Returns a plain dict (see ThresholdResult)."""
     params = {k: v for k, v in (params or {}).items() if k != tc.parameter}
-    initial = initial or {}
+    initial = {**(initial or {}), **tc.initial}
     lo, hi = tc.search_range
     xs = np.linspace(lo, hi, tc.samples).tolist()
     w = _workers()

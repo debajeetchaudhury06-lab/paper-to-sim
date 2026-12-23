@@ -1,4 +1,5 @@
 import type { ModelSpec } from '../types'
+import CitationBadge from './CitationBadge'
 
 interface Props {
   spec: ModelSpec
@@ -36,6 +37,12 @@ export default function AssumptionsPanel({ spec, onToggleReviewed }: Props) {
               <span>
                 <strong>{a.target}:</strong> {a.value}
                 <span className="muted reason">{a.reason}</span>
+                {a.citation && (
+                  <span className="cite-line">
+                    <span className="muted small">based on </span>
+                    <CitationBadge citation={a.citation} title={`Assumption: ${a.target}`} />
+                  </span>
+                )}
               </span>
             </label>
           </li>

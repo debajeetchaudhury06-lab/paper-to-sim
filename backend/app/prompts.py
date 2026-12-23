@@ -12,7 +12,7 @@ TOOL_NAME = "submit_model_spec"
 
 TOOL_DESCRIPTION = (
     "Submit the mathematical model extracted from the paper as a structured spec. "
-    "Call this exactly once. If the paper has no clean ODE, Hamiltonian, 1D PDE or discrete map model, call it with "
+    "Call this exactly once. If the paper has no clean ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map or eigenvalue model, call it with "
     "extractable=false and explain why in not_extractable_reason."
 )
 
@@ -29,8 +29,11 @@ WHAT COUNTS AS EXTRACTABLE
 - kind = "pde1d": partial differential equations in ONE space dimension plus time (heat/diffusion, wave, advection-diffusion, reaction-diffusion such as Fisher-KPP, cable equation, Burgers, a 1D Schrodinger equation split into real and imaginary parts). Fill pde and leave state_variables and equations empty.
 - kind = "map": a discrete-time map x[n+1] = f(x[n]) with a finite number of variables (logistic map, Henon map, standard map, Ikeda map, a population model with non-overlapping generations, a Poincare return map the paper writes in closed form). Fill state_variables and equations as for an ODE, but each rhs is the NEXT value of that variable. See MAP RULES.
 - kind = "hamiltonian": a conservative mechanical system the paper gives by its Hamiltonian H(q, p), or one whose energy function is stated and whose equations are Hamilton's equations (pendulum, Kepler problem, Henon-Heiles, coupled oscillators, a particle in a static potential). Prefer this over kind "ode" for such systems: the app derives the equations of motion from H and integrates them with a method that conserves energy over long runs. See HAMILTONIAN RULES.
+- kind = "dde": delay differential equations, where a rate depends on a state at an earlier time (Hutchinson's delayed logistic, Mackey-Glass, delayed feedback in lasers or neurons, maturation delays in population models). See DELAY RULES.
+- kind = "sde": stochastic differential equations, deterministic drift plus noise (Langevin equations, Ornstein-Uhlenbeck processes, Brownian motion in a potential, noisy oscillators, stochastic population models written as SDEs). See STOCHASTIC RULES.
+- kind = "eigen": a linear eigenvalue problem in one variable, where the paper's results are eigenvalues: energy levels, natural frequencies, buckling loads. See EIGEN RULES.
 - If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
-- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, stochastic/SDE models, delay differential equations, agent-based models, cellular automata, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
+- Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, delays that depend on the state, master equations or Gillespie-type jump processes, agent-based models, cellular automata, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
 
 PDE RULES (kind = "pde1d")
 - pde.fields: one entry per unknown field u(x, t) (at most 4), each with an initial profile (an expression in the space variable and parameters) and a boundary condition on each side.
@@ -46,6 +49,29 @@ MAP RULES (kind = "map")
 - Leave solver_hints at stiff=false, method=null.
 - Useful checks: orbit_period (the period of the attracting cycle, e.g. 2 or 4; give tolerance 0 and no printed_value, since it is a whole number), lyapunov (largest Lyapunov exponent per iteration), equilibrium_value (a fixed point x* = f(x*)), max or min with t_window over the last part of the run (the points of a cycle).
 - If the paper's main result is a bifurcation diagram or a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), that is not yet checkable: pick a value the paper reports at one fixed parameter setting instead, and say so in the confidence note.
+
+EIGEN RULES (kind = "eigen")
+- Use kind "eigen" when the paper's result is a set of eigenvalues of a linear problem in one variable: quantum energy levels (time-independent Schrodinger equation in 1D or a radial equation), normal-mode or natural frequencies of strings, rods and beams, buckling loads, waveguide cut-offs, Sturm-Liouville problems.
+- Write the problem as sum_k A_k(x) y^(k) = lam * sum_k B_k(x) y^(k), with A and B as lists of terms {{"order": k, "coef": expression of the space variable and parameters}}. Examples:
+  - Schrodinger with hbar = m = 1: A = [{{"order": 2, "coef": "-1/2"}}, {{"order": 0, "coef": "V(x) written out"}}], B = [{{"order": 0, "coef": "1"}}]
+  - beam vibration: A = [{{"order": 4, "coef": "EI"}}], B = [{{"order": 0, "coef": "rho*A"}}], eigenvalue omega^2
+  - Euler buckling: A = [{{"order": 4, "coef": "EI"}}], B = [{{"order": 2, "coef": "-1"}}], eigenvalue the load P
+- The highest derivative must be order 2 or 4. Boundary conditions: order 2: dirichlet, neumann or periodic (both ends); order 4: pinned, clamped or free.
+- x_min and x_max are numbers. For an infinite domain, use a finite one wide enough that the modes the paper reports have decayed (record this as an assumption). A coefficient singular at an endpoint (1/r at r = 0) is fine; one singular inside the domain is not.
+- Leave n_grid null (the app picks 160 points for order 2, 32 for order 4). n_modes: at least the highest mode you check.
+- Checks: metric "eigenvalue" with mode (1 = lowest eigenvalue). If the paper prints something derived from the eigenvalue, give expression in lam, e.g. "sqrt(lam)" for an angular frequency or "sqrt(lam)/(2*pi)" for a frequency in Hz. Do not use other metrics, reference_curves, conserved or nonnegative.
+- Leave state_variables, equations and time_span empty for eigen models.
+
+DELAY RULES (kind = "dde")
+- Write a delayed value as lag(state, delay), e.g. "r*N*(1 - lag(N, tau)/K)". The delay must be a constant: a parameter or a number (not a state, not t). Every distinct lag is fine; the shortest delay sets the solver's step pieces.
+- history: the value of each state before t_start, as an expression of t and parameters (e.g. {{"state": "x", "rhs": "0.5"}}). States not listed are held at their initial value for t < t_start. Record the history you chose as an assumption if the paper does not give it.
+- Lyapunov checks are not available. For a Hopf point in the delay (the delay above which oscillations appear), use a threshold check on growth_rate of (state minus equilibrium), crosses 0, rising, with initial set just off the equilibrium (e.g. 0.01% away) and no history, so the measured growth is the linear one.
+
+STOCHASTIC RULES (kind = "sde")
+- equations: the drift f in dX = f dt + g dW. noise: the coefficient g for each noisy state, e.g. {{"state": "v", "rhs": "sqrt(2*gamma*kT/m)"}}. The app uses Ito calculus with an independent Wiener process per noisy state. If the paper writes a Langevin equation with white noise xi(t) of strength 2D, g = sqrt(2*D). If the paper uses Stratonovich calculus, convert the drift and record it as an assumption.
+- ensemble: paths (default 500, up to 2000), seed, substeps (solver steps per saved point; raise it for stiff drift).
+- Checks on an SDE need statistic: "mean", "variance" or "std" (across paths, at each time); the metric is then applied to that series, e.g. statistic "variance" with metric time_average and a late t_window for a stationary variance. Sampling error is a few percent with 1000 paths, so use tolerances of about 0.05 and say why.
+- Lyapunov checks are not available; events are not supported.
 
 EVENTS (kind = "ode" only, optional)
 - Use events when the model has instantaneous jumps: an impact (bouncing ball, impact oscillator), a spike and reset (integrate-and-fire neurons), a switch (relay, thermostat, a diode turning on), or a stopping condition.
@@ -79,6 +105,13 @@ PARAMETERS AND INITIAL CONDITIONS
 - Slider ranges (min, max) should bracket the default and cover the physically interesting regime, typically 0.2x to 5x the default, or a range the paper explores. min <= default <= max is required.
 - If the paper nondimensionalises the model, use the dimensionless form it simulates and say so in assumptions.
 - Keep units consistent across all parameters and states. Write units as short strings ("1/day", "m/s", "dimensionless").
+
+UNITS (checked automatically for dimensional consistency)
+- Give every state, parameter, PDE field and check a unit the app can parse: standard symbols and names ("s", "ms", "day", "week", "m", "cm", "mV", "nA", "kg", "N", "J", "1/day", "m/s**2" or "m/s^2", "mol/L", "1/(individual*week)"), "individuals" (or people, cells) for counted things, "rad" for angles, "dimensionless" for pure numbers. Never leave units blank, never put a symbol of the model in a unit (write "individuals", not "individuals / K"), and put remarks in parentheses at the end ("m/s (scaled)").
+- Set time_units for the independent variable (and pde.space_units / eigen.space_units for the space variable), or "dimensionless" for a nondimensionalised model. Leave time_units null for maps.
+- If the paper nondimensionalises a model, mark everything "dimensionless" consistently rather than mixing in physical units. If it uses natural units (hbar = m = 1), use "dimensionless" too and say so in assumptions.
+- Use one time unit for all rates. If the paper quotes some rates per day and others per hour, convert them to one unit and record the conversion as an assumption.
+- A check's units are the units of what it measures, as the paper prints it: a period in the paper's time units, a frequency in 1/time (Hz is cycles per second), an angular frequency in rad/time. If the paper reports a value in different units from the model (ms against a model in s), convert expected_value and printed_value to the model's units and record that as an assumption.
 
 ASSUMPTIONS (very important)
 - Every value or choice not explicitly stated in the paper must appear in assumptions, with the reason you chose it. This includes guessed initial conditions, guessed parameter values, unit conversions, choice of time span, and simplifications.
@@ -142,6 +175,16 @@ SANITY CHECKS (no number from the paper needed)
 - nonnegative: names of states or fields that cannot be negative physically (populations, concentrations, densities, probabilities). Do not list quantities that oscillate around zero (positions, velocities, currents).
 - These checks catch sign errors and missing terms, so include them whenever they apply.
 
+SOURCE CITATIONS (very important)
+- Give a citation for every parameter default, every initial value (state_variables, and pde.fields initial profiles), every assumption that a passage of the paper bears on, every validation target, threshold check and reference curve. The app shows each one as a badge that opens the PDF at that spot, and it checks every quote against the PDF's own text.
+- page_number: the page of the PDF file, where the file's first page is 1. Do not use the page number printed in the journal header or footer (a paper printed as pp. 347-360 starts at page_number 1).
+- location_label: the paper's own label for where the item is: "Eq. (4)", "Table 2", "Fig. 1b", "Sec. 3.1", "Appendix A". Null if the item is in running text with no label nearby.
+- quote_snippet: 5 to 30 words copied exactly, character for character, from the running text, a table cell row, or a caption on that page. Copy the sentence that states or introduces the value, e.g. "the transmission rate was taken as beta = 0.3 per day". Do not quote the symbols of a displayed equation: math does not survive PDF text extraction, so a quote of an equation cannot be found. Use the sentence before or after the equation and put the equation number in location_label.
+- Never paraphrase, summarise, fix typos or join text from two places in quote_snippet. A quote the app cannot find is shown to the user as unverified.
+- If the paper does not state a value (you assumed it), set that item's citation to null and list it in assumptions. For the assumption itself, cite the passage that leaves the gap or that your choice is based on, if there is one; otherwise null. Never invent a citation.
+- A value converted or rescaled from the paper (units, nondimensionalisation) still cites where the original number is printed.
+- Keep quotes short: long quotes cost output space and make the spec more likely to be cut off.
+
 CONFIDENCE
 - high: equations, parameters and initial conditions are all stated explicitly.
 - medium: model is clear but some values had to be assumed.
@@ -150,7 +193,7 @@ CONFIDENCE
 """
 
 USER_PROMPT = (
-    "Extract the core ODE, Hamiltonian, 1D PDE or discrete map model from this paper and submit it with the "
+    "Extract the core ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map or eigenvalue model from this paper and submit it with the "
     f"{TOOL_NAME} tool. Follow every rule in the instructions. "
     f"Respond only with the {TOOL_NAME} call, no prose."
 )
@@ -186,7 +229,7 @@ def chat_prompt(schema: dict[str, Any]) -> str:
         + "\nOUTPUT FORMAT\n"
         "- Reply with exactly one ```json code block containing the spec, and nothing else.\n"
         "- Do not add comments inside the JSON. Use null for missing optional values.\n"
-        "- If the paper has no clean ODE, Hamiltonian, 1D PDE or discrete map model, still return JSON with extractable=false.\n"
+        "- If the paper has no clean ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map or eigenvalue model, still return JSON with extractable=false.\n"
         "\nJSON SCHEMA\n```json\n"
         + json.dumps(schema, indent=2)
         + "\n```\n\nThe paper is attached. Extract its core model now.\n"

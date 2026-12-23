@@ -37,6 +37,34 @@ class CompiledModel:
     rhs: Callable[..., object]  # rhs(t, *states, *params) -> list of derivatives
 
 
+def equation_exprs(spec: ModelSpec, symbols: dict) -> list[sp.Expr]:
+    """Parsed right-hand sides in state order.
+
+    For delay equations, lag(x, tau) is replaced by x itself: that is the right
+    model for fixed points (at an equilibrium x(t - tau) = x(t)) and for anything
+    that only needs the undelayed shape of the equations. The delay solver uses
+    the delayed form (see delay.py).
+    """
+    state_names = [s.name for s in spec.state_variables]
+    rhs_by_state = {e.state: e.rhs for e in spec.equations}
+    lags: dict = {}
+    lag_states = set(state_names) if spec.kind == "dde" else None
+    exprs = [
+        parse_equation(
+            rhs_by_state[name],
+            symbols,
+            context=f"equation for d{name}/d{spec.independent_var}",
+            lag_states=lag_states,
+            lags=lags if lag_states else None,
+        )
+        for name in state_names
+    ]
+    if lags:
+        sub = {ph: symbols[st] for ph, (st, _) in lags.items()}
+        exprs = [e.xreplace(sub) for e in exprs]
+    return exprs
+
+
 def compile_spec(spec: ModelSpec) -> CompiledModel:
     """Parse every equation and lambdify them into one numpy function."""
     state_names = [s.name for s in spec.state_variables]
@@ -45,12 +73,7 @@ def compile_spec(spec: ModelSpec) -> CompiledModel:
 
     symbols = make_symbols([tvar, *state_names, *param_names])
 
-    rhs_by_state = {e.state: e.rhs for e in spec.equations}
-    # Same order as state_names so y[i] lines up with d(state_i)/dt.
-    exprs = [
-        parse_equation(rhs_by_state[name], symbols, context=f"equation for d{name}/d{tvar}")
-        for name in state_names
-    ]
+    exprs = equation_exprs(spec, symbols)
 
     args = [symbols[tvar], *(symbols[n] for n in state_names), *(symbols[n] for n in param_names)]
     rhs = sp.lambdify(args, exprs, modules="numpy")
@@ -79,6 +102,8 @@ class SimulationResult:
     params_used: dict[str, float]
     initial_used: dict[str, float]
     events: dict[str, list[float]] = field(default_factory=dict)
+    # Stochastic models: every path, state name -> array (paths, times). `states` holds the mean.
+    ensemble: dict[str, np.ndarray] = field(default_factory=dict)
 
 
 def simulate(
@@ -90,6 +115,10 @@ def simulate(
 ) -> SimulationResult:
     if not spec.extractable:
         raise SimulationError(f"model is not simulatable: {spec.not_extractable_reason}")
+    if spec.kind == "eigen":
+        from .eigen import simulate_eigen  # no time: an eigenproblem in x
+
+        return simulate_eigen(spec, params)  # type: ignore[return-value]
     assert spec.time_span is not None  # guaranteed by ModelSpec validation
     if spec.kind == "pde1d":
         from .pde import simulate_pde  # PDE path: method of lines
@@ -105,6 +134,14 @@ def simulate(
 
     if spec.events:
         return _simulate_with_events(spec, params, initial, t_end, n_points)
+    if spec.kind == "dde":
+        from .delay import simulate_dde
+
+        return simulate_dde(spec, params, initial, t_end, n_points)
+    if spec.kind == "sde":
+        from .stochastic import simulate_sde
+
+        return simulate_sde(spec, params, initial, t_end, n_points)
 
     model = compile_spec(spec)
 

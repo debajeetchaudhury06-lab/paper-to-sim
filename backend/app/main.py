@@ -11,12 +11,21 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 import json  # noqa: E402
 
-from .extractor import MAX_PDF_BYTES, ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
+from .extractor import (  # noqa: E402
+    MAX_PDF_BYTES,
+    ClaudeAPIError,
+    ExtractionError,
+    citation_warnings,
+    extract_spec,
+)
+from .citations import verify_citations  # noqa: E402
+from .rescale import rescale  # noqa: E402
+from .units import check_units  # noqa: E402
 from .parser import ParseError  # noqa: E402
 from .schemas import (  # noqa: E402
     AskRequest,
@@ -26,7 +35,11 @@ from .schemas import (  # noqa: E402
     ModelSpec,
     SimulateRequest,
     SimulateResponse,
+    RescaleRequest,
+    RescaleResponse,
     TokenUsage,
+    UnitReport,
+    VerifyCitationsResponse,
     SweepRequest,
     ThresholdRequest,
     ThresholdResult,
@@ -90,6 +103,9 @@ def get_example(example_id: str) -> ModelSpec:
 @app.post("/simulate", response_model=SimulateResponse)
 def run_simulation(req: SimulateRequest) -> SimulateResponse:
     spec = req.spec or PENDULUM
+    # Dimensional check first. Warnings only (cached per spec, so slider moves cost nothing);
+    # it never stops the solve.
+    units = check_units(spec)
     try:
         result = simulate(spec, params=req.params, initial=req.initial, t_end=req.t_end, n_points=req.n_points)
     except (ParseError, SimulationError) as exc:
@@ -110,7 +126,7 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         states={k: v.tolist() for k, v in result.states.items()},
         params_used=result.params_used,
         initial_used=result.initial_used,
-        x=getattr(result, "x", np.array([])).tolist(),
+        x=[] if spec.kind == "eigen" else getattr(result, "x", np.array([])).tolist(),
         fields={k: v.tolist() for k, v in getattr(result, "fields", {}).items()},
         validations=validate(spec, result, analysis),
         analysis=analysis,
@@ -121,10 +137,38 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         poincare=getattr(result, "poincare", None),
         derived_equations=spec.equations if spec.kind == "hamiltonian" else [],
         events={k: v[:MAX_EVENT_TIMES] for k, v in getattr(result, "events", {}).items()},
+        **_ensemble_summary(result),
+        eigen=_eigen_output(result) if spec.kind == "eigen" else None,
+        units=units,
     )
 
 
+def _eigen_output(result) -> dict:
+    pot = result.potential
+    return {
+        "x": result.x.tolist(),
+        "values": result.values.tolist(),
+        "modes": result.modes.tolist(),
+        "potential": None if pot is None else [None if not np.isfinite(v) else float(v) for v in pot],
+        "dropped": result.dropped,
+    }
+
+
 MAX_EVENT_TIMES = 2000  # per event, sent to the browser
+
+
+def _ensemble_summary(result) -> dict:
+    """For stochastic models: spread across paths and a few sample paths (the mean is in `states`)."""
+    from .stochastic import SAMPLE_PATHS
+
+    ens = getattr(result, "ensemble", None) or {}
+    if not ens:
+        return {}
+    return {
+        "spread": {k: v.std(axis=0, ddof=1).tolist() for k, v in ens.items()},
+        "samples": {k: v[:SAMPLE_PATHS].tolist() for k, v in ens.items()},
+        "paths": int(next(iter(ens.values())).shape[0]),
+    }
 
 
 def _cobweb(spec, result):
@@ -146,7 +190,7 @@ def run_sweep(req: SweepRequest) -> StreamingResponse:
     if not req.high > req.low:
         raise HTTPException(status_code=422, detail="high must be greater than low")
     if req.mode == "bifurcation":
-        if spec.kind == "pde1d":
+        if spec.kind in ("pde1d", "eigen"):
             raise HTTPException(status_code=422, detail="bifurcation diagrams are for ODEs, maps and Hamiltonian models")
         names = [s_.name for s_ in spec.state_variables]
         variable = req.variable or (names[0] if names else None)
@@ -207,7 +251,43 @@ def run_extraction(file: UploadFile = File(...)) -> ExtractResponse:
         usage=TokenUsage(input_tokens=result.input_tokens, output_tokens=result.output_tokens),
         warnings=result.warnings,
         attempt_errors=result.attempt_errors,
+        citations=result.citations,
     )
+
+
+def _read_pdf_upload(file: UploadFile) -> bytes:
+    data = file.file.read(MAX_PDF_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="uploaded file is empty")
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=400, detail="PDF is too large (max 20 MB)")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="file is not a PDF")
+    return data
+
+
+@app.post("/citations/verify", response_model=VerifyCitationsResponse)
+def verify_spec_citations(file: UploadFile = File(...), spec: str = Form(...)) -> VerifyCitationsResponse:
+    """Check a spec's citations against a PDF attached after the fact (spec loaded from JSON)."""
+    data = _read_pdf_upload(file)
+    try:
+        model = ModelSpec.model_validate_json(spec)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"invalid spec: {exc}") from None
+    report = verify_citations(model, data)
+    return VerifyCitationsResponse(spec=model, citations=report, warnings=citation_warnings(report))
+
+
+@app.post("/units", response_model=UnitReport)
+def run_unit_check(spec: ModelSpec) -> UnitReport:
+    """Dimensional check on its own (it also comes with every /simulate response)."""
+    return check_units(spec)
+
+
+@app.post("/units/rescale", response_model=RescaleResponse)
+def suggest_rescaling(req: RescaleRequest) -> RescaleResponse:
+    """Dimensionless groups and natural scales from the parameters' units (suggestions only)."""
+    return rescale(req.spec, req.params)
 
 
 @app.post("/ask", response_model=AskResponse)

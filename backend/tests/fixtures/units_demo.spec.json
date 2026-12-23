@@ -1,0 +1,164 @@
+{
+  "title": "Units demo: SIR with a missing conversion",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "ode",
+  "history": [],
+  "noise": [],
+  "ensemble": null,
+  "hamiltonian": null,
+  "events": [],
+  "pde": null,
+  "eigen": null,
+  "independent_var": "t",
+  "time_units": null,
+  "state_variables": [
+    {
+      "name": "S",
+      "description": "Susceptible fraction",
+      "units": "dimensionless",
+      "initial_value": 0.999
+    },
+    {
+      "name": "I",
+      "description": "Infected fraction",
+      "units": "dimensionless",
+      "initial_value": 0.001
+    },
+    {
+      "name": "R",
+      "description": "Removed fraction",
+      "units": "dimensionless",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "beta",
+      "description": "Transmission rate",
+      "units": "1/day",
+      "default": 0.3,
+      "min": 0.05,
+      "max": 1.0
+    },
+    {
+      "name": "gamma",
+      "description": "Removal rate",
+      "units": "1/h",
+      "default": 0.004166666666666667,
+      "min": 0.0005,
+      "max": 0.02
+    }
+  ],
+  "equations": [
+    {
+      "state": "S",
+      "rhs": "-beta*S*I"
+    },
+    {
+      "state": "I",
+      "rhs": "beta*S*I - gamma*I"
+    },
+    {
+      "state": "R",
+      "rhs": "gamma*I"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 160.0,
+    "n_points": 1601
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "population",
+      "value": "closed, no births or deaths",
+      "reason": "The paper neglects vital dynamics over one wave.",
+      "reviewed": false
+    },
+    {
+      "target": "time span",
+      "value": "0 to 160 days",
+      "reason": "Not stated; long enough for the whole wave to pass.",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "peak infected fraction",
+      "expected_value": 0.301,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Sec. 4",
+      "expression": "I",
+      "metric": "max",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.301",
+      "event": null,
+      "mode": null,
+      "statistic": null
+    },
+    {
+      "quantity": "time of the infection peak",
+      "expected_value": 38.4,
+      "units": "h",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Sec. 4",
+      "expression": "I",
+      "metric": "time_of_max",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "38.4",
+      "event": null,
+      "mode": null,
+      "statistic": null
+    },
+    {
+      "quantity": "final removed fraction",
+      "expected_value": 0.941,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Sec. 4",
+      "expression": "R",
+      "metric": "final_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.941",
+      "event": null,
+      "mode": null,
+      "statistic": null
+    }
+  ],
+  "threshold_checks": [],
+  "reference_curves": [],
+  "conserved": [
+    {
+      "label": "total S + I + R",
+      "expression": "S + I + R",
+      "tolerance": 1e-06
+    }
+  ],
+  "nonnegative": [
+    "S",
+    "I",
+    "R"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Planted error for the unit-check demo: gamma is given per hour while beta is per day, and the peak time is in hours. The simulation runs, matches 0 of 3 checks, and Checks > Units says why."
+  }
+}

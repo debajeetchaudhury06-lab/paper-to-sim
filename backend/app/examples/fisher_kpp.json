@@ -29,7 +29,8 @@
         "field": "u",
         "rhs": "D*u_xx + r*u*(1 - u)"
       }
-    ]
+    ],
+    "space_units": "length"
   },
   "parameters": [
     {
@@ -100,5 +101,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec. The finite-time front is a few percent slower than the asymptotic speed, which the 5% tolerance allows; slide D or r and the speed follows 2 sqrt(D r)."
-  }
+  },
+  "time_units": "time"
 }

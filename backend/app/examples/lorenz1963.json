@@ -143,5 +143,6 @@
     }
   ],
   "conserved": [],
-  "nonnegative": []
+  "nonnegative": [],
+  "time_units": "dimensionless"
 }

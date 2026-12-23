@@ -4,23 +4,62 @@
   "kind": "hamiltonian",
   "independent_var": "t",
   "state_variables": [
-    {"name": "theta", "description": "Angle from the downward vertical", "units": "rad", "initial_value": 1.5707963267948966},
-    {"name": "p_theta", "description": "Conjugate momentum (angular momentum, in units where m l^2 = 1)", "units": "1/s", "initial_value": 0.0}
+    {
+      "name": "theta",
+      "description": "Angle from the downward vertical",
+      "units": "rad",
+      "initial_value": 1.5707963267948966
+    },
+    {
+      "name": "p_theta",
+      "description": "Conjugate momentum (angular momentum, in units where m l^2 = 1)",
+      "units": "1/s",
+      "initial_value": 0.0
+    }
   ],
   "parameters": [
-    {"name": "w0", "description": "Small-angle angular frequency sqrt(g/l)", "units": "1/s", "default": 1.0, "min": 0.2, "max": 5.0}
+    {
+      "name": "w0",
+      "description": "Small-angle angular frequency sqrt(g/l)",
+      "units": "1/s",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 5.0
+    }
   ],
   "hamiltonian": {
     "H": "p_theta**2/2 + w0**2*(1 - cos(theta))",
-    "pairs": [{"q": "theta", "p": "p_theta"}],
+    "pairs": [
+      {
+        "q": "theta",
+        "p": "p_theta"
+      }
+    ],
     "section": null
   },
   "equations": [],
-  "time_span": {"t_start": 0, "t_end": 60, "n_points": 3000},
-  "solver_hints": {"stiff": false, "method": null},
+  "time_span": {
+    "t_start": 0,
+    "t_end": 60,
+    "n_points": 3000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
   "assumptions": [
-    {"target": "units", "value": "m l^2 = 1", "reason": "Only w0 = sqrt(g/l) matters for the motion; the scale of the momentum is arbitrary", "reviewed": false},
-    {"target": "release angle", "value": "theta(0) = pi/2 (90 degrees), at rest", "reason": "Large enough that the small-angle formula T = 2 pi / w0 is 18% off", "reviewed": false}
+    {
+      "target": "units",
+      "value": "m l^2 = 1",
+      "reason": "Only w0 = sqrt(g/l) matters for the motion; the scale of the momentum is arbitrary",
+      "reviewed": false
+    },
+    {
+      "target": "release angle",
+      "value": "theta(0) = pi/2 (90 degrees), at rest",
+      "reason": "Large enough that the small-angle formula T = 2 pi / w0 is 18% off",
+      "reviewed": false
+    }
   ],
   "validation_targets": [
     {
@@ -33,7 +72,10 @@
       "location_in_paper": "exact elliptic-integral period (e.g. Landau and Lifshitz, Mechanics, problem 1 of section 11)",
       "expression": "theta",
       "metric": "period",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
     },
     {
       "quantity": "Amplitude stays at the release angle pi/2",
@@ -45,7 +87,10 @@
       "location_in_paper": "energy conservation: the pendulum returns to its release angle every swing",
       "expression": "theta",
       "metric": "amplitude",
-      "at_time": null, "at_x": null, "t_window": null, "level": null
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
     }
   ],
   "reference_curves": [],
@@ -54,5 +99,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. Only H is written by hand; the equations of motion are derived from it. Raise theta(0) towards pi and the period grows without bound (the separatrix)."
-  }
+  },
+  "time_units": "s"
 }

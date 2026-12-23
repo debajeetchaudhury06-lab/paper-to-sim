@@ -74,20 +74,32 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
         print(f"  {p.name} = {p.default} in [{p.min}, {p.max}] [{p.units}]  {p.description}")
     print("equations:")
     n = spec.independent_var
+    if spec.kind == "eigen" and spec.eigen:
+        e = spec.eigen
+        term = lambda ts: " + ".join(f"({t.coef}) {e.function}{chr(39) * t.order if t.order < 4 else '\'\'\'\''}" for t in ts)  # noqa: E731
+        print(f"  {term(e.A)} = {e.eigenvalue_name} [{term(e.B)}]  on [{e.x_min}, {e.x_max}]")
+        print(f"  boundaries: {e.left.type} / {e.right.type}; {e.points()} points; {e.n_modes} modes")
     if spec.kind == "hamiltonian" and spec.hamiltonian:
         print(f"  H = {spec.hamiltonian.H}")
         print("  pairs: " + ", ".join(f"({pr.q}, {pr.p})" for pr in spec.hamiltonian.pairs))
         print("  derived equations of motion:")
     for e in spec.equations:
         print(f"  {e.state}[{n}+1] = {e.rhs}" if spec.kind == "map" else f"  d{e.state}/d{n} = {e.rhs}")
+    for h in spec.history:
+        print(f"  history {h.state}(t <= t0) = {h.rhs}")
+    for z in spec.noise:
+        print(f"  noise on {z.state}: {z.rhs} dW")
+    if spec.ensemble:
+        print(f"  ensemble: {spec.ensemble.paths} paths, seed {spec.ensemble.seed}, {spec.ensemble.substeps} substeps")
     for tc in spec.threshold_checks:
         print(f"  threshold: {tc.quantity}: {tc.parameter} in {tc.search_range}, {tc.measure.metric.value} crosses "
               f"{tc.crosses:g}; paper {tc.expected_value:g}")
     for ev in spec.events:
         resets = ", ".join(f"{x.state} -> {x.value}" for x in ev.reset) or "record only"
         print(f"  event {ev.name}: {ev.condition} crosses 0 ({ev.direction}); {resets}{' [terminal]' if ev.terminal else ''}")
-    assert spec.time_span is not None
-    if spec.kind == "map":
+    if spec.time_span is None:
+        pass  # eigen models have no time
+    elif spec.kind == "map":
         print(f"iterations: {spec.time_span.t_start:g} to {spec.time_span.t_end:g}")
     else:
         print(f"time: {spec.time_span.t_start} to {spec.time_span.t_end}, {spec.time_span.n_points} points")
@@ -106,6 +118,16 @@ def print_summary(spec: ModelSpec, warnings: list[str]) -> None:
 
     for w in warnings:
         print(f"WARNING: {w}")
+
+    if spec.extractable:
+        from app.units import check_units
+
+        rep = check_units(spec)
+        t_note = f", time in {rep.time_units}{' (inferred)' if rep.time_units_inferred else ''}" if rep.time_units else ""
+        print(f"\nunits: {rep.status}, {rep.checked} comparisons checked, {rep.unchecked} skipped{t_note}")
+        for i in rep.issues:
+            if i.severity != "info":
+                print(f"  {i.severity.upper():10s} {i.where}: {i.message}")
 
     try:
         sim = simulate(spec)

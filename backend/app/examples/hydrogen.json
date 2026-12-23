@@ -1,0 +1,124 @@
+{
+  "title": "Hydrogen atom, radial equation (built-in eigenvalue example, exact Bohr levels)",
+  "extractable": true,
+  "kind": "eigen",
+  "independent_var": "t",
+  "state_variables": [],
+  "parameters": [
+    {
+      "name": "Z",
+      "description": "Nuclear charge",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.5,
+      "max": 3.0
+    },
+    {
+      "name": "l",
+      "description": "Angular momentum quantum number (use whole numbers)",
+      "units": "dimensionless",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 3.0
+    }
+  ],
+  "equations": [],
+  "eigen": {
+    "space_var": "r",
+    "function": "u",
+    "eigenvalue_name": "E",
+    "x_min": 0,
+    "x_max": 80,
+    "A": [
+      {
+        "order": 2,
+        "coef": "-1/2"
+      },
+      {
+        "order": 0,
+        "coef": "l*(l + 1)/(2*r**2) - Z/r"
+      }
+    ],
+    "B": [
+      {
+        "order": 0,
+        "coef": "1"
+      }
+    ],
+    "left": {
+      "type": "dirichlet"
+    },
+    "right": {
+      "type": "dirichlet"
+    },
+    "n_grid": 200,
+    "n_modes": 5,
+    "space_units": "dimensionless"
+  },
+  "time_span": null,
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "units",
+      "value": "atomic units (hbar = m_e = e^2/(4 pi eps0) = 1)",
+      "reason": "Energies in hartree; 1 hartree = 27.211 eV",
+      "reviewed": false
+    },
+    {
+      "target": "radial function",
+      "value": "u(r) = r R(r), u(0) = 0",
+      "reason": "Turns the 3D problem into a 1D one; the 1/r term is singular at r = 0, which the boundary row handles",
+      "reviewed": false
+    },
+    {
+      "target": "outer wall",
+      "value": "u(80) = 0",
+      "reason": "Bound states up to n = 4 are negligible beyond r = 80; higher levels are pushed up by the wall",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Ground state E_1 = -Z^2/2 hartree (-13.6 eV)",
+      "expected_value": -0.5,
+      "printed_value": "-0.5000",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact Bohr levels E_n = -Z^2 / (2 n^2) (Schrodinger 1926)",
+      "expression": null,
+      "metric": "eigenvalue",
+      "mode": 1,
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    },
+    {
+      "quantity": "First excited state E_2 = -Z^2/8 hartree (-3.4 eV)",
+      "expected_value": -0.125,
+      "printed_value": "-0.1250",
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact Bohr levels E_n = -Z^2 / (2 n^2)",
+      "expression": null,
+      "metric": "eigenvalue",
+      "mode": 2,
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. With l = 1 the lowest level is n = 2 (-0.125): the levels do not depend on l, the hydrogen degeneracy."
+  }
+}

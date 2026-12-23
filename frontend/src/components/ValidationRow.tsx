@@ -1,4 +1,5 @@
-import type { ValidationResult } from '../types'
+import type { Citation, ValidationResult } from '../types'
+import CitationBadge from './CitationBadge'
 import { fmt } from '../format'
 
 const METRIC_LABEL: Record<string, string> = {
@@ -28,6 +29,7 @@ const METRIC_LABEL: Record<string, string> = {
   mean_event_interval: 'mean interval between events',
   first_event_time: 'time of the first event',
   last_event_time: 'time of the last event',
+  eigenvalue: 'eigenvalue of mode',
 }
 
 const SOURCE_NOTE: Record<string, string> = {
@@ -41,16 +43,27 @@ function pct(x: number) {
 interface Props {
   result: ValidationResult
   compact?: boolean
+  /** Source of the paper's value. Undefined (not null) means "do not show a badge". */
+  citation?: Citation | null
+  paperValue?: string | null
 }
 
 /** One paper-vs-simulation comparison. */
-export default function ValidationRow({ result: r, compact = false }: Props) {
+export default function ValidationRow({ result: r, compact = false, citation, paperValue }: Props) {
+  const cite =
+    citation !== undefined ? (
+      <div className="cite-line">
+        <CitationBadge citation={citation} title={`Check: ${r.quantity}`} paperValue={paperValue} noneText="no source given" />
+      </div>
+    ) : null
   const units = r.units && r.units !== 'dimensionless' ? r.units : ''
   const measured =
     r.metric === 'lyapunov'
       ? METRIC_LABEL.lyapunov
-      : r.metric && r.event
-        ? `${METRIC_LABEL[r.metric] ?? r.metric} ${r.event}`
+      : r.metric === 'eigenvalue'
+        ? `${r.expression ? `${r.expression} for ` : ''}mode ${r.mode ?? '?'}`
+        : r.metric && r.event
+          ? `${METRIC_LABEL[r.metric] ?? r.metric} ${r.event}`
       : r.metric && r.expression
         ? `${(METRIC_LABEL[r.metric] ?? r.metric).replace('?', fmt(r.at_time ?? 0))} ${r.expression}`
         : null
@@ -62,6 +75,7 @@ export default function ValidationRow({ result: r, compact = false }: Props) {
           <span className="verdict">? Not checked</span>
         </div>
         <div className="vrow-q">{r.quantity}</div>
+        {cite}
         <div className="muted small">{r.note}</div>
       </div>
     )
@@ -80,6 +94,7 @@ export default function ValidationRow({ result: r, compact = false }: Props) {
         </span>
       </div>
       <div className="vrow-q">{r.quantity}</div>
+      {cite}
       <div className="vrow-nums">
         <span>
           <span className="muted small">paper </span>

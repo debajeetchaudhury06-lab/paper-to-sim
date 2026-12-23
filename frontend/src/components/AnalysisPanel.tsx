@@ -78,7 +78,13 @@ export default function AnalysisPanel({ spec, analysis }: Props) {
             <p className="muted small">{analysis.note}</p>
           </>
         )}
-        {analysis.discrete ? (
+        {spec.kind === 'dde' ? (
+          <p className="muted small">
+            Equilibria of a delay equation are found by setting every lag(x, τ) to x. Their stability is not shown:
+            it depends on the delay, through roots of λ = J₀ + J₁e^(−λτ), and the Jacobian without the delay can call a
+            point stable that the delay has made oscillate. Use the Sweep tab, or a threshold check, on τ.
+          </p>
+        ) : analysis.discrete ? (
           <>
             <div className="legend-line small">
               <span className="fp-class fp-class-stable">stable</span> every eigenvalue has |λ| &lt; 1 ·{' '}

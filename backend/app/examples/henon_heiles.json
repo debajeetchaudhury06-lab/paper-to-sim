@@ -122,5 +122,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec. Energy is checked automatically at every step. To see chaos, raise the energy to E = 1/8: set y(0) = -0.2 and px(0) = 0.4524. The Poincaré section turns from a closed curve into a scattered cloud (Lyapunov exponent about 0.05 instead of about 0)."
-  }
+  },
+  "time_units": "dimensionless"
 }

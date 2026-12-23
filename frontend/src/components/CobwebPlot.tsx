@@ -36,7 +36,7 @@ export default function CobwebPlot({ spec, result, theme, part, steps, analysis 
   const lo = cob.x[0]
   const hi = cob.x[cob.x.length - 1]
   const fps = analysis?.fixed_points ?? []
-  const stableColor = { stable: '#22c55e', unstable: '#ef4444', marginal: '#f59e0b' } as const
+  const stableColor = { stable: '#22c55e', unstable: '#ef4444', marginal: '#f59e0b', unknown: '#94a3b8' } as const
 
   return (
     <Plot

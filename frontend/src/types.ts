@@ -1,10 +1,35 @@
 // Mirrors backend/app/schemas.py. Keep the two in sync.
 
+/** Result of looking a citation's quote up in the PDF text. Set by the backend, never by Claude. */
+export interface CitationCheck {
+  status: 'verified' | 'page_corrected' | 'not_found' | 'no_text_layer'
+  found_page: number | null
+  score: number
+}
+
+/** Where in the paper an item comes from. page_number counts PDF file pages from 1. */
+export interface Citation {
+  page_number: number
+  location_label: string | null
+  quote_snippet: string
+  check?: CitationCheck | null
+}
+
+export interface CitationReport {
+  pages: number
+  text_layer: boolean
+  total: number
+  verified: number
+  page_corrected: number
+  not_found: number
+}
+
 export interface StateVariable {
   name: string
   description: string
   units: string
   initial_value: number
+  citation?: Citation | null
 }
 
 export interface Parameter {
@@ -14,6 +39,7 @@ export interface Parameter {
   default: number
   min: number
   max: number
+  citation?: Citation | null
 }
 
 export interface Equation {
@@ -37,6 +63,7 @@ export interface Assumption {
   value: string
   reason: string
   reviewed: boolean
+  citation?: Citation | null
 }
 
 export const VALIDATION_METRICS = [
@@ -66,6 +93,7 @@ export const VALIDATION_METRICS = [
   'mean_event_interval',
   'first_event_time',
   'last_event_time',
+  'eigenvalue',
 ] as const
 export const EVENT_METRICS = new Set<string>(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time'])
 export type ValidationMetric = (typeof VALIDATION_METRICS)[number]
@@ -85,6 +113,9 @@ export interface ValidationTarget {
   level: number | null
   printed_value: string | null
   event: string | null
+  statistic: 'mean' | 'variance' | 'std' | null
+  mode: number | null
+  citation?: Citation | null
 }
 
 export interface ValidationResult {
@@ -105,6 +136,7 @@ export interface ValidationResult {
   tolerance_reason: string | null
   tolerance_source: 'spec' | 'printed digits' | 'default' | null
   event: string | null
+  mode: number | null
   passed: boolean | null
 }
 
@@ -125,12 +157,14 @@ export interface PDEField {
   description: string
   units: string
   initial: string
+  citation?: Citation | null
   left: BoundaryCondition
   right: BoundaryCondition
 }
 
 export interface PDESpec {
   space_var: string
+  space_units?: string | null
   x_min: number
   x_max: number
   n_grid: number
@@ -142,12 +176,17 @@ export interface ModelSpec {
   title: string
   extractable: boolean
   not_extractable_reason: string | null
-  kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian'
+  kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian' | 'dde' | 'sde' | 'eigen'
+  eigen: EigenSpec | null
+  history: { state: string; rhs: string }[]
+  noise: { state: string; rhs: string }[]
+  ensemble: { paths: number; seed: number; substeps: number } | null
   hamiltonian: HamiltonianSpec | null
   events: ModelEvent[]
   threshold_checks: ThresholdCheck[]
   pde: PDESpec | null
   independent_var: string
+  time_units?: string | null
   state_variables: StateVariable[]
   parameters: Parameter[]
   equations: Equation[]
@@ -161,6 +200,29 @@ export interface ModelSpec {
   confidence: Confidence
 }
 
+export interface EigenSpec {
+  space_var: string
+  space_units?: string | null
+  function: string
+  eigenvalue_name: string
+  x_min: number
+  x_max: number
+  A: { order: number; coef: string }[]
+  B: { order: number; coef: string }[]
+  left: { type: string }
+  right: { type: string }
+  n_grid: number | null
+  n_modes: number
+}
+
+export interface EigenOutput {
+  x: number[]
+  values: number[]
+  modes: number[][]
+  potential: (number | null)[] | null
+  dropped: number
+}
+
 export interface SweepMeasure {
   metric: ValidationMetric
   expression?: string | null
@@ -169,6 +231,8 @@ export interface SweepMeasure {
   at_x?: number | null
   t_window?: [number, number] | null
   level?: number | null
+  statistic?: 'mean' | 'variance' | 'std' | null
+  mode?: number | null
 }
 
 export interface ThresholdCheck {
@@ -186,6 +250,7 @@ export interface ThresholdCheck {
   tolerance: number | null
   tolerance_reason: string | null
   location_in_paper: string
+  citation?: Citation | null
 }
 
 export interface ThresholdResult {
@@ -256,7 +321,7 @@ export interface ConservedQuantity {
 }
 
 export interface SanityResult {
-  kind: 'conservation' | 'nonnegative' | 'grid_refinement'
+  kind: 'conservation' | 'nonnegative' | 'grid_refinement' | 'nodes'
   label: string
   passed: boolean | null
   value: number | null
@@ -291,6 +356,11 @@ export interface SimulateResponse {
   poincare: PoincareData | null
   derived_equations: Equation[]
   events: Record<string, number[]>
+  spread: Record<string, number[]>
+  samples: Record<string, number[][]>
+  paths: number
+  eigen: EigenOutput | null
+  units?: UnitReport | null
 }
 
 export interface ReferenceCurve {
@@ -302,6 +372,7 @@ export interface ReferenceCurve {
   source: string
   at_x?: number | null
   at_time?: number | null
+  citation?: Citation | null
 }
 
 export interface CurveComparison {
@@ -329,7 +400,7 @@ export interface FixedPoint {
   coords: Record<string, number>
   eigenvalues: [number, number][]
   classification: string
-  stability: 'stable' | 'unstable' | 'marginal'
+  stability: 'stable' | 'unstable' | 'marginal' | 'unknown'
   hyperbolic: boolean
 }
 
@@ -343,6 +414,52 @@ export interface AnalysisResult {
   note: string
 }
 
+// ---- unit consistency (v3.7) ----
+
+export interface UnitIssue {
+  severity: 'mismatch' | 'conversion' | 'note' | 'info'
+  where: string
+  message: string
+  suggestion: string | null
+}
+
+export interface UnitReport {
+  status: 'ok' | 'warnings' | 'unchecked'
+  time_units: string | null
+  time_units_inferred: boolean
+  space_units: string | null
+  space_units_inferred: boolean
+  all_dimensionless: boolean
+  checked: number
+  unchecked: number
+  issues: UnitIssue[]
+}
+
+export interface DimensionlessGroup {
+  expression: string
+  value: number | null
+  exponents: Record<string, number>
+  note: string
+}
+
+export interface Scale {
+  expression: string
+  value: number
+  units: string
+}
+
+export interface RescaleResponse {
+  message: string
+  groups: DimensionlessGroup[]
+  time_scales: Scale[]
+  length_scales: Scale[]
+  spread: number | null
+  reference: Scale | null
+  rescaled_rates: { parameter: string; expression: string; value: number }[]
+  hints: string[]
+  skipped: string[]
+}
+
 export interface ExtractResponse {
   spec: ModelSpec
   attempts: number
@@ -350,6 +467,13 @@ export interface ExtractResponse {
   usage: { input_tokens: number; output_tokens: number }
   warnings: string[]
   attempt_errors: string[]
+  citations?: CitationReport | null
+}
+
+export interface VerifyCitationsResponse {
+  spec: ModelSpec
+  citations: CitationReport
+  warnings: string[]
 }
 
 export interface ExampleInfo {

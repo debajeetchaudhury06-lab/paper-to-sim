@@ -238,7 +238,7 @@ def test_solver_timeout(monkeypatch):
 def test_examples_endpoint():
     items = client.get("/examples").json()
     ids = {i["id"] for i in items}
-    assert {"pendulum", "lorenz1963", "sir_prodanov", "kermack1927", "heat_equation", "wave_string", "van_der_pol", "fisher_kpp", "logistic_map", "henon_map", "pendulum_hamiltonian", "henon_heiles", "bouncing_ball", "integrate_and_fire"} <= ids
+    assert {"pendulum", "lorenz1963", "sir_prodanov", "kermack1927", "heat_equation", "wave_string", "van_der_pol", "fisher_kpp", "logistic_map", "henon_map", "pendulum_hamiltonian", "henon_heiles", "bouncing_ball", "integrate_and_fire", "hutchinson", "mackey_glass", "langevin_ou", "brownian_trap", "quantum_oscillator", "hydrogen", "cantilever", "euler_buckling"} <= ids
     assert client.get("/examples/lorenz1963").json()["title"].startswith("Deterministic")
     assert client.get("/examples/nope").status_code == 404
 
@@ -261,6 +261,14 @@ def test_all_examples_validate_as_documented():
         "henon_heiles": [True],
         "bouncing_ball": [True, True],
         "integrate_and_fire": [True, True],
+        "hutchinson": [True],
+        "mackey_glass": [True],
+        "langevin_ou": [True, True],
+        "brownian_trap": [True, True],
+        "quantum_oscillator": [True, True],
+        "hydrogen": [True, True],
+        "cantilever": [True, True],
+        "euler_buckling": [True, True],
     }
     for name, spec in EXAMPLES.items():
         if not spec.extractable:

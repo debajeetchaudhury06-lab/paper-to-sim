@@ -40,6 +40,7 @@ ROOT = BACKEND.parent
 load_dotenv(BACKEND / ".env")
 
 from app.analysis import analyze  # noqa: E402
+from app.citations import verify_citations  # noqa: E402
 from app.extractor import ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
 from app.schemas import ModelSpec  # noqa: E402
 from app.solver import SimulationError, simulate  # noqa: E402
@@ -67,6 +68,8 @@ class CaseResult:
     seconds: Optional[float] = None
     confidence: Optional[str] = None
     n_assumptions: Optional[int] = None
+    cites_found: Optional[int] = None  # citations whose quote was found in the PDF text (any page)
+    cites_total: Optional[int] = None
 
     @property
     def score(self) -> tuple[int, int]:
@@ -134,6 +137,14 @@ def load_cases(path: Path, only: Optional[list[str]]) -> list[dict]:
     return [c for c in cases if not only or c["id"] in only]
 
 
+def _citation_stats(res: CaseResult, spec: ModelSpec, pdf: Path) -> None:
+    """Reported alongside the score, not part of it: a missing quote does not make the model wrong."""
+    if not pdf.exists():
+        return
+    rep = verify_citations(spec.model_copy(deep=True), pdf.read_bytes())
+    res.cites_found, res.cites_total = rep.verified + rep.page_corrected, rep.total
+
+
 def run_saved(case: dict, specs_dir: Path) -> CaseResult:
     res = CaseResult(id=case["id"], run=1)
     path = specs_dir / f"{case['id']}.spec.json"
@@ -148,6 +159,7 @@ def run_saved(case: dict, specs_dir: Path) -> CaseResult:
     res.criteria = score_spec(spec, case["expect"])
     res.confidence = spec.confidence.level.value
     res.n_assumptions = len(spec.assumptions)
+    _citation_stats(res, spec, ROOT / case["pdf"])
     return res
 
 
@@ -174,6 +186,9 @@ def run_live(case: dict, run: int, model: Optional[str], out_dir: Path, client=N
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{case['id']}.run{run}.spec.json").write_text(ex.spec.model_dump_json(indent=2))
     res.criteria = score_spec(ex.spec, case["expect"])
+    if ex.citations is not None:
+        res.cites_found = ex.citations.verified + ex.citations.page_corrected
+        res.cites_total = ex.citations.total
     return res
 
 
@@ -184,7 +199,7 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
     if live:
         head += " Attempts | Tokens in/out | Time |"
         sep += "---|---|---|"
-    lines += [head + " Confidence | Failed criteria |", sep + "---|---|"]
+    lines += [head + " Confidence | Citations found | Failed criteria |", sep + "---|---|---|"]
     for r in results:
         got, total = r.score
         verdict = "error" if r.error else ("all correct" if r.all_passed else "partial")
@@ -194,7 +209,8 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
             secs = f"{r.seconds:.0f}s" if r.seconds is not None else "-"
             row += f" {r.attempts or '-'} | {tok} | {secs} |"
         failed = r.error or "; ".join(f"{c.name} ({c.detail})" for c in r.criteria if not c.passed) or "-"
-        lines.append(row + f" {r.confidence or '-'} | {failed} |")
+        cites = f"{r.cites_found}/{r.cites_total}" if r.cites_total else "-"
+        lines.append(row + f" {r.confidence or '-'} | {cites} | {failed} |")
 
     crit = [c for r in results for c in r.criteria]
     ok_cases = sum(r.all_passed for r in results)
@@ -207,6 +223,11 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
         + (f" ({100 * sum(c.passed for c in crit) / len(crit):.0f}%)" if crit else ""),
         f"- Errors: {sum(1 for r in results if r.error)}",
     ]
+    cited = [r for r in results if r.cites_total]
+    if cited:
+        found = sum(r.cites_found or 0 for r in cited)
+        total = sum(r.cites_total or 0 for r in cited)
+        lines.append(f"- Citations found in the PDF text: **{found}/{total}** ({100 * found / total:.0f}%)")
     if live:
         done = [r for r in results if r.input_tokens is not None]
         if done:

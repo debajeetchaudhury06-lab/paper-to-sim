@@ -74,6 +74,8 @@ def analyze(
 ) -> Optional[AnalysisResult]:
     if not spec.extractable:
         return None
+    if spec.kind == "eigen":
+        return None  # no dynamics: the spectrum is the result
     if spec.kind == "pde1d":
         return AnalysisResult(
             autonomous=False,
@@ -90,7 +92,9 @@ def analyze(
 
     rhs = {e.state: e.rhs for e in spec.equations}
     discrete = spec.kind == "map"
-    exprs = [parse_equation(rhs[n], syms, context=f"equation for {n}") for n in state_names]
+    from .solver import equation_exprs
+
+    exprs = equation_exprs(spec, syms)  # delays replaced by the current state: right for equilibria
     jac_sym = sp.Matrix(exprs).jacobian(xs)
     # A map's fixed points solve f(x) = x, i.e. roots of f(x) - x; the Jacobian shown and used for
     # stability is still that of f itself.
@@ -219,6 +223,21 @@ def analyze(
         points = [p for p in points if not has_zero_eig(p)] + reps
     if not points:
         note += " None found near the trajectory."
+    if spec.kind == "dde":
+        # With a delay, x(t - tau) = x(t) at an equilibrium, so the points are right; their stability is not:
+        # it is set by the roots of a transcendental equation (lambda = J0 + J1 e^(-lambda tau)), and the
+        # undelayed Jacobian's eigenvalues can say "stable" for a point the delay has made unstable.
+        points = [
+            p.model_copy(update={"classification": "equilibrium (stability with delay not computed)", "stability": "unknown"})
+            for p in points
+        ]
+        note += (
+            " For a delay equation these equilibria are exact, but their stability depends on the delay and is not "
+            "computed here: a delay can turn a stable point into an oscillating one (a Hopf bifurcation as the delay "
+            "grows). Use a sweep or a threshold check on the delay to find where that happens."
+        )
+    if spec.kind == "sde":
+        note += " For a stochastic model these are fixed points of the drift alone (the noise is left out)."
     if spec.events:
         note += (
             " These are fixed points of the smooth flow between events. A reset can stop the system from ever "

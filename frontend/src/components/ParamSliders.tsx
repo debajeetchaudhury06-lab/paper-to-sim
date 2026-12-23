@@ -73,6 +73,13 @@ export default function ParamSliders({
         )
       })}
 
+      {spec.kind === 'eigen' ? (
+        <p className="muted small">
+          An eigenvalue problem has no initial conditions or run length: each slider change solves for the{' '}
+          {spec.eigen?.n_modes ?? 6} lowest modes again.
+        </p>
+      ) : (
+      <>
       <h3>{spec.kind === 'pde1d' ? 'Run length' : 'Initial conditions'}</h3>
       <div className="ic-grid">
         {spec.state_variables.map((s) => (
@@ -94,6 +101,8 @@ export default function ParamSliders({
           />
         </label>
       </div>
+      </>
+      )}
     </section>
   )
 }

@@ -69,18 +69,72 @@ export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: 
     layout.yaxis = { ...base.axis, type: yType }
   }
 
+  const axisOf = (i: number) => (separate && n > 1 ? { xaxis: 'x', yaxis: i === 0 ? 'y' : `y${i + 1}` } : {})
+  // Stochastic models: the line is the ensemble mean, with a +-1 standard deviation band and a few
+  // individual paths, so both the average behaviour and the noise are visible.
+  const isSde = spec.kind === 'sde' && Object.keys(result.spread ?? {}).length > 0
+  const alpha = (hex: string, a: number) => {
+    const v = parseInt(hex.slice(1), 16)
+    return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`
+  }
+  const data: Record<string, unknown>[] = []
+  names.forEach((name, i) => {
+    const c = colors[i % colors.length]
+    if (isSde) {
+      const m = result.states[name]
+      const sd = result.spread[name]
+      data.push(
+        {
+          x: result.t,
+          y: m.map((v, k) => v - sd[k]),
+          type: 'scatter',
+          mode: 'lines',
+          line: { width: 0, color: c },
+          hoverinfo: 'skip',
+          showlegend: false,
+          ...axisOf(i),
+        },
+        {
+          x: result.t,
+          y: m.map((v, k) => v + sd[k]),
+          type: 'scatter',
+          mode: 'lines',
+          fill: 'tonexty',
+          fillcolor: alpha(c, 0.16),
+          line: { width: 0, color: c },
+          name: `${name} ± 1σ`,
+          hoverinfo: 'skip',
+          ...axisOf(i),
+        },
+        ...(result.samples[name] ?? []).map((path, j) => ({
+          x: result.t,
+          y: path,
+          type: 'scatter',
+          mode: 'lines',
+          line: { color: alpha(c, 0.22), width: 0.7 },
+          name: `${name} sample paths`,
+          legendgroup: `${name}-samples`,
+          showlegend: j === 0,
+          hoverinfo: 'skip',
+          ...axisOf(i),
+        })),
+      )
+    }
+    data.push({
+      x: result.t,
+      y: result.states[name],
+      type: 'scatter',
+      mode: isMap ? (many ? 'markers' : 'lines+markers') : 'lines',
+      name: isSde ? `${name} (mean of ${result.paths} paths)` : name,
+      line: { color: c, width: isMap ? 0.6 : isSde ? 2.2 : 1.7 },
+      ...(isMap ? { marker: { color: c, size: many ? 2.5 : 5 } } : {}),
+      ...axisOf(i),
+    })
+  })
+
   return (
     <Plot
-      data={names.map((name, i) => ({
-        x: result.t,
-        y: result.states[name],
-        type: 'scatter',
-        mode: isMap ? (many ? 'markers' : 'lines+markers') : 'lines',
-        name,
-        line: { color: colors[i % colors.length], width: isMap ? 0.6 : 1.7 },
-        ...(isMap ? { marker: { color: colors[i % colors.length], size: many ? 2.5 : 5 } } : {}),
-        ...(separate && n > 1 ? { xaxis: 'x', yaxis: i === 0 ? 'y' : `y${i + 1}` } : {}),
-      }))}
+      data={data}
       layout={layout}
       config={{ responsive: true, displaylogo: false }}
       style={{ width: '100%', height: '100%' }}

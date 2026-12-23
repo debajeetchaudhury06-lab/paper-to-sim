@@ -16,6 +16,7 @@ const FP_STYLE = {
   stable: { color: '#22c55e', symbol: 'circle' },
   unstable: { color: '#ef4444', symbol: 'x' },
   marginal: { color: '#f59e0b', symbol: 'diamond' },
+  unknown: { color: '#94a3b8', symbol: 'circle-open' },
 } as const
 
 export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Props) {
@@ -27,7 +28,7 @@ export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Pr
   // Fixed points as markers: where the flow would rest, colored by stability.
   const fps = analysis?.autonomous ? analysis.fixed_points : []
   const fpTraces = (dims: 2 | 3) =>
-    (['stable', 'unstable', 'marginal'] as const)
+    (['stable', 'unstable', 'marginal', 'unknown'] as const)
       .map((stab) => {
         const pts = fps.filter((p) => p.stability === stab)
         if (pts.length === 0) return null
@@ -38,7 +39,7 @@ export default function PhasePlot({ spec, result, theme, x, y, z, analysis }: Pr
           ...(dims === 3 ? { z: pts.map((p) => p.coords[z]) } : {}),
           type: dims === 3 ? 'scatter3d' : 'scatter',
           mode: 'markers',
-          name: `${stab} fixed point`,
+          name: stab === 'unknown' ? 'equilibrium' : `${stab} fixed point`,
           text: pts.map((p) => p.classification),
           hovertemplate: `%{text}<br>${x}=%{x:.4g}<br>${y}=%{y:.4g}${dims === 3 ? `<br>${z}=%{z:.4g}` : ''}<extra></extra>`,
           marker: {

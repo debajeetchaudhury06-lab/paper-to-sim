@@ -1,0 +1,111 @@
+{
+  "title": "Langevin equation for a Brownian particle's velocity (built-in stochastic example)",
+  "extractable": true,
+  "kind": "sde",
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "v",
+      "description": "Velocity",
+      "units": "m/s (scaled)",
+      "initial_value": 2.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "theta",
+      "description": "Friction rate gamma/m",
+      "units": "1/s",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    {
+      "name": "sigma",
+      "description": "Noise strength sqrt(2 gamma kT)/m",
+      "units": "m/s^1.5",
+      "default": 0.5,
+      "min": 0.0,
+      "max": 2.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "v",
+      "rhs": "-theta*v"
+    }
+  ],
+  "noise": [
+    {
+      "state": "v",
+      "rhs": "sigma"
+    }
+  ],
+  "ensemble": {
+    "paths": 1000,
+    "seed": 1,
+    "substeps": 10
+  },
+  "time_span": {
+    "t_start": 0,
+    "t_end": 20,
+    "n_points": 1001
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "initial velocity",
+      "value": "v(0) = 2 for every path",
+      "reason": "Shows the mean relaxing and the spread growing to its equilibrium value",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Mean velocity at t = 1, v0 e^(-theta)",
+      "expected_value": 0.7358,
+      "printed_value": null,
+      "units": "m/s",
+      "tolerance": 0.05,
+      "tolerance_reason": null,
+      "location_in_paper": "exact Ornstein-Uhlenbeck mean (Uhlenbeck and Ornstein 1930)",
+      "expression": "v",
+      "metric": "value_at",
+      "at_time": 1.0,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "statistic": "mean"
+    },
+    {
+      "quantity": "Stationary variance sigma^2 / (2 theta)",
+      "expected_value": 0.125,
+      "printed_value": null,
+      "units": "m^2/s^2",
+      "tolerance": 0.05,
+      "tolerance_reason": null,
+      "location_in_paper": "exact; this is equipartition, <v^2> = kT/m",
+      "expression": "v",
+      "metric": "time_average",
+      "at_time": null,
+      "at_x": null,
+      "t_window": [
+        5,
+        20
+      ],
+      "level": null,
+      "statistic": "variance"
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. Checks on an ensemble carry sampling error of about 1 to 2% with 1000 paths, so they use a 5% tolerance."
+  },
+  "time_units": "s"
+}

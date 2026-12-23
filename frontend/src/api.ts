@@ -4,11 +4,13 @@ import type {
   ExampleInfo,
   ExtractResponse,
   ModelSpec,
+  RescaleResponse,
   SimulateRequest,
   SimulateResponse,
   SweepMessage,
   SweepRequest,
   ThresholdResult,
+  VerifyCitationsResponse,
 } from './types'
 
 // Vite proxies /api to the FastAPI server (see vite.config.ts).
@@ -76,6 +78,23 @@ export function extractFromPdf(file: File, signal?: AbortSignal): Promise<Extrac
   const form = new FormData()
   form.append('file', file)
   return request('/extract', { method: 'POST', body: form, signal })
+}
+
+/** Check a spec's citations against a PDF attached after loading (spec from JSON or a demo). */
+export function verifyCitations(file: File, spec: ModelSpec): Promise<VerifyCitationsResponse> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('spec', JSON.stringify(spec))
+  return request('/citations/verify', { method: 'POST', body: form })
+}
+
+/** Dimensionless groups and natural scales from the parameters' units (suggestions only). */
+export function suggestRescaling(spec: ModelSpec, params: Record<string, number>): Promise<RescaleResponse> {
+  return request('/units/rescale', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spec, params }),
+  })
 }
 
 export function listExamples(): Promise<ExampleInfo[]> {

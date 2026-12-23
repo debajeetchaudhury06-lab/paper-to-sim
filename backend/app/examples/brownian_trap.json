@@ -1,0 +1,132 @@
+{
+  "title": "Brownian particle in a harmonic trap (built-in stochastic example, equipartition)",
+  "extractable": true,
+  "kind": "sde",
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "Position",
+      "units": "m",
+      "initial_value": 0.0
+    },
+    {
+      "name": "v",
+      "description": "Velocity",
+      "units": "m/s",
+      "initial_value": 0.0
+    }
+  ],
+  "parameters": [
+    {
+      "name": "gamma",
+      "description": "Friction rate",
+      "units": "1/s",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    {
+      "name": "omega",
+      "description": "Trap frequency",
+      "units": "1/s",
+      "default": 2.0,
+      "min": 0.5,
+      "max": 5.0
+    },
+    {
+      "name": "kT",
+      "description": "Temperature per unit mass, kT/m (m = 1)",
+      "units": "m^2/s^2",
+      "default": 0.5,
+      "min": 0.05,
+      "max": 2.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "v"
+    },
+    {
+      "state": "v",
+      "rhs": "-gamma*v - omega**2*x"
+    }
+  ],
+  "noise": [
+    {
+      "state": "v",
+      "rhs": "sqrt(2*gamma*kT)"
+    }
+  ],
+  "ensemble": {
+    "paths": 1000,
+    "seed": 1,
+    "substeps": 10
+  },
+  "time_span": {
+    "t_start": 0,
+    "t_end": 40,
+    "n_points": 1001
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "mass",
+      "value": "m = 1",
+      "reason": "Equipartition then reads <v^2> = kT and <x^2> = kT / omega^2",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Equipartition, kinetic: <v^2> = kT/m",
+      "expected_value": 0.5,
+      "printed_value": null,
+      "units": "m^2/s^2",
+      "tolerance": 0.05,
+      "tolerance_reason": null,
+      "location_in_paper": "equipartition theorem; fluctuation-dissipation sets the noise to sqrt(2 gamma kT)",
+      "expression": "v",
+      "metric": "time_average",
+      "at_time": null,
+      "at_x": null,
+      "t_window": [
+        10,
+        40
+      ],
+      "level": null,
+      "statistic": "variance"
+    },
+    {
+      "quantity": "Equipartition, potential: <x^2> = kT/(m omega^2)",
+      "expected_value": 0.125,
+      "printed_value": null,
+      "units": "m^2",
+      "tolerance": 0.05,
+      "tolerance_reason": null,
+      "location_in_paper": "equipartition theorem",
+      "expression": "x",
+      "metric": "time_average",
+      "at_time": null,
+      "at_x": null,
+      "t_window": [
+        10,
+        40
+      ],
+      "level": null,
+      "statistic": "variance"
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. Change gamma: the equilibrium spreads do not move (they depend only on kT and omega), only how fast they are reached."
+  },
+  "time_units": "s"
+}

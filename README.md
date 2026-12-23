@@ -17,6 +17,9 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Extract**: send the PDF to Claude, get back a structured model spec (states, parameters with slider ranges, equations, assumptions, checks against the paper, optional curves from the paper, a confidence level).
 - **Simulate**: solve it with SciPy; time series, phase space in 2D or 3D, fullscreen.
 - **1D PDEs**: heat, wave, advection-diffusion, reaction-diffusion and similar, solved by the method of lines. Heatmap (x against t), an animated profile with a time scrubber, a 3D surface, and a probe that plots any point over time.
+- **Delay equations**: `lag(x, tau)` in the equations, with a history before the start; solved by the method of steps. Equilibria are found, and the app says plainly that their stability depends on the delay instead of quoting undelayed eigenvalues.
+- **Stochastic equations**: drift plus noise terms (Itô), an ensemble of up to 2000 paths solved together with the Milstein scheme, plotted as the mean, a ±1σ band and sample paths. Checks apply a metric to the mean, variance or standard deviation across paths. The seed is fixed, so sliders reuse the same noise.
+- **Eigenvalue problems**: energy levels, natural frequencies and buckling loads from Σ Aₖ(x) y⁽ᵏ⁾ = λ Σ Bₖ(x) y⁽ᵏ⁾ on an interval (2nd or 4th order, with fixed, free, periodic, pinned or clamped ends). Solved by Chebyshev collocation; the potential is drawn with each state raised to its energy, and checks compare eigenvalues (or sqrt(λ) and the like) with the paper.
 - **Parameter sweeps**: run the model at up to 200 values of one parameter (in parallel, streamed into the plot as they finish) and draw a bifurcation diagram or any measured quantity against the parameter, e.g. the logistic-map tree or a neuron's firing rate against input.
 - **Threshold checks**: when a paper reports a critical parameter value (an epidemic threshold, a Hopf point, the onset of chaos, a firing threshold), the app finds where the measured quantity crosses its level by a coarse sweep plus bisection and compares with the paper.
 - **Events (impacts, spikes, switches)**: an ODE can carry events that fire when a condition crosses zero and reset states (v → −e·v, V → V_reset). Jumps are exact, Zeno pile-ups (a bouncing ball's infinitely many bounces) are detected and stop the run cleanly, and checks can measure event counts, rates, intervals and times.
@@ -30,6 +33,8 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Overlay the paper's own curves**: a figure digitised by Claude or a fitted formula printed in the paper, drawn over the simulation with a curve-error score.
 - **Stability analysis**: fixed points found from the extracted equations, classified from the exact Jacobian's eigenvalues, marked on the phase plots, updated as you move sliders.
 - **Ask about the model**: questions answered by Claude using the spec and the numbers currently on screen.
+- **Source citations**: every parameter, initial value, assumption and paper check carries the page, label ("Eq. (4)", "Table 2") and a short verbatim quote it came from. The backend looks each quote up in the PDF's own text and marks it as found on that page, found on another page (corrected), or not found. Each item gets a coloured badge in the drawer; clicking it opens the PDF beside the drawer at that page with the quote highlighted. Edited values show the paper's original value next to the badge.
+- **Unit and dimension check**: before every simulation the backend parses the declared units (pint) and checks every term of every equation, profile, noise term, Hamiltonian, eigenproblem and paper check: added terms must share a dimension and a scale, rates must have units of [state]/[time], exp/sin arguments must be dimensionless, a period must be a time. Problems are warnings in a Units panel, never errors: "1/h added to 1/day, a factor of 24 is missing", or "the paper's 38.4 h is 1.6 day". Time and space units are inferred from the equations when the spec does not give them. A "Suggest dimensionless form" button lists the Buckingham π groups (R0 = beta/gamma, b²L/g), the natural time scales, and a stiffness warning when they span more than 10³.
 - **Correct**: edit equations, ranges and checks in the browser; tick off assumptions as reviewed; export the corrected spec.
 - **Refuse honestly**: if the paper's model is outside what the app can simulate (PDEs in 2D/3D, stochastic, delay equations), it says so instead of forcing one.
 - **Measure it**: an evaluation harness scores extraction against hand-checked answers.
@@ -48,6 +53,14 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Built-in logistic map (r = 3.2) | cycle period 2, upper cycle point 0.7995, fixed point 1 − 1/r | **3/3**, exact |
 | Built-in Hénon map (a = 1.4, b = 0.3) | Lyapunov exponent 0.4192, fixed point 0.6314 | **2/2**, 0.65% and 0.01% |
 | Logistic map thresholds | first period doubling r = 3, onset of chaos r∞ = 3.5699 | **2/2**: 2.999947 and 3.569946 (Feigenbaum: 3.5699456) |
+| Hutchinson delayed logistic | equilibrium K; Hopf at rτ = π/2 | **2/2**: 1.000, τ = 1.570806 (π/2 = 1.570796) |
+| Mackey-Glass (β = 0.2, γ = 0.1, n = 10) | equilibrium 1; Hopf at τ = 4.7082 (linearisation) | **2/2**: 1.000, τ = 4.708225 |
+| Langevin (Ornstein-Uhlenbeck), 1000 paths | mean 2e⁻¹ at t = 1, stationary variance σ²/2θ = 0.125 | **2/2**, within 2% and 3% (sampling error) |
+| Brownian particle in a trap, 1000 paths | equipartition ⟨v²⟩ = kT, ⟨x²⟩ = kT/ω² | **2/2**, within 3% |
+| Quantum harmonic oscillator | E₀ = 0.5, E₄ = 4.5 (ħω(n + ½)) | **2/2**, error 1e-13 |
+| Hydrogen atom, radial equation | E₁ = −0.5, E₂ = −0.125 hartree | **2/2**, error 4e-8 (outer wall at r = 80) |
+| Cantilever beam (clamped-free) | ω₁ = 3.5160, ω₂ = 22.034 | **2/2**, error 2e-7 |
+| Euler buckling (pinned-pinned) | P_cr = π² = 9.8696, 4π² | **2/2**, error 3e-10 |
 | Integrate-and-fire threshold | rheobase RI = V_th − E_L = 15 mV | **1/1**: 15.0001 |
 | Built-in bouncing ball (h = 1 m, e = 0.8) | first impact 0.4515 s, rest (Zeno) time 4.0637 s | **2/2**, 1e-7 and 6e-7 relative |
 | Built-in integrate-and-fire neuron | firing rate 1/(τ ln 4) = 0.072135 /ms, first spike 13.863 ms | **2/2**, 1e-9 relative |
@@ -92,6 +105,12 @@ flowchart LR
 
 **PDEs reuse the ODE machinery.** A 1D PDE is turned into a large ODE system by central finite differences in space (method of lines): Dirichlet ends are prescribed, Neumann ends use a ghost node so the slope is exact, periodic ends wrap. The system is stiff, so it is solved with BDF and a sparse Jacobian pattern (each grid point only talks to its neighbours). Every rhs, initial profile and boundary value goes through the same safe parser. Checked against exact solutions: heat equation to 3e-5, wave equation to 2e-4.
 
+**Eigenproblems: Chebyshev collocation, with the conditioning limit stated.** The eigenfunction is represented by its values at Chebyshev points and d/dx by the Chebyshev differentiation matrix, so the problem becomes a matrix pencil A v = λ B v; boundary conditions replace the first and last rows (two at each end for 4th order) and the infinite eigenvalues those rows create are dropped. For smooth coefficients this converges spectrally: the particle in a box and the harmonic oscillator come out to 1e-11 to 1e-13 at 160 points, where finite differences would give about 1e-4. Fourth-order problems hit a real limit: the 4th-derivative matrix grows like N⁸, so a cantilever at 160 points was off by 1% and failing its refinement check; accuracy peaks around 24 to 32 points (1e-9) and degrades beyond, so 4th order defaults to 32 points and is capped at 64. Two sanity checks always run (each solve takes milliseconds): refinement against 1.5× the points, and for Sturm-Liouville problems the oscillation theorem (mode n has n − 1 nodes), which catches spurious or mis-ordered modes. A discontinuous potential (finite square well) correctly fails the refinement check.
+
+**Delays: method of steps; Hopf points by linear growth.** The run is cut into pieces no longer than the shortest delay, so every delayed value is already known (from the history or an earlier piece's dense output); it reproduces the exact piecewise-polynomial solution of x' = −x(t−1) to 1e-16. `lag(x, tau)` is only parsed in delay models, its first argument must be a state and its delay may only use parameters and numbers. A first threshold search using the amplitude of oscillations landed 2 to 4% below the Hopf points, because just below a Hopf point oscillations die away very slowly. Measuring the growth rate of small oscillations (started 0.01% off equilibrium) instead gives Re λ, whose sign flips exactly at the threshold; with a 1% offset the Hill nonlinearity of Mackey-Glass (n = 10) still shifted it by 0.1%.
+
+**Stochastic: Milstein, common random numbers, honest tolerances.** All paths advance together in numpy; SymPy derives the Milstein correction ½g g′(dW² − dt), which makes the scheme strongly first order (tested path by path against the exact geometric Brownian motion rebuilt from the same random numbers). The seed fixes the noise, so moving a slider changes the curves smoothly and runs are reproducible. Ensemble checks carry sampling error (about 1 to 2% with 1000 paths: 8 seeds gave a stationary variance of 0.1240 ± 0.0019 against 0.125), so they use 5% tolerances. The non-negative check looks at every path, not the mean.
+
 **Sweeps run in worker processes, and thresholds are found, not eyeballed.** Runs at different parameter values are independent, so they are split into chunks and spread over up to 4 worker processes; each chunk rebuilds the spec from JSON (so every expression still goes through the whitelisted parser) and results stream back as newline-delimited JSON. A threshold search does a first pass of 24 to 200 runs, takes the first crossing in the requested direction, and bisects it to 1e-5 of the range; the bracket's half-width is reported as the search's own uncertainty. Near a bifurcation systems settle slowly, so a check can ask for longer runs; inside chaos, periodic windows can fake a crossing, so the onset-of-chaos check uses a dense first pass (100 samples on [3.5, 3.6]; with 24 samples on a wider range it landed in a window at 3.583). Workers are started with `spawn`, not `fork`: forked workers inherited the server's socket and kept port 8000 busy after Ctrl+C.
 
 **Events are solved exactly, and Zeno is handled.** The solver integrates up to each event (SciPy's root finding locates it), applies the reset, and restarts; the states just before and after are both stored, so a jump is vertical on the plot, not a steep line. Restarting exactly on the event surface would re-detect the same crossing, so each restart first takes a tiny step with detection off, kept to a thousandth of the last gap between events so no event can hide inside it (an earlier version used a fixed step and let the ball fall through the floor once bounces got shorter than it). When the gaps keep shrinking below 1e-7 of the run, events are accumulating at a finite time, and the run stops there with a message. Lyapunov checks are refused for models with events, and the Stability tab warns that fixed points of the flow may never be reached.
@@ -104,6 +123,12 @@ flowchart LR
 
 **Grid refinement is judged on the RMS change, not the worst point.** A steep moving front shifted by a fraction of a cell gives a large difference at one or two points even when the solution is converged (Fisher-KPP: worst point 2.2%, RMS 0.45%, front speed unchanged to 0.3%). A grid that really is too coarse shows up clearly in the RMS (wave at 101 points: 2.7%, at 41 points: 7.5%). The fine run is asked for exactly the same output times as the coarse one, since comparing a moving front at slightly different times would look like a grid error.
 
+**Citations are checked, not trusted.** Claude gives a page, a label and a quote for every value, but a citation that merely looks right is worse than none. After extraction the backend reads the PDF's text with pypdf and searches for each quote: first exactly, then fuzzily (rapidfuzz, score 90 or more), on the cited page first and then outward. Both sides are "squashed" to lower-case letters and digits only (after Unicode NFKC), which makes the match immune to ligatures (U+FB01 becomes "fi"), line-break hyphens, two-column layouts and lost spaces. A fuzzy match is only accepted if every number in the quote also appears in the matched stretch, so "beta = 0.5" is never confirmed by a page that says "beta = 0.3". The check result is an app-only field: it is stripped from Claude's tool schema, and anything Claude sends there is overwritten. A citation that is not found is a warning, never a retry, because quotes taken from typeset equations legitimately fail (math fonts come out of PDFs as junk), which is also why the prompt asks for the sentence around an equation, not its symbols. Claude is told to use the PDF file's page number, not the journal's printed one; when it gets that wrong, the badge shows the corrected page. The browser uses the same squashing to map the hit back onto pdf.js text-layer items, so a quote spanning several lines is highlighted in full. The PDF never leaves the browser after extraction (an object URL), and a spec loaded from JSON can have its PDF attached afterwards (`POST /citations/verify`).
+
+**Units are checked by walking the same expression trees, and only ever warn.** Unit strings are free text from Claude, so they are cleaned first ("per day" → 1/day, "individuals" → a count unit, "time" → a generic time with no fixed scale, "(scaled)" remarks dropped, rad → 1), limited to a small character set and length, and handed to pint, whose parser does not use Python's eval. Each equation is walked with Python's ast (nothing runs), and every term's units are worked out from the declared ones. Two kinds of finding are kept apart: a *mismatch* (dimensions differ: velocity + length) and a *conversion* (same dimension, different scale: 1/day + 1/hour, or a paper value in ms against a model in s), which is the error extracted models make silently and paper checks only catch by luck. Missing time or space units are solved for from the equations with placeholder units (dS/dt = -beta*S*I with beta in 1/day forces T = day), by majority vote over terms; a solution that is not a time (time·kelvin, from a state labelled "individuals / K") is reported rather than used. Initial profiles and boundary values usually hide a scale inside a number (exp(-200*(x-0.3)^2)), so there a mismatch is downgraded to a note. Nothing is sent back to Claude for repair and nothing blocks a run: loose labels on a correct model are common, and the user decides. Running it over the 24 demos found real label problems (a state in "individuals / K", hydrogen's Z in "e", parameters in natural units with no units given); those were fixed and every demo now checks clean, which the tests enforce.
+
+**Dimensionless groups come from the null space, then are tidied.** The rescaling helper builds the matrix of base-dimension exponents of the parameters and takes its rational null space (SymPy), scales each vector to integers, and reduces the basis greedily towards small exponents, so it returns c²/(m·k) and b²·L/g rather than an arbitrary combination. Values use SI-converted magnitudes, so mixed 1/day and 1/h rates still give the right group. Time scales are single parameters (1/gamma) or, only when no single parameter makes one, pairs (sqrt(L/g)). It only suggests; it never rewrites the spec.
+
 **Peaks are refined, not read off the grid.** Peak values and times use a 3-point parabola fit around the grid maximum, so a coarse output grid isn't reported as model error.
 
 **Works across models.** Newer models (e.g. Claude Sonnet 5.5) reject forced `tool_choice`, so the extractor uses `auto` and treats a text-only reply as a repairable attempt.
@@ -114,9 +139,10 @@ flowchart LR
 
 ## Limitations
 
-- Systems of ODEs, Hamiltonian systems (time-independent H), PDEs in one space dimension, and discrete maps only. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
+- ODEs (with events, constant delays or Itô noise), Hamiltonian systems (time-independent H), PDEs in one space dimension, discrete maps, and linear eigenvalue problems in one variable (no nonlinear or 2D eigenproblems, no eigenvalue-dependent boundary conditions). State-dependent delays, jump processes (Gillespie) and 2D PDEs are not supported. 2D/3D PDEs, delay equations, stochastic models and models with indexed sums over N units are out of scope (the last can work if Claude writes out a small N explicitly).
 - The PDE solver uses central differences, which suit diffusion and smooth waves. Strongly advection-dominated problems or shocks (e.g. inviscid Burgers) would need upwind or shock-capturing schemes, which are not implemented.
-- Units are strings for display; there is no dimensional analysis.
+- The unit check is only as good as the declared unit strings: unknown or "scaled" units are skipped (and counted), and a number in an equation is assumed dimensionless, so units hidden inside literals show up as notes at best. It cannot tell Hz from rad/s (pint treats both as 1/s), so it only adds a note when a check's metric and unit string disagree about 2π.
+- Citation checks need a text layer. Scanned PDFs get a banner and every badge stays unverified; quotes copied from typeset equations, figure labels or garbled tables are usually reported as not found even when they are right. A found quote shows where a value is stated, not that it was transcribed correctly, so the value itself still needs a look. Built-in demos carry no citations.
 - A few matching numbers do not prove the whole extraction is right, which is why assumptions are listed for review and sanity checks run on every solve.
 - Lyapunov exponents are computed from a single trajectory over the run; short runs give rough values, so give them a looser tolerance.
 - Chaotic systems can only be validated on early-time or statistical quantities.
@@ -163,6 +189,14 @@ python -m scripts.extract_cli --from-json ../papers/<name>.spec.json
 
 and open it in the app with **Load spec (.json)**. The same validation runs either way.
 
+### Citation demo
+
+`backend/tests/fixtures/` has a three-page toy paper written for this project (`cite_demo.pdf`) and a spec extracted from it (`cite_demo.spec.json`). Open the spec with **Open spec**, open **Details**, click **Attach the paper PDF** and pick the PDF. Seven badges turn green, one amber (the spec cites p.1, the quote is on p.2) and one grey (a paraphrased quote). The PDF is built to test the matcher: printed page numbers 347 to 349, two columns, a hyphenated line break and a ligature. Regenerate it with `python -m tests.fixtures.make_cite_demo` (needs `pip install reportlab`).
+
+### Unit-check demo
+
+Open `backend/tests/fixtures/units_demo.spec.json` with **Open spec**. It is the citation-demo SIR model with one planted error: gamma is given per hour while beta is per day, and the peak time is in hours. The simulation still runs and matches 0 of 3 checks; **Details → Checks → Units** shows three missing conversions (a factor of 24 twice, and "the paper's 38.4 h is 1.6 day"). **Suggest dimensionless form** gives R0 = beta/gamma = 3 with the units converted.
+
 ### Evaluation harness
 
 ```bash
@@ -171,7 +205,7 @@ python -m scripts.eval --live --model claude-sonnet-5-5   # extract every PDF li
 python -m scripts.eval --live --repeat 3                  # stability of extraction across runs
 ```
 
-Expectations live in `backend/eval/cases.json`: only facts checked by hand in each paper (state count, parameter values, initial conditions, how many checks must pass, or that the paper must be refused). Reports go to `backend/eval/results/` as Markdown and JSON, with attempts, tokens and time per paper.
+Expectations live in `backend/eval/cases.json`: only facts checked by hand in each paper (state count, parameter values, initial conditions, how many checks must pass, or that the paper must be refused). Reports go to `backend/eval/results/` as Markdown and JSON, with attempts, tokens and time per paper, and how many citations were found in the PDF text (reported next to the score, not part of it).
 
 ### CLI
 
@@ -191,6 +225,9 @@ backend/
     solver.py       lambdify + solve_ivp, map iteration, cobweb curve, overrides, timeout
     validation.py   checks vs paper values, peak refinement, printed-digit tolerance, curve and table scoring
     metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent, map cycle period
+    eigen.py        eigenvalue problems, Chebyshev collocation, refinement and node checks
+    delay.py        delay equations, method of steps
+    stochastic.py   SDE ensembles, Milstein scheme
     sweep.py        parameter sweeps (worker processes, streamed), bifurcation points, threshold search
     sanity.py       conservation, non-negativity, energy (Hamiltonian), grid refinement
     hamiltonian.py  symplectic integrator (leapfrog / implicit midpoint, Yoshida 4th order), Poincaré sections
@@ -198,14 +235,19 @@ backend/
     pde.py          1D PDEs by the method of lines (finite differences + BDF)
     ask.py          answers grounded in the spec and the current simulation
     extractor.py    Claude call, tool schema, repair loop
+    citations.py    checks citation quotes against the PDF text (pypdf + rapidfuzz)
+    units.py        dimensional / unit-consistency check (pint), time and space unit inference
+    rescale.py      Buckingham pi groups, natural scales, stiffness hint
     prompts.py      extraction rules
     examples/       demo specs served by /examples
   eval/cases.json  hand-checked expectations for the evaluation harness
   scripts/extract_cli.py, scripts/eval.py
-  tests/            offline tests (Claude is mocked)
+  tests/            offline tests (Claude is mocked); fixtures/ has the citation demo paper
 frontend/src/
   App.tsx           state, debounced simulation
-  components/       loader, progress, sliders, editor, validation card, plots
+  citations.tsx     citation context (open a citation, which spec values were edited)
+  lib/highlight.ts  finds a quote in pdf.js text items, same normalisation as the backend
+  components/       loader, progress, sliders, editor, validation card, plots, CitationBadge, PaperPane
 docs/screenshots/
 papers/             test PDFs (gitignored) and their specs
 ```
@@ -217,7 +259,11 @@ papers/             test PDFs (gitignored) and their specs
 | ![Stability](docs/screenshots/v2_stability.png) Fixed points with exact Jacobian and eigenvalues. Drag r below 24.74 and the outer two turn stable. | ![vs Paper](docs/screenshots/v2_vs_paper.png) The paper's printed fitted curve over the exact simulation. |
 | ![Checks](docs/screenshots/v2_checks.png) One check matches, one honestly does not. | ![Home](docs/screenshots/v2_home.png) Upload a paper or open a demo. |
 | ![Heatmap](docs/screenshots/v26_heatmap.png) Vibrating string: the pulse splits, travels at speed c and flips sign at each fixed end. | ![Surface](docs/screenshots/v26_surface.png) The same solution as a 3D surface. |
+| ![Citation](docs/screenshots/v36_citation.png) Clicking a parameter's badge opens the PDF at its page with the quote highlighted. | ![Not found](docs/screenshots/v36_not_found.png) A paraphrased quote is not confirmed: grey badge, and the pane says so. |
+| ![Units](docs/screenshots/v37_units.png) A rate per hour mixed with rates per day: the run still happens, matches nothing, and the Units panel says why. | |
 | ![Cobweb](docs/screenshots/v32_cobweb.png) Logistic map at r = 3.9: the cobweb never settles. | ![Hénon](docs/screenshots/v32_henon.png) The Hénon strange attractor with its two saddle fixed points. |
+| ![Oscillator](docs/screenshots/v35_oscillator.png) Quantum harmonic oscillator: each state drawn at its energy in the potential. | ![Cantilever](docs/screenshots/v35_cantilever.png) Cantilever beam mode shapes. |
+| ![Mackey-Glass](docs/screenshots/v34_mackey_glass.png) Mackey-Glass sweep over the delay: steady, then a cycle from τ = 4.7, period doubling, chaos. | ![Langevin](docs/screenshots/v34_langevin.png) Langevin velocity: ensemble mean, ±1σ band and sample paths. |
 | ![Bifurcation](docs/screenshots/v33_bifurcation.png) Logistic-map bifurcation diagram: 200 runs in about 2 s. | ![f-I](docs/screenshots/v33_fI.png) Integrate-and-fire firing rate against input; zero below the 15 mV threshold. |
 | ![Ball](docs/screenshots/v32_ball.png) Bouncing ball: exact impacts, vertical velocity jumps, stops at the Zeno time 4.06 s. | |
 | ![Poincaré](docs/screenshots/v32_poincare.png) Hénon-Heiles at E = 1/8: a chaotic orbit scatters over the section. | ![Energy](docs/screenshots/v32_energy.png) Energy error stays at 3e-8 for the whole run. |

@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate } from './api'
+import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate, verifyCitations } from './api'
+import { CitationContext, hasCitations, type CiteTarget } from './citations'
 import ControlRail from './components/ControlRail'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
 import ExtractProgress from './components/ExtractProgress'
 import PdePlotArea from './components/PdePlotArea'
+import EigenPlotArea from './components/EigenPlotArea'
+import PaperPane from './components/PaperPane'
 import PlotArea from './components/PlotArea'
 import TopBar, { type DrawerTab } from './components/TopBar'
 import { useTheme } from './theme'
-import type { ChatMessage, ModelSpec, SanityResult, SimulateResponse, SpecSource, ThresholdResult } from './types'
+import type {
+  ChatMessage,
+  CitationReport,
+  ModelSpec,
+  SanityResult,
+  SimulateResponse,
+  SpecSource,
+  ThresholdResult,
+} from './types'
 
 const DEBOUNCE_MS = 150
 
@@ -33,6 +44,10 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     hamiltonian: s.hamiltonian ?? null,
     events: s.events ?? [],
     threshold_checks: s.threshold_checks ?? [],
+    history: s.history ?? [],
+    noise: s.noise ?? [],
+    ensemble: s.ensemble ?? null,
+    eigen: s.eigen ?? null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],
@@ -48,6 +63,8 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
       level: t.level ?? null,
       printed_value: t.printed_value ?? null,
       event: t.event ?? null,
+      statistic: t.statistic ?? null,
+      mode: t.mode ?? null,
     })),
   }
 }
@@ -61,6 +78,9 @@ function parseSpecText(text: string): ModelSpec {
   }
   return normalizeSpec(obj as RawSpec)
 }
+
+/** JSON of the spec without citations: they never change the simulation. */
+const modelJson = (s: object) => JSON.stringify(s, (k, v) => (k === 'citation' ? undefined : v))
 
 function slug(title: string): string {
   return (
@@ -102,13 +122,30 @@ export default function App() {
 
   const pdfInput = useRef<HTMLInputElement>(null)
   const jsonInput = useRef<HTMLInputElement>(null)
+  const attachInput = useRef<HTMLInputElement>(null)
 
-  const loadSpec = useCallback((raw: ModelSpec, src: SpecSource) => {
+  // The paper itself, kept in the browser only (an object URL) for the citation viewer.
+  const [pdf, setPdf] = useState<{ file: File; url: string } | null>(null)
+  const [citeReport, setCiteReport] = useState<CitationReport | null>(null)
+  const [citeTarget, setCiteTarget] = useState<CiteTarget | null>(null)
+  const [attaching, setAttaching] = useState(false)
+
+  const replacePdf = useCallback((file: File | null) => {
+    setPdf((old) => {
+      if (old) URL.revokeObjectURL(old.url)
+      return file ? { file, url: URL.createObjectURL(file) } : null
+    })
+  }, [])
+
+  const loadSpec = useCallback((raw: ModelSpec, src: SpecSource, paper?: { file: File; report: CitationReport | null }) => {
     const s = normalizeSpec(raw as RawSpec)
     const d = defaultsOf(s)
     setSpec(s)
     setOriginalSpec(s)
     setSource(src)
+    replacePdf(paper?.file ?? null)
+    setCiteReport(paper?.report ?? null)
+    setCiteTarget(null)
     setParams(d.params)
     setInitial(d.initial)
     setTEnd(d.tEnd)
@@ -122,7 +159,7 @@ export default function App() {
       setDrawerTab('overview')
       setDrawerOpen(true)
     }
-  }, [])
+  }, [replacePdf])
 
   // ---------- loading ----------
 
@@ -133,7 +170,7 @@ export default function App() {
     setLoadError(null)
     try {
       const res = await extractFromPdf(file, ctrl.signal)
-      loadSpec(res.spec, { kind: 'pdf', fileName: file.name, meta: res })
+      loadSpec(res.spec, { kind: 'pdf', fileName: file.name, meta: res }, { file, report: res.citations ?? null })
     } catch (err) {
       if ((err as Error).name === 'AbortError') setLoadError('Extraction cancelled.')
       else setLoadError(err instanceof Error ? err.message : String(err))
@@ -151,6 +188,41 @@ export default function App() {
       loadSpec(parseSpecText(await file.text()), { kind: 'json', fileName: file.name })
     } catch (err) {
       setLoadError(`Could not read ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  /** Attach the paper to a spec loaded from JSON: check its citations and enable the viewer. */
+  const handleAttach = async (file: File) => {
+    if (!spec) return
+    setLoadError(null)
+    if (!hasCitations(spec)) {
+      replacePdf(file)
+      setCiteReport(null)
+      return
+    }
+    setAttaching(true)
+    try {
+      const res = await verifyCitations(file, spec)
+      const checked = normalizeSpec(res.spec as RawSpec)
+      // Keep the original in step, so attaching does not count as an edit.
+      const orig =
+        originalSpec && modelJson(originalSpec) !== modelJson(spec)
+          ? normalizeSpec((await verifyCitations(file, originalSpec)).spec as RawSpec)
+          : checked
+      // Keep ticks made while the check ran; everything else in the reply is the spec we sent.
+      setSpec((cur) =>
+        cur
+          ? { ...checked, assumptions: checked.assumptions.map((x, i) => ({ ...x, reviewed: cur.assumptions[i]?.reviewed ?? x.reviewed })) }
+          : cur,
+      )
+      setOriginalSpec(orig)
+      replacePdf(file)
+      setCiteReport(res.citations)
+      setCiteTarget(null)
+    } catch (err) {
+      setLoadError(`Could not check citations against ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setAttaching(false)
     }
   }
 
@@ -177,8 +249,9 @@ export default function App() {
   // so key the effect on the model content only.
   // For a Hamiltonian model the equations are derived from H by the backend, so they are not
   // an input: leaving them out means syncing the derived ones back does not trigger a new run.
+  // Citations are left out too: attaching a PDF adds check results but changes no number.
   const simKey = spec
-    ? JSON.stringify({ ...spec, assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
+    ? modelJson({ ...spec, assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
     : ''
 
   useEffect(() => {
@@ -311,9 +384,12 @@ export default function App() {
     setTEnd(d.tEnd)
   }
 
-  // Reviewed ticks alone do not count as editing the model.
+  // Reviewed ticks and citation check results alone do not count as editing the model.
   const strip = (s: ModelSpec | null) =>
-    s && JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) })
+    s &&
+    JSON.stringify({ ...s, assumptions: s.assumptions.map((a) => ({ ...a, reviewed: false })) }, (k, v) =>
+      k === 'check' ? undefined : v,
+    )
   const edited = spec !== null && strip(spec) !== strip(originalSpec)
 
   const askQuestion = async (question: string) => {
@@ -338,9 +414,18 @@ export default function App() {
     setDrawerOpen(true)
   }
 
+  const citeCtx = {
+    enabled: spec !== null && hasCitations(spec),
+    hasPdf: pdf !== null,
+    original: originalSpec,
+    open: (t: CiteTarget) => setCiteTarget(t),
+    active: citeTarget,
+  }
+
   // ---------- render ----------
 
   return (
+    <CitationContext.Provider value={citeCtx}>
     <div className="app">
       <TopBar
         spec={spec}
@@ -400,7 +485,7 @@ export default function App() {
               <h1>Nothing to simulate</h1>
               <p>{spec.not_extractable_reason}</p>
               <p className="muted small">
-                The app simulates systems of ordinary differential equations, Hamiltonian systems, 1D partial differential equations and discrete maps. It reports this instead of forcing a
+                The app simulates ordinary, delay and stochastic differential equations, Hamiltonian systems, 1D partial differential equations, discrete maps and 1D eigenvalue problems. It reports this instead of forcing a
                 model out of the paper.
               </p>
             </div>
@@ -420,7 +505,22 @@ export default function App() {
             />
           )}
 
-          {spec?.extractable && spec.kind !== 'pde1d' && (
+          {spec?.extractable && spec.kind === 'eigen' && spec.eigen && (
+            <EigenPlotArea
+              key={spec.title}
+              spec={spec}
+              result={result}
+              theme={theme}
+              simulating={simulating}
+              status={result?.message ?? ''}
+              simError={simError}
+              params={params}
+              initial={initial}
+              tEnd={tEnd}
+            />
+          )}
+
+          {spec?.extractable && spec.kind !== 'pde1d' && spec.kind !== 'eigen' && (
             <PlotArea
               spec={spec}
               result={result}
@@ -464,11 +564,30 @@ export default function App() {
             setChat([])
             setChatError(null)
           }}
+          citeReport={citeReport}
+          units={result?.units ?? null}
+          params={params}
+          pdfName={pdf?.file.name ?? null}
+          attaching={attaching}
+          onAttach={() => attachInput.current?.click()}
+        />
+      )}
+
+      {spec && citeTarget && (
+        <PaperPane
+          url={pdf?.url ?? null}
+          fileName={pdf?.file.name ?? null}
+          target={citeTarget}
+          drawerOpen={drawerOpen}
+          onClose={() => setCiteTarget(null)}
+          onAttach={() => attachInput.current?.click()}
         />
       )}
 
       <input ref={pdfInput} type="file" accept="application/pdf,.pdf" hidden onChange={pick(handlePdf)} />
       <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={pick(handleJson)} />
+      <input ref={attachInput} type="file" accept="application/pdf,.pdf" hidden onChange={pick(handleAttach)} />
     </div>
+    </CitationContext.Provider>
   )
 }

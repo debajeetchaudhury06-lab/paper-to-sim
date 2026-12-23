@@ -1,10 +1,28 @@
-import type { CurveComparison, SanityResult, ThresholdCheck, ThresholdResult } from '../types'
+import type { Citation, CurveComparison, SanityResult, ThresholdCheck, ThresholdResult } from '../types'
+import CitationBadge from './CitationBadge'
 import { fmt } from '../format'
+
+function CiteLine({ citation, title }: { citation: Citation | null | undefined; title: string }) {
+  return (
+    <div className="cite-line">
+      <CitationBadge citation={citation} title={title} noneText="no source given" />
+    </div>
+  )
+}
 
 const pct = (x: number) => (x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`)
 
 /** A table of values printed in the paper, compared row by row (a pass/fail check). */
-export function TableRow({ curve: c, compact = false }: { curve: CurveComparison; compact?: boolean }) {
+export function TableRow({
+  curve: c,
+  compact = false,
+  citation,
+}: {
+  curve: CurveComparison
+  compact?: boolean
+  citation?: Citation | null
+}) {
+  const cite = citation !== undefined && <CiteLine citation={citation} title={`Table: ${c.label}`} />
   if (!c.checkable) {
     return (
       <div className="vrow vrow-none">
@@ -12,6 +30,7 @@ export function TableRow({ curve: c, compact = false }: { curve: CurveComparison
           <span className="verdict">? Not checked</span>
         </div>
         <div className="vrow-q">{c.label}</div>
+        {cite}
         <div className="muted small">{c.note}</div>
       </div>
     )
@@ -25,6 +44,7 @@ export function TableRow({ curve: c, compact = false }: { curve: CurveComparison
         </span>
       </div>
       <div className="vrow-q">{c.label}</div>
+      {cite}
       {!compact && (
         <>
           <div className="muted small">
@@ -39,7 +59,7 @@ export function TableRow({ curve: c, compact = false }: { curve: CurveComparison
 }
 
 /** A reference curve that is only overlaid and scored, not counted as a check. */
-export function CurveRow({ curve: c }: { curve: CurveComparison }) {
+export function CurveRow({ curve: c, citation }: { curve: CurveComparison; citation?: Citation | null }) {
   return (
     <div className={`vrow ${c.verdict === 'close' ? 'vrow-pass' : c.verdict === 'poor' ? 'vrow-fail' : ''}`}>
       <div className="vrow-head">
@@ -47,6 +67,7 @@ export function CurveRow({ curve: c }: { curve: CurveComparison }) {
         {c.nrmse !== null && <span className="muted small">curve error {(c.nrmse * 100).toFixed(1)}%</span>}
       </div>
       <div className="vrow-q">{c.label}</div>
+      {citation !== undefined && <CiteLine citation={citation} title={`Curve: ${c.label}`} />}
       <div className="muted small">
         {c.kind === 'digitized' ? 'Read off' : 'Closed-form formula from'} {c.source}. See the "vs Paper" tab.
       </div>
@@ -59,6 +80,7 @@ const KIND_LABEL: Record<SanityResult['kind'], string> = {
   conservation: 'conserved',
   nonnegative: 'non-negative',
   grid_refinement: 'grid',
+  nodes: 'nodes',
 }
 
 /** A physics check that needs no number from the paper. */
@@ -92,10 +114,14 @@ export function ThresholdRow({
   check,
   result,
   compact = false,
+  showCitation = false,
+  paperValue,
 }: {
   check: ThresholdCheck
   result: ThresholdResult | null
   compact?: boolean
+  showCitation?: boolean
+  paperValue?: string | null
 }) {
   const cls = !result ? 'vrow-none' : result.passed === null ? 'vrow-none' : result.passed ? 'vrow-pass' : 'vrow-fail'
   const verdict = !result
@@ -119,6 +145,16 @@ export function ThresholdRow({
         )}
       </div>
       <div className="vrow-q">{check.quantity}</div>
+      {showCitation && (
+        <div className="cite-line">
+          <CitationBadge
+            citation={check.citation}
+            title={`Threshold: ${check.quantity}`}
+            paperValue={paperValue}
+            noneText="no source given"
+          />
+        </div>
+      )}
       <div className="vrow-nums small">
         <span>
           paper <strong>{check.parameter} = {check.printed_value ?? fmt7(check.expected_value)}</strong>

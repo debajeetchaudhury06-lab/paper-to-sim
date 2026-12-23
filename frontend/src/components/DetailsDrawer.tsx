@@ -1,9 +1,22 @@
 import { useEffect } from 'react'
-import type { ChatMessage, CurveComparison, ModelSpec, SanityResult, SpecSource, ThresholdResult, ValidationResult } from '../types'
+import { useCitations } from '../citations'
+import { fmt } from '../format'
+import type {
+  ChatMessage,
+  CitationReport,
+  CurveComparison,
+  ModelSpec,
+  SanityResult,
+  SpecSource,
+  ThresholdResult,
+  UnitReport,
+  ValidationResult,
+} from '../types'
 import AskPanel from './AskPanel'
 import AssumptionsPanel from './AssumptionsPanel'
 import { CurveRow, SanityRow, TableRow, ThresholdRow } from './CheckRows'
 import ModelSummary from './ModelSummary'
+import UnitsPanel from './UnitsPanel'
 import SpecEditor from './SpecEditor'
 import type { DrawerTab } from './TopBar'
 import ValidationRow from './ValidationRow'
@@ -32,6 +45,17 @@ interface Props {
   chatError: string | null
   onAsk: (q: string) => void
   onClearChat: () => void
+  citeReport: CitationReport | null
+  units: UnitReport | null
+  params: Record<string, number>
+  pdfName: string | null
+  attaching: boolean
+  onAttach: () => void
+}
+
+/** The paper's value, as text, if the user changed it since loading (else null). */
+function changed(orig: number | null | undefined, cur: number | null | undefined): string | null {
+  return orig != null && cur != null && orig !== cur ? fmt(orig) : null
 }
 
 /**
@@ -40,6 +64,7 @@ interface Props {
  */
 export default function DetailsDrawer(props: Props) {
   const { open, tab, spec } = props
+  const { original } = useCitations()
 
   useEffect(() => {
     if (!open) return
@@ -80,7 +105,18 @@ export default function DetailsDrawer(props: Props) {
         </div>
 
         <div className="drawer-body">
-          {tab === 'overview' && <ModelSummary spec={spec} source={props.source} />}
+          {tab === 'overview' && (
+            <ModelSummary
+              spec={spec}
+              source={props.source}
+              citeReport={props.citeReport}
+              units={props.units}
+              onShowUnits={() => props.onTab('checks')}
+              pdfName={props.pdfName}
+              attaching={props.attaching}
+              onAttach={props.onAttach}
+            />
+          )}
 
           {tab === 'checks' && (
             <div className="drawer-section">
@@ -95,10 +131,22 @@ export default function DetailsDrawer(props: Props) {
                     stronger evidence together than any one alone.
                   </p>
                   {props.validations.map((r, i) => (
-                    <ValidationRow key={i} result={r} />
+                    <ValidationRow
+                      key={i}
+                      result={r}
+                      citation={spec.validation_targets[i]?.citation ?? null}
+                      paperValue={changed(
+                        original?.validation_targets[i]?.expected_value,
+                        spec.validation_targets[i]?.expected_value,
+                      )}
+                    />
                   ))}
                   {tables.map((c, i) => (
-                    <TableRow key={`t${i}`} curve={c} />
+                    <TableRow
+                      key={`t${i}`}
+                      curve={c}
+                      citation={spec.reference_curves.find((rc) => rc.label === c.label)?.citation ?? null}
+                    />
                   ))}
                 </>
               )}
@@ -112,7 +160,13 @@ export default function DetailsDrawer(props: Props) {
                     many runs, so it runs when you ask.
                   </p>
                   {spec.threshold_checks.map((tc, i) => (
-                    <ThresholdRow key={i} check={tc} result={props.thresholds?.results?.[i] ?? null} />
+                    <ThresholdRow
+                      key={i}
+                      check={tc}
+                      result={props.thresholds?.results?.[i] ?? null}
+                      showCitation
+                      paperValue={changed(original?.threshold_checks[i]?.expected_value, tc.expected_value)}
+                    />
                   ))}
                   {props.thresholds?.error && <div className="warning small">{props.thresholds.error}</div>}
                   <div className="refine">
@@ -131,7 +185,11 @@ export default function DetailsDrawer(props: Props) {
                 <>
                   <h3>Curves from the paper</h3>
                   {overlays.map((c, i) => (
-                    <CurveRow key={i} curve={c} />
+                    <CurveRow
+                      key={i}
+                      curve={c}
+                      citation={spec.reference_curves.find((rc) => rc.label === c.label)?.citation ?? null}
+                    />
                   ))}
                 </>
               )}
@@ -147,6 +205,9 @@ export default function DetailsDrawer(props: Props) {
               {props.sanity.map((s, i) => (
                 <SanityRow key={i} result={s} />
               ))}
+
+              <h3>Units</h3>
+              <UnitsPanel key={spec.title} spec={spec} report={props.units} params={props.params} />
 
               {spec.kind === 'pde1d' && (
                 <div className="refine">

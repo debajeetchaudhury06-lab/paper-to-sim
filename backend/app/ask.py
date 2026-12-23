@@ -52,6 +52,22 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except SimulationError as exc:
         return {"simulation_error": str(exc)}
 
+    if spec.kind == "eigen":
+        from .eigen import eigen_sanity
+
+        e = spec.eigen
+        return {
+            "model_kind": f"linear eigenproblem in {e.space_var} on [{e.x_min}, {e.x_max}], eigenvalue {e.eigenvalue_name}",
+            "parameter_values": r.params_used,
+            "lowest_eigenvalues": [float(v) for v in r.values],
+            "mode_shapes": "mode n is the eigenfunction of the n-th lowest eigenvalue, normalised to unit integral of y^2",
+            "checks_against_paper": [
+                {"quantity": v.quantity, "expected": v.expected, "computed": v.computed, "passed": v.passed}
+                for v in validate(spec, r)
+            ],
+            "sanity": [{"check": x.label, "passed": x.passed, "note": x.note} for x in eigen_sanity(spec, r)],
+        }
+
     if spec.kind == "pde1d":
         mid = len(r.x) // 2
         fields = {}
@@ -115,6 +131,19 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
     except Exception as exc:  # analysis is a nice-to-have here
         out["fixed_points"] = f"unavailable ({exc})"
         a = None
+    ens = getattr(r, "ensemble", None) or {}
+    if ens:
+        out["model_kind"] = (
+            f"stochastic (SDE), {next(iter(ens.values())).shape[0]} paths; states below are the ensemble MEAN"
+        )
+        out["noise"] = {z.state: z.rhs for z in spec.noise}
+        out["ensemble_std_at_end"] = {k: float(v[:, -1].std(ddof=1)) for k, v in ens.items()}
+        out["ensemble_std_time_average_second_half"] = {
+            k: float(v[:, v.shape[1] // 2 :].std(axis=0, ddof=1).mean()) for k, v in ens.items()
+        }
+    if spec.kind == "dde":
+        out["model_kind"] = "delay differential equations (lag(x, tau) is x at time t - tau)"
+        out["history"] = {h.state: h.rhs for h in spec.history} or "each state held at its initial value before t_start"
     if spec.events:
         ev = getattr(r, "events", {})
         out["events"] = {

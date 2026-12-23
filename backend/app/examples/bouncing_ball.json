@@ -119,5 +119,6 @@
   "confidence": {
     "level": "high",
     "note": "Hand-written reference spec, not extracted from a paper. The ball bounces infinitely often before t = 4.06 s; the app detects the pile-up and stops the run there instead of hanging."
-  }
+  },
+  "time_units": "s"
 }

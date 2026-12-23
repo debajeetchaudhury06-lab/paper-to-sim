@@ -46,7 +46,14 @@ def _first_local_max(y: np.ndarray) -> Optional[int]:
     return None
 
 
-def _evaluate_expression(spec: ModelSpec, result: SimulationResult, expression: str) -> np.ndarray:
+def _evaluate_expression(
+    spec: ModelSpec, result: SimulationResult, expression: str, statistic: Optional[str] = None
+) -> np.ndarray:
+    """The expression along the run. For stochastic models it is evaluated on every path and reduced
+    across paths at each time by `statistic` (mean by default)."""
+    ens = getattr(result, "ensemble", None) or {}
+    if ens:
+        return _ensemble_statistic(spec, result, expression, statistic or "mean")
     state_names = [s.name for s in spec.state_variables]
     param_names = [p.name for p in spec.parameters]
     tvar = spec.independent_var
@@ -64,6 +71,31 @@ def _evaluate_expression(spec: ModelSpec, result: SimulationResult, expression: 
         )
     # A constant expression comes back as a scalar.
     return np.broadcast_to(np.asarray(values, dtype=float), result.t.shape)
+
+
+def _ensemble_statistic(spec: ModelSpec, result: SimulationResult, expression: str, statistic: str) -> np.ndarray:
+    state_names = [s.name for s in spec.state_variables]
+    param_names = [p.name for p in spec.parameters]
+    tvar = spec.independent_var
+    symbols = make_symbols([tvar, *state_names, *param_names])
+    expr = parse_equation(expression, symbols, context="validation expression")
+    args = [symbols[tvar], *(symbols[n] for n in state_names), *(symbols[n] for n in param_names)]
+    f = sp.lambdify(args, expr, modules="numpy")
+    ens = result.ensemble
+    shape = ens[state_names[0]].shape  # (paths, times)
+    with np.errstate(all="ignore"):
+        vals = np.broadcast_to(
+            np.asarray(
+                f(result.t[None, :], *(ens[n] for n in state_names), *(result.params_used[n] for n in param_names)),
+                dtype=float,
+            ),
+            shape,
+        )
+    if statistic == "variance":
+        return vals.var(axis=0, ddof=1)
+    if statistic == "std":
+        return vals.std(axis=0, ddof=1)
+    return vals.mean(axis=0)
 
 
 def _pde_values(spec: ModelSpec, result, expression: str) -> np.ndarray:
@@ -226,7 +258,10 @@ def validate_target(
         "location_in_paper": vt.location_in_paper,
         "at_time": vt.at_time,
         "event": vt.event,
+        "mode": vt.mode,
     }
+    if spec.kind == "eigen":
+        return _eigen_check(spec, vt, result, base)
 
     if vt.expected_value is None:
         return ValidationResult(checkable=False, note="The paper's value is not given as a number.", **base)
@@ -290,7 +325,7 @@ def validate_target(
         return _compare(vt, computed, base)
 
     try:
-        y = _evaluate_expression(spec, result, vt.expression)
+        y = _evaluate_expression(spec, result, vt.expression, vt.statistic)
     except ParseError as exc:
         return ValidationResult(checkable=False, note=f"Bad validation expression: {exc}", **base)
 
@@ -349,6 +384,32 @@ CLOSE, FAIR = 0.05, 0.15
 TABLE_TOLERANCE = 0.02
 
 
+def _eigen_check(spec: ModelSpec, vt: ValidationTarget, result, base: dict) -> ValidationResult:
+    """An eigenvalue of one mode, optionally through an expression in lam (e.g. sqrt(lam) for a frequency)."""
+    vals = getattr(result, "values", np.array([]))
+    if vt.mode is None or vt.mode > len(vals):
+        return ValidationResult(
+            checkable=False, note=f"mode {vt.mode} was not found (only {len(vals)} real eigenvalues)", **base
+        )
+    lam = float(vals[vt.mode - 1])
+    if not vt.expression:
+        return _compare(vt, lam, base)
+    e = spec.eigen
+    params = [p.name for p in spec.parameters]
+    names = sorted({"lam", e.eigenvalue_name})
+    syms = make_symbols(names + params)
+    try:
+        expr = parse_equation(vt.expression, syms, context="eigenvalue check expression")
+    except ParseError as exc:
+        return ValidationResult(checkable=False, note=f"Bad validation expression: {exc}", **base)
+    f = sp.lambdify([*(syms[n] for n in names), *(syms[p] for p in params)], expr, "numpy")
+    with np.errstate(all="ignore"):
+        computed = float(f(*([lam] * len(names)), *(result.params_used[p] for p in params)))
+    if not np.isfinite(computed):
+        return ValidationResult(checkable=False, note=f"{vt.expression} is not finite for lam = {lam:.6g}", **base)
+    return _compare(vt, computed, base)
+
+
 def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveComparison]:
     """Overlay each reference curve on the simulation and score the match.
 
@@ -356,6 +417,8 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
     paper curve (normalised RMSE), so it is unit-free: 5% means the simulated
     curve sits within a few percent of the figure's height on average.
     """
+    if spec.kind == "eigen":
+        return []
     out = []
     pde = spec.kind == "pde1d"
     for c in spec.reference_curves:

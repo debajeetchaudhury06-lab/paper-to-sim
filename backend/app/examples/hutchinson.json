@@ -1,0 +1,122 @@
+{
+  "title": "Hutchinson delayed logistic equation (built-in delay example, exact Hopf threshold)",
+  "extractable": true,
+  "kind": "dde",
+  "independent_var": "t",
+  "state_variables": [
+    {
+      "name": "N",
+      "description": "Population",
+      "units": "individuals",
+      "initial_value": 0.5
+    }
+  ],
+  "parameters": [
+    {
+      "name": "r",
+      "description": "Growth rate",
+      "units": "1/time",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 2.0
+    },
+    {
+      "name": "tau",
+      "description": "Delay (maturation time)",
+      "units": "time",
+      "default": 1.2,
+      "min": 0.2,
+      "max": 2.5
+    },
+    {
+      "name": "K",
+      "description": "Carrying capacity",
+      "units": "individuals",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 3.0
+    }
+  ],
+  "equations": [
+    {
+      "state": "N",
+      "rhs": "r*N*(1 - lag(N, tau)/K)"
+    }
+  ],
+  "history": [],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 100,
+    "n_points": 2000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "history",
+      "value": "N(t) = N(0) for t <= 0",
+      "reason": "A constant history; the long-run behaviour does not depend on it",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Equilibrium N* = K",
+      "expected_value": 1.0,
+      "printed_value": "1.000",
+      "units": "individuals",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: N(t - tau) = N(t) = K makes the right side zero",
+      "expression": "N",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null
+    }
+  ],
+  "threshold_checks": [
+    {
+      "quantity": "Onset of oscillations (Hopf bifurcation): growth rate of small oscillations about K turns positive at r tau = pi/2",
+      "parameter": "tau",
+      "search_range": [
+        0.5,
+        2.5
+      ],
+      "measure": {
+        "metric": "growth_rate",
+        "expression": "N - K",
+        "t_window": [
+          0,
+          300
+        ]
+      },
+      "crosses": 0.0,
+      "direction": "rising",
+      "t_end": 300,
+      "samples": 24,
+      "expected_value": 1.5708,
+      "printed_value": "1.5708",
+      "units": "time",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: Hutchinson (1948); linearisation gives lambda = -r e^(-lambda tau), purely imaginary roots at r tau = pi/2",
+      "initial": {
+        "N": 0.999
+      }
+    }
+  ],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [
+    "N"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec, not extracted from a paper. Below tau = pi/2 the population settles at K with damped oscillations; above it, it cycles forever. Move tau across 1.57 to see the switch."
+  },
+  "time_units": "time"
+}

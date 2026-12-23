@@ -51,11 +51,19 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
   const [low, setLow] = useState(pInfo?.min ?? 0)
   const [high, setHigh] = useState(pInfo?.max ?? 1)
   const [n, setN] = useState(100)
-  const [mode, setMode] = useState<Mode>(isPde || spec.events.length > 0 ? 'measure' : 'bifurcation')
+  const isEigen = spec.kind === 'eigen'
+  const [mode, setMode] = useState<Mode>(
+    isPde || isEigen || spec.events.length > 0 || spec.kind === 'sde' ? 'measure' : 'bifurcation',
+  )
+  const [eigMode, setEigMode] = useState(1)
   const [variable, setVariable] = useState(names[0] ?? '')
-  const [metric, setMetric] = useState<ValidationMetric>(firstTarget?.metric ?? (spec.events.length ? 'event_rate' : 'max'))
+  const [metric, setMetric] = useState<ValidationMetric>(
+    spec.kind === 'eigen' ? 'eigenvalue' : (firstTarget?.metric ?? (spec.events.length ? 'event_rate' : 'max')),
+  )
   const [expression, setExpression] = useState(firstTarget?.expression ?? names[0] ?? '')
   const [event, setEvent] = useState(spec.events[0]?.name ?? '')
+  const isSde = spec.kind === 'sde'
+  const [statistic, setStatistic] = useState<'mean' | 'variance' | 'std'>(firstTarget?.statistic ?? 'mean')
   const [points, setPoints] = useState<SweepPoint[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [running, setRunning] = useState(false)
@@ -87,12 +95,13 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
   }
 
   const metrics = VALIDATION_METRICS.filter((m) => {
+    if (isEigen || m === 'eigenvalue') return isEigen && m === 'eigenvalue'
     if (m === 'equilibrium_value' || m === 'value_at' || m === 'time_of_first_local_max' || m === 'first_local_max')
       return false
     if (EVENT_METRICS.has(m)) return spec.events.length > 0
     if (m === 'orbit_period') return spec.kind === 'map'
     if (m === 'front_speed') return isPde
-    if (m === 'lyapunov') return !isPde && spec.events.length === 0
+    if (m === 'lyapunov') return !isPde && spec.events.length === 0 && spec.kind !== 'dde' && spec.kind !== 'sde'
     return true
   })
   const isEventMetric = EVENT_METRICS.has(metric)
@@ -103,17 +112,24 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
     abortRef.current = ctrl
     let measure: SweepMeasure | null = null
     if (mode === 'measure') {
-      measure = isEventMetric
+      measure = isEigen
+        ? { metric: 'eigenvalue', mode: eigMode }
+        : isEventMetric
         ? { metric, event }
         : { metric, expression, ...(isPde ? { at_x: firstTarget?.at_x ?? spec.pde?.x_min ?? 0 } : {}) }
       if (metric === 'front_speed') measure.level = firstTarget?.level ?? 0.5
+      if (isSde) measure.statistic = statistic
     }
     const label =
       mode === 'bifurcation'
         ? spec.kind === 'map'
           ? `${variable} (iterates after the transient)`
           : `${variable} (local maxima after the transient)`
-        : `${METRIC_NAMES[metric] ?? metric} of ${isEventMetric ? event : expression}`
+        : isEigen
+          ? `${spec.eigen?.eigenvalue_name ?? 'eigenvalue'} of mode ${eigMode}`
+          : `${METRIC_NAMES[metric] ?? metric} of ${isSde && statistic !== 'mean' ? `${statistic} of ` : ''}${
+            isEventMetric ? event : expression
+          }`
     setPoints([])
     setError(null)
     setSummary('')
@@ -225,7 +241,7 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
         <label>
           <span className="small muted">plot</span>
           <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-            {!isPde && <option value="bifurcation">bifurcation diagram</option>}
+            {!isPde && !isEigen && <option value="bifurcation">bifurcation diagram</option>}
             <option value="measure">a measured quantity</option>
           </select>
         </label>
@@ -252,6 +268,28 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
                 ))}
               </select>
             </label>
+            {isEigen && (
+              <label>
+                <span className="small muted">mode</span>
+                <select value={eigMode} onChange={(e) => setEigMode(Number(e.target.value))}>
+                  {Array.from({ length: spec.eigen?.n_modes ?? 6 }, (_, i) => i + 1).map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {isSde && (
+              <label>
+                <span className="small muted">of the</span>
+                <select value={statistic} onChange={(e) => setStatistic(e.target.value as 'mean' | 'variance' | 'std')}>
+                  <option value="mean">mean</option>
+                  <option value="variance">variance</option>
+                  <option value="std">std</option>
+                </select>
+              </label>
+            )}
             {isEventMetric ? (
               <label>
                 <span className="small muted">of event</span>
@@ -263,7 +301,7 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
                   ))}
                 </select>
               </label>
-            ) : metric !== 'lyapunov' ? (
+            ) : metric !== 'lyapunov' && !isEigen ? (
               <label>
                 <span className="small muted">of</span>
                 <input className="text mono sweep-expr" value={expression} onChange={(e) => setExpression(e.target.value)} />

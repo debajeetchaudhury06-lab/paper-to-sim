@@ -1,0 +1,126 @@
+{
+  "title": "Cantilever beam vibration (built-in eigenvalue example, Euler-Bernoulli)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "eigen",
+  "history": [],
+  "noise": [],
+  "ensemble": null,
+  "hamiltonian": null,
+  "events": [],
+  "pde": null,
+  "eigen": {
+    "space_var": "x",
+    "function": "y",
+    "eigenvalue_name": "omega2",
+    "x_min": 0.0,
+    "x_max": 1.0,
+    "A": [
+      {
+        "order": 4,
+        "coef": "EI"
+      }
+    ],
+    "B": [
+      {
+        "order": 0,
+        "coef": "rhoA"
+      }
+    ],
+    "left": {
+      "type": "clamped"
+    },
+    "right": {
+      "type": "free"
+    },
+    "n_grid": null,
+    "n_modes": 4,
+    "space_units": "m"
+  },
+  "independent_var": "t",
+  "state_variables": [],
+  "parameters": [
+    {
+      "name": "EI",
+      "description": "Bending stiffness",
+      "units": "N m^2 (scaled)",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    {
+      "name": "rhoA",
+      "description": "Mass per length",
+      "units": "kg/m (scaled)",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    }
+  ],
+  "equations": [],
+  "time_span": null,
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "assumptions": [
+    {
+      "target": "beam model",
+      "value": "Euler-Bernoulli (no shear, no rotary inertia)",
+      "reason": "Accurate for slender beams",
+      "reviewed": false
+    },
+    {
+      "target": "length",
+      "value": "L = 1",
+      "reason": "The domain is fixed; frequencies scale as 1/L^2",
+      "reviewed": false
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "First natural frequency omega_1 = 1.8751^2 sqrt(EI / (rho A L^4))",
+      "expected_value": 3.516,
+      "units": "rad/s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: roots of cos(bL) cosh(bL) = -1, b_1 L = 1.8751 (any vibration textbook, e.g. Rao, Mechanical Vibrations)",
+      "expression": "sqrt(omega2)",
+      "metric": "eigenvalue",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "3.5160",
+      "event": null,
+      "mode": 1,
+      "statistic": null
+    },
+    {
+      "quantity": "Second natural frequency omega_2 = 4.6941^2 sqrt(EI / (rho A L^4))",
+      "expected_value": 22.034,
+      "units": "rad/s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "exact: b_2 L = 4.6941",
+      "expression": "sqrt(omega2)",
+      "metric": "eigenvalue",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "22.034",
+      "event": null,
+      "mode": 2,
+      "statistic": null
+    }
+  ],
+  "threshold_checks": [],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written reference spec. The ratio omega_2 / omega_1 = 6.27 does not depend on EI or rho A: move the sliders and both frequencies change together."
+  }
+}

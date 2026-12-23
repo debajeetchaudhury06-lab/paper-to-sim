@@ -71,7 +71,9 @@ def conservation(spec: ModelSpec, result) -> list[SanityResult]:
 def nonnegative(spec: ModelSpec, result) -> list[SanityResult]:
     out = []
     for name in spec.nonnegative:
-        arr = result.fields[name] if spec.kind == "pde1d" else result.states[name]
+        ens = getattr(result, "ensemble", None) or {}
+        # Stochastic models: every path must stay non-negative, not just the mean.
+        arr = result.fields[name] if spec.kind == "pde1d" else ens.get(name, result.states[name])
         lo = float(np.min(arr))
         scale = max(float(np.max(np.abs(arr))), 1e-12)
         ok = lo >= -NONNEG_RTOL * scale
@@ -82,7 +84,10 @@ def nonnegative(spec: ModelSpec, result) -> list[SanityResult]:
                 passed=ok,
                 value=lo,
                 tolerance=-NONNEG_RTOL * scale,
-                note=f"minimum value {lo:.4g}" + ("" if ok else " (negative: check the equations and initial values)"),
+                note=f"minimum value {lo:.4g}{' over all paths' if name in ens else ''}"
+                + ("" if ok else " (negative: check the equations and initial values"
+                   + ("; for noise, a coefficient that does not vanish at zero lets paths cross it" if name in ens else "")
+                   + ")"),
             )
         )
     return out
@@ -149,6 +154,10 @@ def energy(spec: ModelSpec, result) -> list[SanityResult]:
 
 
 def run_sanity(spec: ModelSpec, result, params: dict, t_end: Optional[float], refine: bool) -> list[SanityResult]:
+    if spec.kind == "eigen":
+        from .eigen import eigen_sanity
+
+        return eigen_sanity(spec, result)  # refinement is cheap here, so it always runs
     out = energy(spec, result) + conservation(spec, result) + nonnegative(spec, result)
     if refine and spec.kind == "pde1d":
         try:

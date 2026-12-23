@@ -47,6 +47,8 @@ const NEW_TARGET: ValidationTarget = {
   level: null,
   printed_value: null,
   event: null,
+  statistic: null,
+  mode: null,
 }
 
 // Metrics that measure a steady oscillation: a time window (or the default
@@ -92,10 +94,15 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     } else setPdeField(f.name, { [side]: next } as Partial<PDEField>)
   }
   const metrics = VALIDATION_METRICS.filter((m) =>
-    isPde
+    spec.kind === 'eigen'
+      ? m === 'eigenvalue'
+      : m === 'eigenvalue'
+        ? false
+        : isPde
       ? m !== 'equilibrium_value' && m !== 'lyapunov' && m !== 'orbit_period'
       : m !== 'front_speed' &&
         (spec.kind === 'map' || m !== 'orbit_period') &&
+        (spec.kind === 'dde' || spec.kind === 'sde' ? m !== 'lyapunov' : true) &&
         (spec.events.length > 0 ? m !== 'lyapunov' : !EVENT_METRICS.has(m)),
   )
 
@@ -104,6 +111,7 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
     const next = { ...targets[i], ...patch }
     if (next.metric === 'value_at' && next.at_time === null) next.at_time = spec.time_span?.t_start ?? 0
     if (next.metric === 'front_speed' && next.level === null) next.level = 0.5
+    if (next.metric === 'eigenvalue' && next.mode === null) next.mode = 1
     if (next.metric && EVENT_METRICS.has(next.metric) && !next.event) next.event = spec.events[0]?.name ?? null
     onChange({ ...spec, validation_targets: targets.map((t, j) => (j === i ? next : t)) })
   }
@@ -112,7 +120,9 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
       ...spec,
       validation_targets: [
         ...targets,
-        { ...NEW_TARGET, at_x: isPde && spec.pde ? (spec.pde.x_min + spec.pde.x_max) / 2 : null },
+        spec.kind === 'eigen'
+          ? { ...NEW_TARGET, metric: 'eigenvalue', mode: 1 }
+          : { ...NEW_TARGET, at_x: isPde && spec.pde ? (spec.pde.x_min + spec.pde.x_max) / 2 : null },
       ],
     })
   const removeTarget = (i: number) =>
@@ -160,6 +170,43 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
             </div>
           ))}
         </>
+      ) : spec.kind === 'eigen' && spec.eigen ? (
+        <>
+          <h3>Operator coefficients</h3>
+          {(['A', 'B'] as const).map((side) =>
+            spec.eigen![side].map((t, j) => (
+              <label key={`${side}${j}`} className="edit-row">
+                <span className="mono edit-label">
+                  {side === 'A' ? '' : `${spec.eigen!.eigenvalue_name} · `}
+                  {spec.eigen!.function}
+                  {t.order ? `⁽${t.order}⁾` : ''} ×
+                </span>
+                <TextField
+                  value={t.coef}
+                  onCommit={(v) =>
+                    v &&
+                    onChange({
+                      ...spec,
+                      eigen: { ...spec.eigen!, [side]: spec.eigen![side].map((q, k) => (k === j ? { ...q, coef: v } : q)) },
+                    })
+                  }
+                />
+              </label>
+            )),
+          )}
+          <div className="edit-row">
+            <span className="small muted edit-label">modes to report</span>
+            <NumberField
+              value={spec.eigen.n_modes}
+              min={1}
+              onChange={(v) => v >= 1 && v <= 30 && onChange({ ...spec, eigen: { ...spec.eigen!, n_modes: Math.round(v) } })}
+            />
+          </div>
+          <p className="muted small">
+            Terms on the left (A) and right (B) of A y = {spec.eigen.eigenvalue_name} B y. Boundary conditions and the
+            domain can be changed in the spec JSON.
+          </p>
+        </>
       ) : spec.kind === 'hamiltonian' && spec.hamiltonian ? (
         <>
           <h3>Hamiltonian</h3>
@@ -190,8 +237,105 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
               <TextField value={e.rhs} onCommit={(v) => setEquation(e.state, v)} />
             </label>
           ))}
+          {spec.kind === 'dde' && (
+            <p className="muted small">
+              Use <span className="mono">lag(x, tau)</span> for x at time t − tau; the delay must be a parameter or a
+              number.
+            </p>
+          )}
+          {spec.kind === 'sde' && (
+            <>
+              <h3>Noise coefficients (· dW)</h3>
+              {spec.noise.map((z) => (
+                <label key={z.state} className="edit-row">
+                  <span className="mono edit-label">noise on {z.state} =</span>
+                  <TextField
+                    value={z.rhs}
+                    onCommit={(v) =>
+                      v && onChange({ ...spec, noise: spec.noise.map((q) => (q.state === z.state ? { ...q, rhs: v } : q)) })
+                    }
+                  />
+                </label>
+              ))}
+              <div className="edit-row">
+                <span className="small muted edit-label">paths / seed</span>
+                <NumberField
+                  value={spec.ensemble?.paths ?? 500}
+                  min={10}
+                  onChange={(v) =>
+                    v >= 10 &&
+                    v <= 2000 &&
+                    onChange({ ...spec, ensemble: { ...(spec.ensemble ?? { seed: 1, substeps: 10, paths: 500 }), paths: Math.round(v) } })
+                  }
+                />
+                <NumberField
+                  value={spec.ensemble?.seed ?? 1}
+                  min={0}
+                  onChange={(v) =>
+                    v >= 0 &&
+                    onChange({ ...spec, ensemble: { ...(spec.ensemble ?? { seed: 1, substeps: 10, paths: 500 }), seed: Math.round(v) } })
+                  }
+                />
+              </div>
+            </>
+          )}
         </>
       )}
+
+      <h3>Units</h3>
+      <p className="muted small">
+        Checked for dimensional consistency on every run (see Checks → Units). Use symbols like 1/day, m/s^2, mV,
+        individuals, dimensionless.
+      </p>
+      <div className="units-edit">
+        {spec.kind !== 'map' && spec.kind !== 'eigen' && (
+          <label>
+            <span className="small muted">time ({spec.independent_var})</span>
+            <TextField value={spec.time_units ?? ''} onCommit={(v) => onChange({ ...spec, time_units: v || null })} />
+          </label>
+        )}
+        {spec.pde && (
+          <label>
+            <span className="small muted">space ({spec.pde.space_var})</span>
+            <TextField
+              value={spec.pde.space_units ?? ''}
+              onCommit={(v) => onChange({ ...spec, pde: { ...spec.pde!, space_units: v || null } })}
+            />
+          </label>
+        )}
+        {spec.eigen && (
+          <label>
+            <span className="small muted">space ({spec.eigen.space_var})</span>
+            <TextField
+              value={spec.eigen.space_units ?? ''}
+              onCommit={(v) => onChange({ ...spec, eigen: { ...spec.eigen!, space_units: v || null } })}
+            />
+          </label>
+        )}
+        {spec.state_variables.map((sv) => (
+          <label key={`s-${sv.name}`}>
+            <span className="small muted mono">{sv.name}</span>
+            <TextField
+              value={sv.units}
+              onCommit={(v) =>
+                onChange({ ...spec, state_variables: spec.state_variables.map((x) => (x.name === sv.name ? { ...x, units: v } : x)) })
+              }
+            />
+          </label>
+        ))}
+        {spec.pde?.fields.map((f) => (
+          <label key={`f-${f.name}`}>
+            <span className="small muted mono">{f.name}</span>
+            <TextField value={f.units} onCommit={(v) => setPdeField(f.name, { units: v })} />
+          </label>
+        ))}
+        {spec.parameters.map((p) => (
+          <label key={`p-${p.name}`}>
+            <span className="small muted mono">{p.name}</span>
+            <TextField value={p.units} onCommit={(v) => setParam(p.name, { units: v })} />
+          </label>
+        ))}
+      </div>
 
       <h3>Parameters (default / min / max)</h3>
       {spec.parameters.map((p) => (
@@ -226,6 +370,19 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
                 ))}
               </select>
             </label>
+            {spec.kind === 'sde' && (
+              <label>
+                <span className="small muted">statistic across paths</span>
+                <select
+                  value={vt.statistic ?? 'mean'}
+                  onChange={(e) => setTarget(i, { statistic: e.target.value as 'mean' | 'variance' | 'std' })}
+                >
+                  <option value="mean">mean</option>
+                  <option value="variance">variance</option>
+                  <option value="std">standard deviation</option>
+                </select>
+              </label>
+            )}
             {vt.metric && EVENT_METRICS.has(vt.metric) ? (
               <label>
                 <span className="small muted">of event</span>
@@ -247,6 +404,16 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
               <label>
                 <span className="small muted">at position {spec.pde?.space_var}</span>
                 <NumberField value={vt.at_x ?? 0} onChange={(v) => setTarget(i, { at_x: v })} />
+              </label>
+            )}
+            {vt.metric === 'eigenvalue' && (
+              <label>
+                <span className="small muted">mode (1 = lowest)</span>
+                <NumberField
+                  value={vt.mode ?? 1}
+                  min={1}
+                  onChange={(v) => v >= 1 && v <= (spec.eigen?.n_modes ?? 30) && setTarget(i, { mode: Math.round(v) })}
+                />
               </label>
             )}
             {vt.metric === 'value_at' && (
@@ -299,6 +466,10 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
             <label>
               <span className="small muted">paper value</span>
               <NumberField value={vt.expected_value ?? 0} onChange={(v) => setTarget(i, { expected_value: v })} />
+            </label>
+            <label>
+              <span className="small muted">units of the paper value</span>
+              <TextField value={vt.units} onCommit={(v) => setTarget(i, { units: v })} />
             </label>
             <label>
               <span className="small muted">tolerance (0.05 = 5%; blank = from printed digits)</span>
