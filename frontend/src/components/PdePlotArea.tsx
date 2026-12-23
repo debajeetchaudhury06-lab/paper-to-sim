@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
 import { fmt } from '../format'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
 import PaperOverlay from './PaperOverlay'
 import Plot from './Plot'
 import SweepPanel from './SweepPanel'
@@ -38,7 +38,7 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
   const hostRef = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const xv = pde.space_var
   const tv = spec.independent_var
   const hasCurves = spec.reference_curves.length > 0
@@ -84,7 +84,7 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
     return [lo - pad, hi + pad]
   }, [Z])
   const diverging = zMin < 0 && zMax > 0
-  const colorscale = diverging ? 'RdBu' : theme === 'dark' ? 'Inferno' : 'Viridis'
+  const colorscale = diverging ? base.palette.diverging : base.palette.sequential
   const probeIndex = useMemo(() => {
     if (!result) return 0
     let best = 0
@@ -95,11 +95,7 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
   }, [result, probeX])
 
   const common = {
-    autosize: true,
-    paper_bgcolor: base.paper_bgcolor,
-    plot_bgcolor: base.plot_bgcolor,
-    font: base.font,
-    hoverlabel: base.hoverlabel,
+    ...base.layout,
   }
 
   let plot: React.ReactNode = null
@@ -122,13 +118,10 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
           layout={{
             ...common,
             margin: { l: 64, r: 16, t: 16, b: 48 },
-            xaxis: { ...base.axis, title: { text: xv } },
-            yaxis: { ...base.axis, title: { text: tv } },
+            xaxis: base.axis(xv),
+            yaxis: base.axis(tv),
             uirevision: `${spec.title}-heat-${field}`,
           }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%', height: '100%' }}
-          useResizeHandler
         />
       )
     } else if (tab === 'profile') {
@@ -143,7 +136,7 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
                   type: 'scatter',
                   mode: 'lines',
                   name: `${tv} = ${fmt(result.t[0])}`,
-                  line: { color: theme === 'dark' ? 'rgba(148,163,184,0.45)' : 'rgba(100,116,139,0.5)', width: 1.5, dash: 'dot' },
+                  line: { color: base.palette.faint, width: 1.5, dash: 'dot' },
                 },
                 ...fieldNames.map((n, k) => ({
                   x: result.x,
@@ -158,14 +151,11 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
               layout={{
                 ...common,
                 margin: { l: 64, r: 16, t: 28, b: 48 },
-                xaxis: { ...base.axis, title: { text: xv } },
-                yaxis: { ...base.axis, title: { text: field }, range: [zMin, zMax] },
-                legend: { orientation: 'h', x: 0, y: 1.08 },
+                xaxis: base.axis(xv),
+                yaxis: base.axis(field, { range: [zMin, zMax] }),
+                legend: base.legend,
                 uirevision: `${spec.title}-profile`,
               }}
-              config={{ responsive: true, displaylogo: false }}
-              style={{ width: '100%', height: '100%' }}
-              useResizeHandler
             />
           </div>
           <div className="scrubber">
@@ -211,17 +201,14 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
             ...common,
             margin: { l: 0, r: 0, t: 0, b: 0 },
             scene: {
-              xaxis: { ...base.scene.xaxis, title: { text: xv } },
-              yaxis: { ...base.scene.yaxis, title: { text: tv } },
-              zaxis: { ...base.scene.zaxis, title: { text: field } },
+              xaxis: base.sceneAxis(xv),
+              yaxis: base.sceneAxis(tv),
+              zaxis: base.sceneAxis(field),
               aspectmode: 'manual',
               aspectratio: { x: 1.4, y: 1.4, z: 0.7 },
             },
             uirevision: `${spec.title}-surface`,
           }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%', height: '100%' }}
-          useResizeHandler
         />
       )
     } else if (tab === 'probe') {
@@ -240,15 +227,12 @@ export default function PdePlotArea({ spec, result, theme, simulating, status, s
               layout={{
                 ...common,
                 margin: { l: 64, r: 16, t: 28, b: 48 },
-                xaxis: { ...base.axis, title: { text: tv } },
-                yaxis: { ...base.axis },
-                legend: { orientation: 'h', x: 0, y: 1.08 },
+                xaxis: base.axis(tv),
+                yaxis: base.axis(),
+                legend: base.legend,
                 hovermode: 'x unified',
                 uirevision: `${spec.title}-probe`,
               }}
-              config={{ responsive: true, displaylogo: false }}
-              style={{ width: '100%', height: '100%' }}
-              useResizeHandler
             />
           </div>
           <div className="scrubber">

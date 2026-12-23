@@ -36,6 +36,7 @@ interface Props {
   thresholds: { running: boolean; results: ThresholdResult[] | null; error: string | null } | null
   onThresholds: () => void
   edited: boolean
+  original: ModelSpec | null
   onChange: (s: ModelSpec) => void
   onRevert: () => void
   onExport: () => void
@@ -59,8 +60,9 @@ function changed(orig: number | null | undefined, cur: number | null | undefined
 }
 
 /**
- * Right-hand drawer. It slides over the plots instead of shrinking them, and it is
- * non-modal: sliders and plot tabs keep working while it is open (close with ✕ or Esc).
+ * Right-hand drawer. On a wide window it docks: the plot shrinks to make room and nothing is covered.
+ * On a smaller one it lies over the plot but never over the sliders (see "docked drawer" in styles.css).
+ * It is non-modal: sliders and plot tabs keep working while it is open (close with ✕ or Esc).
  */
 export default function DetailsDrawer(props: Props) {
   const { open, tab, spec } = props
@@ -243,6 +245,7 @@ export default function DetailsDrawer(props: Props) {
               key={spec.title}
               spec={spec}
               edited={props.edited}
+              original={props.original}
               onChange={props.onChange}
               onRevert={props.onRevert}
               onExport={props.onExport}

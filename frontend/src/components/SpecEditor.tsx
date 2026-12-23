@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { BoundaryCondition, ModelSpec, PDEField, Parameter, ValidationMetric, ValidationTarget } from '../types'
 import { EVENT_METRICS, VALIDATION_METRICS } from '../types'
+import { revertEdit, showValue, specEdits } from '../lib/specDiff'
 import NumberField from './NumberField'
 
 interface Props {
   spec: ModelSpec
   edited: boolean
+  original: ModelSpec | null
   onChange: (spec: ModelSpec) => void
   onRevert: () => void
   onExport: () => void
@@ -56,7 +58,7 @@ const NEW_TARGET: ValidationTarget = {
 const WINDOWED = new Set(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time', 'period', 'frequency', 'angular_frequency', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
 const USES_LEVEL = new Set(['front_speed', 'period', 'frequency', 'angular_frequency'])
 
-export default function SpecEditor({ spec, edited, onChange, onRevert, onExport }: Props) {
+export default function SpecEditor({ spec, edited, original, onChange, onRevert, onExport }: Props) {
   const [rangeError, setRangeError] = useState<string | null>(null)
 
   const setEquation = (state: string, rhs: string) => {
@@ -128,12 +130,36 @@ export default function SpecEditor({ spec, edited, onChange, onRevert, onExport 
   const removeTarget = (i: number) =>
     onChange({ ...spec, validation_targets: targets.filter((_, j) => j !== i) })
 
+  const edits = original ? specEdits(original, spec) : []
+
   return (
     <div className="drawer-section">
       <p className="muted small">
         Fix anything the extraction got wrong. The backend re-checks every change on the next run, and errors show above
         the plots.
       </p>
+
+      {edits.length > 0 && (
+        <>
+          <h3>Your edits ({edits.length})</h3>
+          <ul className="edit-list">
+            {edits.map((e) => (
+              <li key={e.path.join('.')}>
+                <span className="what">
+                  {e.label}
+                  <br />
+                  <span className="mono muted">
+                    {showValue(e.from)} → {showValue(e.to)}
+                  </span>
+                </span>
+                <button className="small-btn" onClick={() => onChange(revertEdit(spec, e))}>
+                  Revert
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {isPde && spec.pde ? (
         <>

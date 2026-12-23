@@ -3,14 +3,17 @@ export default function NumberField({
   value,
   onChange,
   min,
+  label,
 }: {
   value: number
   onChange: (v: number) => void
   min?: number
+  label?: string
 }) {
   return (
     <input
       type="number"
+      aria-label={label}
       className="num"
       defaultValue={value}
       key={value} // re-sync when changed from outside (e.g. reset)

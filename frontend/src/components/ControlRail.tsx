@@ -1,17 +1,8 @@
-import type { ModelSpec } from '../types'
-import ParamSliders from './ParamSliders'
+import ParamSliders, { type SliderProps } from './ParamSliders'
 
-interface Props {
-  spec: ModelSpec
+interface Props extends Omit<SliderProps, 'onCollapse'> {
   collapsed: boolean
   onToggle: () => void
-  params: Record<string, number>
-  initial: Record<string, number>
-  tEnd: number
-  onParam: (name: string, value: number) => void
-  onInitial: (name: string, value: number) => void
-  onTEnd: (value: number) => void
-  onReset: () => void
 }
 
 /** Left rail with the sliders. Collapses to a thin strip so the plots can take the full width. */

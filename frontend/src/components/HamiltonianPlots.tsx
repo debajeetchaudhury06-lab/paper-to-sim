@@ -1,5 +1,5 @@
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
 import Plot from './Plot'
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
 export function PoincarePlot({ spec, result, theme }: Props) {
   const base = plotBase(theme)
   const pc = result.poincare!
-  const colorscale = theme === 'dark' ? 'Plasma' : 'Viridis'
+  const colorscale = base.palette.time
   return (
     <div className="overlay">
       <div className="overlay-scores">
@@ -43,20 +43,13 @@ export function PoincarePlot({ spec, result, theme }: Props) {
             },
           ]}
           layout={{
-            autosize: true,
+            ...base.layout,
             margin: { l: 64, r: 16, t: 16, b: 48 },
-            paper_bgcolor: base.paper_bgcolor,
-            plot_bgcolor: base.plot_bgcolor,
-            font: base.font,
-            hoverlabel: base.hoverlabel,
             showlegend: false,
             uirevision: `${spec.title}-poincare`,
-            xaxis: { ...base.axis, title: { text: pc.axes[0] } },
-            yaxis: { ...base.axis, title: { text: pc.axes[1] } },
+            xaxis: base.axis(pc.axes[0]),
+            yaxis: base.axis(pc.axes[1]),
           }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%', height: '100%' }}
-          useResizeHandler
         />
       </div>
     </div>
@@ -66,7 +59,7 @@ export function PoincarePlot({ spec, result, theme }: Props) {
 /** Energy error (H(t) − H(0)) / |H(0)| over the run: bounded oscillation, no drift. */
 export function EnergyPlot({ spec, result, theme }: Props) {
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const E = result.energy
   const e0 = E[0]
   const scale = Math.abs(e0) > 1e-12 ? Math.abs(e0) : 1
@@ -99,20 +92,13 @@ export function EnergyPlot({ spec, result, theme }: Props) {
             },
           ]}
           layout={{
-            autosize: true,
+            ...base.layout,
             margin: { l: 80, r: 16, t: 16, b: 48 },
-            paper_bgcolor: base.paper_bgcolor,
-            plot_bgcolor: base.plot_bgcolor,
-            font: base.font,
-            hoverlabel: base.hoverlabel,
             showlegend: false,
             uirevision: `${spec.title}-energy`,
-            xaxis: { ...base.axis, title: { text: spec.independent_var } },
-            yaxis: { ...base.axis, title: { text: '(H − H₀) / |H₀|' }, exponentformat: 'e' },
+            xaxis: base.axis(spec.independent_var),
+            yaxis: base.axis('(H − H₀) / |H₀|', { exponentformat: 'e' }),
           }}
-          config={{ responsive: true, displaylogo: false }}
-          style={{ width: '100%', height: '100%' }}
-          useResizeHandler
         />
       </div>
     </div>

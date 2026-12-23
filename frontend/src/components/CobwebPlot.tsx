@@ -1,5 +1,6 @@
 import type { AnalysisResult, ModelSpec, SimulateResponse, Theme } from '../types'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
+import { stabilityColors } from '../theme'
 import Plot from './Plot'
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
  */
 export default function CobwebPlot({ spec, result, theme, part, steps, analysis }: Props) {
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const name = spec.state_variables[0].name
   const orbit = result.states[name]
   const cob = result.cobweb!
@@ -36,7 +37,7 @@ export default function CobwebPlot({ spec, result, theme, part, steps, analysis 
   const lo = cob.x[0]
   const hi = cob.x[cob.x.length - 1]
   const fps = analysis?.fixed_points ?? []
-  const stableColor = { stable: '#22c55e', unstable: '#ef4444', marginal: '#f59e0b', unknown: '#94a3b8' } as const
+  const stableColor = stabilityColors(theme)
 
   return (
     <Plot
@@ -47,7 +48,7 @@ export default function CobwebPlot({ spec, result, theme, part, steps, analysis 
           type: 'scatter',
           mode: 'lines',
           name: `${name}[n+1] = ${name}[n]`,
-          line: { color: theme === 'dark' ? 'rgba(148,163,184,0.6)' : 'rgba(100,116,139,0.6)', width: 1, dash: 'dash' },
+          line: { color: base.palette.faint, width: 1, dash: 'dash' },
           hoverinfo: 'skip',
         },
         {
@@ -81,27 +82,20 @@ export default function CobwebPlot({ spec, result, theme, part, steps, analysis 
                 marker: {
                   size: 10,
                   color: fps.map((p) => stableColor[p.stability]),
-                  line: { color: theme === 'dark' ? '#0b1020' : '#ffffff', width: 1.5 },
+                  line: { color: base.palette.bg, width: 1.5 },
                 },
               },
             ]
           : []),
       ]}
       layout={{
-        autosize: true,
+        ...base.layout,
         margin: { l: 64, r: 16, t: 28, b: 48 },
-        paper_bgcolor: base.paper_bgcolor,
-        plot_bgcolor: base.plot_bgcolor,
-        font: base.font,
-        hoverlabel: base.hoverlabel,
-        legend: { orientation: 'h', x: 0, y: 1.06 },
+        legend: base.legend,
         uirevision: `${spec.title}-cobweb`,
-        xaxis: { ...base.axis, title: { text: `${name}[n]` }, range: [lo, hi] },
-        yaxis: { ...base.axis, title: { text: `${name}[n+1]` }, range: [lo, hi], scaleanchor: 'x' },
+        xaxis: base.axis(`${name}[n]`, { range: [lo, hi] }),
+        yaxis: base.axis(`${name}[n+1]`, { range: [lo, hi], scaleanchor: 'x' }),
       }}
-      config={{ responsive: true, displaylogo: false }}
-      style={{ width: '100%', height: '100%' }}
-      useResizeHandler
     />
   )
 }

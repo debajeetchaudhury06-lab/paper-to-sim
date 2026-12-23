@@ -1,58 +1,69 @@
-/* ---------- themes ---------- */
+/* ---------- themes ----------
+   Plots cannot read these variables: the shared plot colors are repeated in theme.ts. Keep in step.
+   Brass marks reference values (thresholds, eigenvalues, the paper's numbers) and alerts. */
 
+/* Cherenkov Observatory */
 :root,
 [data-theme='dark'] {
-  --bg: #0b1020;
-  --panel: #111827;
-  --panel-2: #0f172a;
-  --raised: #1a2336;
-  --border: #1f2a3d;
-  --border-strong: #2c3a52;
-  --text: #e5e7eb;
-  --muted: #94a3b8;
-  --accent: #60a5fa;
-  --accent-strong: #3b82f6;
-  --accent-text: #0b1020;
-  --pass: #4ade80;
-  --pass-bg: rgba(74, 222, 128, 0.12);
-  --fail: #f87171;
-  --fail-bg: rgba(248, 113, 113, 0.12);
-  --partial: #fbbf24;
-  --partial-bg: rgba(251, 191, 36, 0.12);
-  --warn: #fbbf24;
-  --code-bg: #0a0f1c;
+  --bg: #0c1524;
+  --panel: #111d30;
+  --panel-2: #0e1829;
+  --raised: #1a2940;
+  --border: #20324b;
+  --border-strong: #34506f;
+  --text: #d9e4ef;
+  --muted: #8fa5bd;
+  --accent: #4fd0f5;
+  --accent-strong: #86e2fb;
+  --accent-text: #07131f;
+  --brass: #e2ab4f;
+  --brass-bg: rgba(226, 171, 79, 0.13);
+  --pass: #63cf90;
+  --pass-bg: rgba(99, 207, 144, 0.12);
+  --fail: #f27d72;
+  --fail-bg: rgba(242, 125, 114, 0.12);
+  --partial: var(--brass);
+  --partial-bg: var(--brass-bg);
+  --warn: var(--brass);
+  --edited: #a9b4ff;
+  --edited-bg: rgba(169, 180, 255, 0.14);
+  --code-bg: #0a1220;
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }
 
+/* Sunlit Lab Notebook */
 [data-theme='light'] {
-  --bg: #f4f6f9;
-  --panel: #ffffff;
-  --panel-2: #f8fafc;
-  --raised: #ffffff;
-  --border: #e3e7ee;
-  --border-strong: #cfd6e0;
-  --text: #111827;
-  --muted: #64748b;
-  --accent: #2563eb;
-  --accent-strong: #1d4ed8;
-  --accent-text: #ffffff;
-  --pass: #15803d;
-  --pass-bg: #ecfdf3;
-  --fail: #b91c1c;
-  --fail-bg: #fef2f2;
-  --partial: #a16207;
-  --partial-bg: #fefce8;
-  --warn: #a16207;
-  --code-bg: #f1f5f9;
-  --shadow: 0 10px 40px rgba(15, 23, 42, 0.15);
+  --bg: #fbf7ec;
+  --panel: #f6f0e1;
+  --panel-2: #faf5e9;
+  --raised: #fffdf6;
+  --border: #ddd3bd;
+  --border-strong: #bfb294;
+  --text: #22303f;
+  --muted: #5f6872;
+  --accent: #1b4f94;
+  --accent-strong: #133a6e;
+  --accent-text: #fffdf6;
+  --brass: #96600a;
+  --brass-bg: rgba(150, 96, 10, 0.11);
+  --pass: #256b3c;
+  --pass-bg: rgba(37, 107, 60, 0.1);
+  --fail: #a8322a;
+  --fail-bg: rgba(168, 50, 42, 0.09);
+  --edited: #55459c;
+  --edited-bg: rgba(85, 69, 156, 0.1);
+  --code-bg: #f1ead8;
+  --shadow: 0 10px 40px rgba(60, 45, 15, 0.18);
   color-scheme: light;
 }
 
 :root {
-  --mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --drawer-w: min(520px, 94vw);
+  --rail-w: 300px;
   --topbar-h: 56px;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   color: var(--text);
@@ -90,6 +101,7 @@ h3 {
 }
 .mono {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 .warning {
   color: var(--warn);
@@ -167,6 +179,7 @@ input.text {
 input.num,
 input.text.mono {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 input:focus,
 select:focus,
@@ -254,8 +267,8 @@ input[type='checkbox'] {
   color: var(--fail);
 }
 .badge-edited {
-  background: rgba(129, 140, 248, 0.15);
-  color: #818cf8;
+  background: var(--edited-bg);
+  color: var(--edited);
 }
 
 /* validation chip + popover */
@@ -405,7 +418,7 @@ input[type='checkbox'] {
 }
 
 .rail {
-  width: 290px;
+  width: var(--rail-w);
   flex-shrink: 0;
   overflow-y: auto;
   background: var(--panel);
@@ -441,44 +454,181 @@ input[type='checkbox'] {
 }
 
 .slider-row {
-  margin-top: 1rem;
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
 }
 .slider-label {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
+  gap: 0.4rem;
 }
-.slider-label .mono {
+.sym {
+  font-size: 1.05rem;
   font-weight: 600;
+  font-style: italic;
+}
+.sym sub {
+  font-size: 0.7em;
+  font-style: normal;
+}
+.sym-code {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .slider-value {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+input.readout {
+  width: 5.9rem;
   font-family: var(--mono);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
+  text-align: right;
   color: var(--accent);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.14rem 0.35rem;
 }
-.slider-value .muted {
-  font-size: 0.75rem;
+.slider-row.changed input.readout,
+.ic.changed input.num {
+  border-color: var(--edited);
 }
-.slider-row input[type='range'] {
+.unit {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.revert {
+  border: none;
+  background: none;
+  color: var(--edited);
+  padding: 0 0.15rem;
+  line-height: 1;
+}
+.slider-desc {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 0.1rem;
+}
+
+/* The track: marks sit on the same axis the thumb travels (its center moves from 7px to 100% - 7px). */
+.track {
+  position: relative;
+  height: 26px;
+  margin-top: 0.3rem;
+}
+.track input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  accent-color: var(--accent);
-  margin: 0.35rem 0 0.1rem;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.track input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--border-strong) var(--fill));
+}
+.track input[type='range']::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.track input[type='range']::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.track input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 3px solid var(--accent);
+}
+.track input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 3px solid var(--accent);
+}
+.mark {
+  position: absolute;
+  left: calc(7px + var(--at) * (100% - 14px));
+  width: 2px;
+  height: 20px;
+  top: 3px;
+  margin-left: -1px;
+  pointer-events: none;
+}
+.mark-paper {
+  background: var(--muted);
+}
+/* The paper's critical value above the track, the computed one below, so equal values both show. */
+.mark-threshold {
+  height: 10px;
+  background: var(--brass);
+}
+.mark-computed {
+  top: 13px;
+  height: 10px;
+  background: var(--accent);
+}
+.track input[type='range']:focus-visible {
+  outline: none;
+}
+.track input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.track input[type='range']:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .slider-range {
   display: flex;
   justify-content: space-between;
-  gap: 0.5rem;
+  font-family: var(--mono);
   font-size: 0.7rem;
+  color: var(--muted);
 }
-.slider-range > span:first-child,
-.slider-range > span:last-child {
-  white-space: nowrap;
+.mark-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.8rem;
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
 }
-.slider-range .desc {
-  text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.mark-key .mono {
+  font-size: 0.95em;
+}
+.key-paper {
+  color: var(--muted);
+}
+.key-threshold {
+  flex-basis: 100%;
+  color: var(--brass);
+}
+.key-computed {
+  color: var(--accent);
+}
+.range-note {
+  font-size: 0.74rem;
+  color: var(--brass);
+  margin-top: 0.2rem;
 }
 .ic-grid {
   display: grid;
@@ -490,6 +640,13 @@ input[type='checkbox'] {
   flex-direction: column;
   gap: 0.2rem;
   font-size: 0.78rem;
+}
+.ic-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+  min-height: 1.2rem;
 }
 
 /* ---------- stage (plots) ---------- */
@@ -517,6 +674,15 @@ input[type='checkbox'] {
   height: 44px;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
+}
+.tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.tabs .tab {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .tabs,
 .drawer-tabs {
@@ -587,6 +753,11 @@ input[type='checkbox'] {
 .plot-host.stale {
   opacity: 0.7;
 }
+.plot-fill {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
 .plot-host > div {
   width: 100%;
   height: 100%;
@@ -648,18 +819,15 @@ input[type='checkbox'] {
   top: var(--topbar-h);
   right: 0;
   bottom: 0;
-  width: min(520px, 94vw);
+  width: var(--drawer-w);
   z-index: 30;
   background: var(--panel);
   border-left: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
-  display: flex;
   flex-direction: column;
-  transform: translateX(102%);
-  transition: transform 0.22s ease;
+  display: none;
 }
 .drawer.open {
-  transform: translateX(0);
+  display: flex;
 }
 .drawer-tabs {
   height: 44px;
@@ -728,11 +896,11 @@ table.vars td:first-child {
   margin: 0.6rem 0;
   padding: 0.5rem 0.7rem;
   border-radius: 8px;
-  background: rgba(129, 140, 248, 0.1);
+  background: var(--edited-bg);
 }
 .repairs summary {
   cursor: pointer;
-  color: #818cf8;
+  color: var(--edited);
   font-weight: 600;
 }
 .repairs ol {
@@ -942,20 +1110,20 @@ table.vars td:first-child {
   gap: 0.4rem;
 }
 .fp-stable {
-  border-top-color: #22c55e;
+  border-top-color: var(--pass);
 }
 .fp-unstable {
-  border-top-color: #ef4444;
+  border-top-color: var(--fail);
 }
 .fp-marginal {
-  border-top-color: #f59e0b;
+  border-top-color: var(--brass);
 }
 .fp-unknown {
-  border-top-color: #94a3b8;
+  border-top-color: var(--muted);
 }
 .fp-class-unknown {
   color: var(--muted);
-  background: var(--surface-2, rgba(148, 163, 184, 0.12));
+  background: var(--raised);
 }
 .fp-head {
   display: flex;
@@ -1372,8 +1540,8 @@ button.cite:hover {
   box-shadow: var(--shadow);
 }
 .paper-pane.beside-drawer {
-  right: min(520px, 94vw);
-  width: min(720px, calc(100vw - min(520px, 94vw)));
+  right: var(--drawer-w);
+  width: min(720px, calc(100vw - var(--drawer-w)));
 }
 @media (max-width: 900px) {
   .paper-pane.beside-drawer {
@@ -1555,4 +1723,102 @@ button.cite:hover {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+}
+
+/* ---------- docked drawer (v3.8) ----------
+   Wide: the workspace gives up the drawer's width, so the plot shrinks and nothing is covered.
+   Medium: the drawer lies over the plot but stops at the slider rail.
+   Narrow: the rail is on top, and the drawer takes the space below it. */
+
+@media (min-width: 1200px) {
+  :root {
+    --drawer-w: clamp(400px, 34vw, 520px);
+  }
+  .workspace.with-drawer {
+    padding-right: var(--drawer-w);
+  }
+  .paper-pane.beside-drawer {
+    width: min(720px, calc(100vw - var(--drawer-w) - var(--rail-w)));
+  }
+}
+@media (min-width: 801px) and (max-width: 1199px) {
+  :root {
+    --drawer-w: min(520px, calc(100vw - var(--rail-w)));
+  }
+  .drawer {
+    box-shadow: var(--shadow);
+  }
+}
+@media (max-width: 800px) {
+  :root {
+    --drawer-w: 100vw;
+  }
+  .drawer {
+    top: calc(var(--topbar-h) + 38vh);
+    border-top: 1px solid var(--border-strong);
+  }
+}
+
+/* Tab tools drop their extras when the plot area is narrow (small window or docked drawer). */
+.stage {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .tab-tools .run-status:not(.bad),
+  .tab-tools > .muted {
+    display: none;
+  }
+}
+
+/* individual edits */
+.edit-list {
+  list-style: none;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.edit-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.8rem;
+}
+.edit-list li + li {
+  border-top: 1px solid var(--border);
+}
+.edit-list .what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 640px) {
+  .tabbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    padding-bottom: 0.3rem;
+  }
+  .tabbar .tabs {
+    height: 40px;
+    width: 100%;
+  }
+  .tabbar .tab-tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+.drawer {
+  container-type: inline-size;
+}
+.drawer-tabs .tab {
+  white-space: nowrap;
+}
+@container (max-width: 470px) {
+  .drawer-tabs .tab {
+    padding: 0 0.5rem;
+    font-size: 0.82rem;
+  }
 }

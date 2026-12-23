@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate, verifyCitations } from './api'
 import { CitationContext, hasCitations, type CiteTarget } from './citations'
 import ControlRail from './components/ControlRail'
+import type { CriticalValue } from './components/ParamSliders'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
 import ExtractProgress from './components/ExtractProgress'
@@ -23,7 +24,9 @@ import type {
 
 const DEBOUNCE_MS = 150
 
-function defaultsOf(spec: ModelSpec) {
+const EMPTY = { parameters: [], state_variables: [], time_span: null }
+
+function defaultsOf(spec: Pick<ModelSpec, 'parameters' | 'state_variables' | 'time_span'>) {
   return {
     params: Object.fromEntries(spec.parameters.map((p) => [p.name, p.default])),
     initial: Object.fromEntries(spec.state_variables.map((s) => [s.name, s.initial_value])),
@@ -291,22 +294,46 @@ export default function App() {
 
   // Threshold checks (each a sweep plus bisection): on request, tied to the exact run like refinement.
   const [thresholds, setThresholds] = useState<{
-    key: string
+    basis: string[] // per check: everything its result depends on
     running: boolean
     results: ThresholdResult[] | null
     error: string | null
   } | null>(null)
-  const thresholdsFor = thresholds && thresholds.key === runKey ? thresholds : null
+
+  // A computed threshold in one parameter does not depend on that parameter's own slider (the search
+  // sets it) or on the run length (each check has its own), so moving those keeps the result.
+  // Anything else invalidates it.
+  const thresholdBasis = (parameter: string) =>
+    `${simKey}|${JSON.stringify({ ...params, [parameter]: null })}|${JSON.stringify(initial)}`
+  const thresholdsFor =
+    thresholds &&
+    spec &&
+    // Without the length test, a model with no thresholds would accept the previous model's results.
+    thresholds.basis.length === spec.threshold_checks.length &&
+    spec.threshold_checks.every((tc, i) => thresholds.basis[i] === thresholdBasis(tc.parameter))
+      ? thresholds
+      : null
+  // Critical values to mark on the sliders.
+  const critical: CriticalValue[] = (spec?.threshold_checks ?? []).map((tc, i) => {
+    const r = thresholdsFor?.results?.[i]
+    return {
+      parameter: tc.parameter,
+      quantity: tc.quantity,
+      paper: tc.expected_value,
+      computed: r?.found ? r.value : null,
+      uncertainty: r?.uncertainty ?? null,
+    }
+  })
 
   const runThresholdChecks = async () => {
     if (!spec) return
-    const key = runKey
-    setThresholds({ key, running: true, results: null, error: null })
+    const basis = spec.threshold_checks.map((tc) => thresholdBasis(tc.parameter))
+    setThresholds({ basis, running: true, results: null, error: null })
     try {
       const results = await runThresholds(spec, params, initial)
-      setThresholds({ key, running: false, results, error: null })
+      setThresholds({ basis, running: false, results, error: null })
     } catch (err) {
-      setThresholds({ key, running: false, results: null, error: err instanceof Error ? err.message : String(err) })
+      setThresholds({ basis, running: false, results: null, error: err instanceof Error ? err.message : String(err) })
     }
   }
 
@@ -376,12 +403,15 @@ export default function App() {
     setTEnd(d.tEnd)
   }
 
+  // The paper's values: the spec as first loaded, so editing a default does not move the goalposts.
+  const paper = defaultsOf(originalSpec ?? spec ?? EMPTY)
   const resetValues = () => {
     if (!spec) return
     const d = defaultsOf(spec)
-    setParams(d.params)
-    setInitial(d.initial)
-    setTEnd(d.tEnd)
+    // Anything the edited model added has no paper value; it keeps its own default.
+    setParams({ ...d.params, ...paper.params })
+    setInitial({ ...d.initial, ...paper.initial })
+    setTEnd(paper.tEnd)
   }
 
   // Reviewed ticks and citation check results alone do not count as editing the model.
@@ -459,7 +489,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="workspace">
+      <div className={`workspace${spec && drawerOpen ? ' with-drawer' : ''}`}>
         {spec?.extractable && (
           <ControlRail
             spec={spec}
@@ -468,6 +498,8 @@ export default function App() {
             params={params}
             initial={initial}
             tEnd={tEnd}
+            paper={paper}
+            critical={critical}
             onParam={(n, v) => setParams((p) => ({ ...p, [n]: v }))}
             onInitial={(n, v) => setInitial((p) => ({ ...p, [n]: v }))}
             onTEnd={setTEnd}
@@ -552,6 +584,7 @@ export default function App() {
           thresholds={thresholdsFor}
           onThresholds={runThresholdChecks}
           edited={edited}
+          original={originalSpec}
           onChange={updateSpec}
           onRevert={revertEdits}
           onExport={exportSpec}

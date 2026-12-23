@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { streamSweep } from '../api'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
 import type { ModelSpec, SweepMeasure, SweepPoint, Theme, ValidationMetric } from '../types'
 import { EVENT_METRICS, VALIDATION_METRICS } from '../types'
 import NumberField from './NumberField'
@@ -180,8 +180,16 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
   const sorted = useMemo(() => [...points].sort((a, b) => a.value - b.value), [points])
   const failed = sorted.filter((p) => p.error)
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const current = params[ranFor?.param ?? param] ?? spec.parameters.find((p) => p.name === (ranFor?.param ?? param))?.default
+
+  // Vertical marks: where the slider is now, and (brass) the critical values the paper states.
+  const marks: { at: number; text: string; color: string }[] = []
+  if (current !== undefined) marks.push({ at: current, text: 'current', color: base.palette.muted })
+  for (const tc of spec.threshold_checks) {
+    const inRange = sorted.length > 0 && tc.expected_value >= sorted[0].value && tc.expected_value <= sorted[sorted.length - 1].value
+    if (tc.parameter === ranFor?.param && inRange) marks.push({ at: tc.expected_value, text: 'paper', color: base.palette.brass })
+  }
 
   const data =
     ranFor?.mode === 'bifurcation'
@@ -335,50 +343,33 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
           <Plot
             data={data}
             layout={{
-              autosize: true,
+              ...base.layout,
               margin: { l: 64, r: 16, t: 16, b: 48 },
-              paper_bgcolor: base.paper_bgcolor,
-              plot_bgcolor: base.plot_bgcolor,
-              font: base.font,
-              hoverlabel: base.hoverlabel,
               showlegend: false,
               uirevision: `${spec.title}-${ranFor.param}-${ranFor.mode}-${ranFor.label}`,
-              xaxis: { ...base.axis, title: { text: ranFor.param } },
-              yaxis: { ...base.axis, title: { text: ranFor.label } },
-              shapes:
-                current !== undefined
-                  ? [
-                      {
-                        type: 'line',
-                        xref: 'x',
-                        yref: 'paper',
-                        x0: current,
-                        x1: current,
-                        y0: 0,
-                        y1: 1,
-                        line: { color: colors[1], width: 1.2, dash: 'dash' },
-                      },
-                    ]
-                  : [],
-              annotations:
-                current !== undefined
-                  ? [
-                      {
-                        x: current,
-                        y: 1,
-                        xref: 'x',
-                        yref: 'paper',
-                        text: 'current',
-                        showarrow: false,
-                        yanchor: 'bottom',
-                        font: { size: 11, color: colors[1] },
-                      },
-                    ]
-                  : [],
+              xaxis: base.axis(ranFor.param),
+              yaxis: base.axis(ranFor.label),
+              shapes: marks.map((m) => ({
+                type: 'line',
+                xref: 'x',
+                yref: 'paper',
+                x0: m.at,
+                x1: m.at,
+                y0: 0,
+                y1: 1,
+                line: { color: m.color, width: 1.2, dash: 'dash' },
+              })),
+              annotations: marks.map((m) => ({
+                x: m.at,
+                y: 1,
+                xref: 'x',
+                yref: 'paper',
+                text: m.text,
+                showarrow: false,
+                yanchor: 'bottom',
+                font: { size: 11, color: m.color },
+              })),
             }}
-            config={{ responsive: true, displaylogo: false }}
-            style={{ width: '100%', height: '100%' }}
-            useResizeHandler
           />
         ) : (
           <div className="sweep-empty muted">

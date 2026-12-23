@@ -1,5 +1,5 @@
 import type { CurveComparison, ModelSpec, SimulateResponse, Theme } from '../types'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
 import Plot from './Plot'
 
 interface Props {
@@ -18,18 +18,14 @@ function title(c: CurveComparison) {
 /** Simulation (line) vs the paper's own curve (points), one panel per reference curve. */
 export default function PaperOverlay({ spec, result, theme }: Props) {
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const curves = result.curves
   const n = curves.length
 
   const layout: Record<string, unknown> = {
-    autosize: true,
+    ...base.layout,
     margin: { l: 64, r: 16, t: 34, b: 44 },
-    paper_bgcolor: base.paper_bgcolor,
-    plot_bgcolor: base.plot_bgcolor,
-    font: base.font,
-    hoverlabel: base.hoverlabel,
-    legend: { orientation: 'h', x: 0, y: 1.08 },
+    legend: base.legend,
     uirevision: `${spec.title}-overlay`,
     hovermode: 'closest',
     grid: n > 1 ? { rows: n, columns: 1, pattern: 'independent', roworder: 'top to bottom' } : undefined,
@@ -39,8 +35,8 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
     const xa = i === 0 ? 'x' : `x${i + 1}`
     const ya = i === 0 ? 'y' : `y${i + 1}`
     const xName = c.axis === 'x' ? (spec.pde?.space_var ?? 'x') : spec.independent_var
-    layout[i === 0 ? 'xaxis' : `xaxis${i + 1}`] = { ...base.axis, title: { text: xName } }
-    layout[i === 0 ? 'yaxis' : `yaxis${i + 1}`] = { ...base.axis, title: { text: c.expression } }
+    layout[i === 0 ? 'xaxis' : `xaxis${i + 1}`] = base.axis(xName)
+    layout[i === 0 ? 'yaxis' : `yaxis${i + 1}`] = base.axis(c.expression)
     data.push({
       x: c.sim_axis?.length ? c.sim_axis : result.t,
       y: c.sim_y,
@@ -61,7 +57,7 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
       marker: {
         color: 'rgba(0,0,0,0)',
         size: 8,
-        line: { color: colors[1], width: 2 },
+        line: { color: base.palette.brass, width: 2 },
         symbol: c.kind === 'digitized' ? 'circle' : c.kind === 'table' ? 'square' : 'diamond',
       },
       xaxis: xa,
@@ -102,7 +98,7 @@ export default function PaperOverlay({ spec, result, theme }: Props) {
         ))}
       </div>
       <div className="overlay-plot">
-        <Plot data={data} layout={layout} config={{ responsive: true, displaylogo: false }} style={{ width: '100%', height: '100%' }} useResizeHandler />
+        <Plot data={data} layout={layout} />
       </div>
     </div>
   )

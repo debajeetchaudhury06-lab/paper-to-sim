@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { fmt } from '../format'
-import { plotBase, SERIES_COLORS } from '../theme'
+import { plotBase } from '../lib/plotLayout'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
 import Plot from './Plot'
 import SweepPanel from './SweepPanel'
@@ -42,7 +42,7 @@ export default function EigenPlotArea({ spec, result, theme, simulating, status,
   }, [])
 
   const base = plotBase(theme)
-  const colors = SERIES_COLORS[theme]
+  const colors = base.colors
   const out = result?.eigen ?? null
   const lam = e.eigenvalue_name
   const fn = e.function
@@ -75,7 +75,7 @@ export default function EigenPlotArea({ spec, result, theme, simulating, status,
         type: 'scatter',
         mode: 'lines',
         name: 'potential',
-        line: { color: theme === 'dark' ? '#94a3b8' : '#64748b', width: 2 },
+        line: { color: base.palette.muted, width: 2 },
         connectgaps: false,
         hovertemplate: `${e.space_var}=%{x:.4g}<br>V=%{y:.4g}<extra></extra>`,
       })
@@ -89,7 +89,7 @@ export default function EigenPlotArea({ spec, result, theme, simulating, status,
             y: [v, v],
             type: 'scatter',
             mode: 'lines',
-            line: { color: c, width: 1, dash: 'dot' },
+            line: { color: base.palette.brass, width: 1, dash: 'dot' },
             hoverinfo: 'skip',
             showlegend: false,
           },
@@ -124,22 +124,15 @@ export default function EigenPlotArea({ spec, result, theme, simulating, status,
       <Plot
         data={traces}
         layout={{
-          autosize: true,
+          ...base.layout,
           margin: { l: 64, r: 16, t: 28, b: 48 },
-          paper_bgcolor: base.paper_bgcolor,
-          plot_bgcolor: base.plot_bgcolor,
-          font: base.font,
-          hoverlabel: base.hoverlabel,
           legend: { orientation: 'v', x: 1, xanchor: 'right', y: 1 },
           uirevision: `${spec.title}-modes-${ladder}`,
-          xaxis: { ...base.axis, title: { text: e.space_var } },
+          xaxis: base.axis(e.space_var),
           yaxis: ladder
-            ? { ...base.axis, title: { text: `${lam} (levels) and V(${e.space_var})` }, range: yRange }
-            : { ...base.axis, title: { text: `mode shapes (each scaled to 1)` }, showticklabels: false, zeroline: false },
+            ? base.axis(`${lam} (levels) and V(${e.space_var})`, { range: yRange })
+            : base.axis(`mode shapes (each scaled to 1)`, { showticklabels: false, zeroline: false }),
         }}
-        config={{ responsive: true, displaylogo: false }}
-        style={{ width: '100%', height: '100%' }}
-        useResizeHandler
       />
     )
   } else if (out && tab === 'spectrum') {
@@ -166,27 +159,20 @@ export default function EigenPlotArea({ spec, result, theme, simulating, status,
                   type: 'scatter',
                   mode: 'markers',
                   name: 'paper',
-                  marker: { color: colors[1], size: 14, symbol: 'circle-open', line: { width: 2, color: colors[1] } },
+                  marker: { color: base.palette.brass, size: 14, symbol: 'circle-open', line: { width: 2, color: base.palette.brass } },
                   hovertemplate: `paper: mode %{x}, ${lam} = %{y:.7g}<extra></extra>`,
                 },
               ]
             : []),
         ]}
         layout={{
-          autosize: true,
+          ...base.layout,
           margin: { l: 64, r: 16, t: 28, b: 48 },
-          paper_bgcolor: base.paper_bgcolor,
-          plot_bgcolor: base.plot_bgcolor,
-          font: base.font,
-          hoverlabel: base.hoverlabel,
-          legend: { orientation: 'h', x: 0, y: 1.06 },
+          legend: base.legend,
           uirevision: `${spec.title}-spectrum`,
-          xaxis: { ...base.axis, title: { text: 'mode' }, dtick: 1 },
-          yaxis: { ...base.axis, title: { text: lam } },
+          xaxis: base.axis('mode', { dtick: 1 }),
+          yaxis: base.axis(lam),
         }}
-        config={{ responsive: true, displaylogo: false }}
-        style={{ width: '100%', height: '100%' }}
-        useResizeHandler
       />
     )
   }
