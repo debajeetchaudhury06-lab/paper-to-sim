@@ -131,3 +131,33 @@ def test_simulate_endpoint_includes_analysis():
     body = TestClient(app).post("/simulate", json={"spec": model(LORENZ, LORENZ_P).model_dump()}).json()
     assert body["analysis"]["autonomous"] is True
     assert len(body["analysis"]["fixed_points"]) == 3
+
+
+def test_no_equilibrium_at_infinity_for_inverse_square_fall():
+    """Found on a real paper (arXiv 2505.03099): the root finder ran off to x = 3e43 m and called it a rest state."""
+    from app.main import EXAMPLES
+    from app.schemas import ModelSpec
+
+    d = EXAMPLES["lorenz1963"].model_dump(mode="json")
+    for f in ("threshold_checks", "citations", "sources", "paper", "derived_quantities"):
+        d.pop(f, None)
+    d.update(
+        title="Radial fall", validation_targets=[], assumptions=[],
+        state_variables=[
+            {"name": "x", "meaning": "distance", "units": "m", "initial_value": 1e7},
+            {"name": "v", "meaning": "velocity", "units": "m/s", "initial_value": 0},
+        ],
+        parameters=[
+            {"name": "G", "meaning": "G", "units": "m**3/(kg*s**2)", "default": 6.6743e-11, "min": 6e-11, "max": 7e-11},
+            {"name": "M", "meaning": "mass", "units": "kg", "default": 5.97219e24, "min": 5e23, "max": 5e25},
+            {"name": "R", "meaning": "radius", "units": "m", "default": 6.371e6, "min": 1e6, "max": 9e6},
+        ],
+        equations=[{"state": "x", "rhs": "v"}, {"state": "v", "rhs": "-G*M/x**2"}],
+        events=[{"name": "land", "condition": "x - R", "direction": "falling", "terminal": True}],
+    )
+    d["time_span"] = {**d["time_span"], "t_end": 1400}
+    spec = ModelSpec.model_validate(d)
+    r = simulate(spec)
+    assert abs(r.t[-1] - 1262.63) < 0.1  # the paper prints 1263 s
+    a = analyze(spec, r.params_used, r)
+    assert a.fixed_points == [] and not a.continuum

@@ -176,6 +176,9 @@ def analyze(
         # Periodic potentials (cos theta) have copies of every fixed point every 2 pi. Keep the ones
         # near where the motion happens: within 3x the trajectory's extent.
         reach = 3.0 * float(np.max(np.abs(traj))) + 1e-9
+        # A force that fades with distance (gravity, 1/x^2) sends the root finder off to 1e40, where
+        # it is zero to rounding. That is "infinity", not a place where the system can rest.
+        found = [x for x in found if float(np.max(np.abs(x))) <= 1e6 * (1.0 + reach)]
         found = [x for x in found if float(np.max(np.abs(x))) <= reach] or found
 
     points: list[FixedPoint] = []
