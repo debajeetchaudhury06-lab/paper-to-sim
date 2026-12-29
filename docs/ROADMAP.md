@@ -24,7 +24,7 @@ Marks used below: **[tested]** means a prototype was run on real specs or exact 
 | Phase | Content | Why here |
 |---|---|---|
 | v3.9b | Network plots | Done |
-| v4.0 | Repair messages, 10 broken specs, benchmark script | Gives a baseline before any prompt changes |
+| v4.0 | Repair messages, 10 broken specs, benchmark script | Built. Papers for the benchmark still to be added by hand |
 | v4.1 | Failure diagnostics, number provenance, chaos mode | Biggest gain in trust, no new solvers |
 | v4.2 | Term ledger, expected behaviour, prompt update | Prompt changes measured against the v4.0 baseline |
 | v4.3 | Saved sessions and .specphys.json | Independent; can move earlier for a demo |
@@ -51,7 +51,7 @@ path | got | problem | fix
 equations[0].rhs | "sigma*(Y-X" | '(' is never closed | return the full expression
 ```
 3. **Patch tool.** On a retry Claude calls `patch_model_spec` with `[{path, value}]` instead of resending everything. Paths are checked against the schema, values are data, and the patched spec goes through full validation again.
-4. **Cache the PDF block** so a retry does not pay full price for the same paper.
+4. **Caching only in benchmark runs.** Writing to the cache costs 25% extra on every first try, so for single uploads it pays off only if about 1 paper in 4 needs a repair. In a benchmark run the long instructions repeat for every paper, so they are cached there.
 5. The cap stays at 2 retries.
 
 ## The 10 broken specs

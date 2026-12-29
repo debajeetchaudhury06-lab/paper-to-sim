@@ -1,31 +1,29 @@
-"""Evaluation harness: how good is the extraction, measured.
+"""Benchmark: how good is the extraction, measured.
 
-Scores each paper in eval/cases.json against hand-checked expectations:
-  - extractable flag correct (incl. refusing non-ODE papers)
-  - number of state variables
-  - the paper's parameter values present among the defaults (any names, 1%)
-  - initial conditions (as a multiset)
-  - at least N of the spec's own checks against the paper pass
-and reports attempts, tokens and time per paper.
+Compares each paper in eval/cases.json with facts a person read in the paper:
+  - the model kind, or that the paper must be refused
+  - the number of states, parameter values (1%), initial values
+  - numbers the paper prints that the spec should pick up as checks
+and reports the rates listed in METRICS, with 95% intervals.
 
 Usage (from backend/, venv active):
 
-    # score the specs already saved in papers/ (free, no API)
-    python -m scripts.eval
+    python -m scripts.eval                     # score the specs saved in papers/ (free, no API)
+    python -m scripts.eval --check             # are the cases complete, and is every PDF there? (free)
+    python -m scripts.eval --live              # extract every PDF, then score (costs tokens)
+    python -m scripts.eval --live --repeat 3   # how stable extraction is
+    python -m scripts.add_case ../papers/x.pdf # add a paper: asks for the facts you read in it
 
-    # run live extraction on every PDF, save the specs, then score (costs tokens)
-    python -m scripts.eval --live --model claude-sonnet-5-5
-
-    # repeat live runs to see how stable extraction is
-    python -m scripts.eval --live --repeat 3
-
-Results are printed as a table and saved to eval/results/<time>-<label>.{md,json}.
+Results are printed and saved to eval/results/<time>-<label>.{md,json}.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
+import statistics
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -43,7 +41,9 @@ from app.analysis import analyze  # noqa: E402
 from app.citations import verify_citations  # noqa: E402
 from app.extractor import ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
 from app.schemas import ModelSpec  # noqa: E402
+from app.sanity import run_sanity  # noqa: E402
 from app.solver import SimulationError, simulate  # noqa: E402
+from app.units import check_units  # noqa: E402
 from app.validation import validate  # noqa: E402
 
 REL_TOL = 0.01
@@ -70,6 +70,17 @@ class CaseResult:
     n_assumptions: Optional[int] = None
     cites_found: Optional[int] = None  # citations whose quote was found in the PDF text (any page)
     cites_total: Optional[int] = None
+    # The facts behind the rates in the summary. None: does not apply to this paper.
+    should_work: Optional[bool] = None
+    kind: Optional[str] = None  # what the paper should give
+    accepted: Optional[bool] = None  # the spec claims a model
+    valid_on: Optional[int] = None  # live: attempt that first gave a valid spec; 0 if none did
+    kind_ok: Optional[bool] = None
+    params: Optional[tuple[int, int]] = None  # hand-listed values found, listed
+    numbers: Optional[tuple[int, int]] = None  # printed numbers the spec picked up as checks, listed
+    checks: Optional[tuple[int, int]] = None  # the spec's own checks passed, checkable
+    units_ok: Optional[bool] = None
+    sanity: Optional[tuple[int, int]] = None
 
     @property
     def score(self) -> tuple[int, int]:
@@ -132,6 +143,89 @@ def score_spec(spec: ModelSpec, expect: dict[str, Any]) -> list[Criterion]:
     return out
 
 
+def model_facts(res: CaseResult, spec: ModelSpec, expect: dict[str, Any]) -> None:
+    """Fill in what the summary counts. Never raises: a model that does not run counts as failed checks."""
+    res.accepted = spec.extractable
+    if not res.should_work or not spec.extractable:
+        return
+    if "kind" in expect:
+        # A mechanical system may be written with H or with its equations; both are right.
+        same = {"ode", "hamiltonian"}
+        res.kind_ok = spec.kind == expect["kind"] or {spec.kind, expect["kind"]} == same
+    if expect.get("param_values"):
+        have = [p.default for p in spec.parameters]
+        res.params = sum(any(_close(d, v) for d in have) for v in expect["param_values"]), len(expect["param_values"])
+    if expect.get("printed_numbers"):
+        listed = [t.expected_value for t in [*spec.validation_targets, *spec.threshold_checks] if t.expected_value is not None]
+        want = [n["value"] for n in expect["printed_numbers"]]
+        res.numbers = sum(any(_close(d, v) for d in listed) for v in want), len(want)
+    res.units_ok = not any(i.severity in ("mismatch", "conversion") for i in check_units(spec).issues)
+    try:
+        r = simulate(spec)
+        done = [v for v in validate(spec, r, analyze(spec, r.params_used, r)) if v.checkable]
+        res.checks = sum(bool(v.passed) for v in done), len(done)
+        sane = [s for s in run_sanity(spec, r, {}, None, False) if s.passed is not None]
+        res.sanity = sum(bool(s.passed) for s in sane), len(sane)
+    except SimulationError:
+        res.checks = 0, len(spec.validation_targets)
+
+
+def wilson(hits: int, n: int) -> tuple[float, float]:
+    """95% interval for a rate. Honest for small n: 0 of 10 still allows a true rate up to 28%."""
+    if n == 0:
+        return 0.0, 1.0
+    z, p = 1.96, hits / n
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return max(0.0, (mid - half) / (1 + z * z / n)), min(1.0, (mid + half) / (1 + z * z / n))
+
+
+def rates(results: list[CaseResult], live: bool) -> list[tuple[str, int, int]]:
+    """(metric, hits, out of) over all runs."""
+    good = [r for r in results if r.should_work is True]
+    bad = [r for r in results if r.should_work is False]
+
+    def pairs(name: str) -> tuple[int, int]:
+        got = [getattr(r, name) for r in good if getattr(r, name) is not None]
+        return sum(g[0] for g in got), sum(g[1] for g in got)
+
+    def flags(name: str) -> tuple[int, int]:
+        got = [getattr(r, name) for r in good if getattr(r, name) is not None]
+        return sum(got), len(got)
+
+    out = []
+    if live:
+        tried = [r for r in results if r.valid_on is not None]
+        out += [("Valid on the first try", sum(r.valid_on == 1 for r in tried), len(tried)),
+                ("Valid within three tries", sum(r.valid_on > 0 for r in tried), len(tried))]
+    cited = [r for r in results if r.cites_total]
+    out += [
+        ("Right kind of model", *flags("kind_ok")),
+        ("Parameter values found (read by hand)", *pairs("params")),
+        ("Printed numbers picked up as checks", *pairs("numbers")),
+        ("Checks against the paper passed", *pairs("checks")),
+        ("Units consistent", *flags("units_ok")),
+        ("Conservation and sign checks passed", *pairs("sanity")),
+        ("Quotes found in the PDF", sum(r.cites_found or 0 for r in cited), sum(r.cites_total or 0 for r in cited)),
+        ("Good papers wrongly refused", sum(r.accepted is False for r in good), sum(r.accepted is not None for r in good)),
+        ("Unusable papers wrongly accepted", sum(r.accepted is True for r in bad), sum(r.accepted is not None for r in bad)),
+    ]
+    return out
+
+
+def check_cases(cases: list[dict]) -> list[str]:
+    """What is missing before a live run means anything."""
+    out = []
+    for c in cases:
+        e, pdf = c["expect"], ROOT / c["pdf"]
+        if not pdf.exists():
+            out.append(f"{c['id']}: no PDF at {c['pdf']}" + (f" (download: {c['url']})" if c.get("url") else ""))
+        elif c.get("sha256") and hashlib.sha256(pdf.read_bytes()).hexdigest() != c["sha256"]:
+            out.append(f"{c['id']}: the PDF is not the version the facts were read from")
+        if e.get("extractable") and not (e.get("printed_numbers") or e.get("param_values")):
+            out.append(f"{c['id']}: no number read by hand, so only the structure is scored")
+    return out
+
+
 def load_cases(path: Path, only: Optional[list[str]]) -> list[dict]:
     cases = json.loads(path.read_text())["cases"]
     return [c for c in cases if not only or c["id"] in only]
@@ -146,7 +240,7 @@ def _citation_stats(res: CaseResult, spec: ModelSpec, pdf: Path) -> None:
 
 
 def run_saved(case: dict, specs_dir: Path) -> CaseResult:
-    res = CaseResult(id=case["id"], run=1)
+    res = CaseResult(id=case["id"], run=1, should_work=case["expect"].get("extractable"), kind=case["expect"].get("kind"))
     path = specs_dir / f"{case['id']}.spec.json"
     if not path.exists():
         res.error = f"no saved spec at {path}"
@@ -157,6 +251,7 @@ def run_saved(case: dict, specs_dir: Path) -> CaseResult:
         res.error = f"invalid spec: {exc}"
         return res
     res.criteria = score_spec(spec, case["expect"])
+    model_facts(res, spec, case["expect"])
     res.confidence = spec.confidence.level.value
     res.n_assumptions = len(spec.assumptions)
     _citation_stats(res, spec, ROOT / case["pdf"])
@@ -164,28 +259,30 @@ def run_saved(case: dict, specs_dir: Path) -> CaseResult:
 
 
 def run_live(case: dict, run: int, model: Optional[str], out_dir: Path, client=None) -> CaseResult:
-    res = CaseResult(id=case["id"], run=run)
+    res = CaseResult(id=case["id"], run=run, should_work=case["expect"].get("extractable"), kind=case["expect"].get("kind"))
     pdf = ROOT / case["pdf"]
     if not pdf.exists():
         res.error = f"PDF not found: {pdf}"
         return res
     start = time.monotonic()
     try:
-        ex = extract_spec(pdf.read_bytes(), client=client, model=model)
+        ex = extract_spec(pdf.read_bytes(), client=client, model=model, cache_instructions=True)
     except (ValueError, ClaudeAPIError) as exc:
         res.error = str(exc)
         return res
     except ExtractionError as exc:
         res.error = f"{exc}: {'; '.join(e.splitlines()[0] for e in exc.errors)}"
-        res.seconds = time.monotonic() - start
+        res.seconds, res.valid_on = time.monotonic() - start, 0
         return res
     res.seconds = time.monotonic() - start
+    res.valid_on = ex.valid_on
     res.attempts, res.input_tokens, res.output_tokens = ex.attempts, ex.input_tokens, ex.output_tokens
     res.confidence = ex.spec.confidence.level.value
     res.n_assumptions = len(ex.spec.assumptions)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{case['id']}.run{run}.spec.json").write_text(ex.spec.model_dump_json(indent=2))
     res.criteria = score_spec(ex.spec, case["expect"])
+    model_facts(res, ex.spec, case["expect"])
     if ex.citations is not None:
         res.cites_found = ex.citations.verified + ex.citations.page_corrected
         res.cites_total = ex.citations.total
@@ -223,8 +320,23 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
         + (f" ({100 * sum(c.passed for c in crit) / len(crit):.0f}%)" if crit else ""),
         f"- Errors: {sum(1 for r in results if r.error)}",
     ]
+    lines += ["", "## Rates", "", "| Measure | Result | Rate | 95% interval |", "|---|---|---|---|"]
+    for name, hits, n in rates(results, live):
+        if n:
+            lo, hi = wilson(hits, n)
+            lines.append(f"| {name} | {hits}/{n} | {100 * hits / n:.0f}% | {100 * lo:.0f} to {100 * hi:.0f}% |")
+        else:
+            lines.append(f"| {name} | - | - | no data |")
+    kinds: dict[str, int] = {}
+    for r in results:
+        k = "should be refused" if r.should_work is False else (r.kind or "kind not given")
+        kinds[k] = kinds.get(k, 0) + (r.run == 1)
+    lines += ["", "Papers: " + ", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) + ".", "",
+              "Values from one paper are not independent, so the intervals for values and quotes are too narrow."]
+    if live:
+        lines += ["", "## Cost", ""]
     cited = [r for r in results if r.cites_total]
-    if cited:
+    if cited and live:
         found = sum(r.cites_found or 0 for r in cited)
         total = sum(r.cites_total or 0 for r in cited)
         lines.append(f"- Citations found in the PDF text: **{found}/{total}** ({100 * found / total:.0f}%)")
@@ -237,6 +349,8 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
                 f" (first-try success {sum(1 for r in done if r.attempts == 1)}/{n})",
                 f"- Average tokens per paper: {sum(r.input_tokens or 0 for r in done) / n:,.0f} in /"
                 f" {sum(r.output_tokens or 0 for r in done) / n:,.0f} out",
+                f"- Tokens per paper, in + out: median {statistics.median((r.input_tokens or 0) + (r.output_tokens or 0) for r in done):,.0f},"
+                f" largest {max((r.input_tokens or 0) + (r.output_tokens or 0) for r in done):,}",
                 f"- Average time per paper: {sum(r.seconds or 0 for r in done) / n:.0f}s",
             ]
     return "\n".join(lines) + "\n"
@@ -251,9 +365,16 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
     ap.add_argument("--specs", type=Path, default=ROOT / "papers", help="folder of saved <id>.spec.json")
     ap.add_argument("--only", nargs="*", help="case ids to run")
     ap.add_argument("--out", type=Path, default=BACKEND / "eval" / "results")
+    ap.add_argument("--check", action="store_true", help="only report what is missing in the cases")
     args = ap.parse_args(argv)
 
     cases = load_cases(args.cases, args.only)
+    if args.check:
+        missing = check_cases(cases)
+        good = sum(bool(c["expect"].get("extractable")) for c in cases)
+        print("\n".join(missing) or "Every case is complete.")
+        print(f"\n{len(cases)} papers: {good} that should work, {len(cases) - good} that should be refused.")
+        return 1 if missing else 0
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     import os
 

@@ -44,13 +44,56 @@ function formatDetail(detail: unknown): string {
   return JSON.stringify(detail)
 }
 
+const OFFLINE = import.meta.env.DEV
+  ? 'Cannot reach the backend. Is uvicorn running on port 8000?'
+  : 'Cannot reach the server. Check your connection and try again.'
+
+// ---------- access code (deployed site only) ----------
+
+const CODE_KEY = 'specphys-access-code'
+let code = ''
+try {
+  code = localStorage.getItem(CODE_KEY) ?? ''
+} catch {
+  /* storage blocked: the code is asked for again next time */
+}
+
+type AskForCode = (wrong: boolean) => Promise<string | null>
+let askForCode: AskForCode = async () => null
+/** The dialog registers itself here. */
+export function onCodeNeeded(fn: AskForCode) {
+  askForCode = fn
+}
+
+/** Headers for the two calls that use Claude. Asks for the access code first if the server wants one. */
+async function claudeHeaders(): Promise<Record<string, string>> {
+  let tried = code !== ''
+  for (;;) {
+    const headers: Record<string, string> = code ? { 'X-Access-Code': code } : {}
+    const state = await request<{ required: boolean; ok: boolean }>('/access', { method: 'GET', headers })
+    if (state.ok) {
+      try {
+        if (code && state.required) localStorage.setItem(CODE_KEY, code)
+      } catch {
+        /* ignore */
+      }
+      return headers
+    }
+    const entered = await askForCode(tried)
+    if (!entered) throw new ApiError(401, 'Reading papers and asking questions need an access code. Demos work without one.')
+    // Header values must be plain ASCII; a pasted code can carry anything.
+    code = entered.replace(/[^\x21-\x7e]/g, '')
+    tried = true
+  }
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(`${BASE}${path}`, init)
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
-    throw new ApiError(0, 'Cannot reach the backend. Is uvicorn running on port 8000?')
+    throw new ApiError(0, OFFLINE)
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
@@ -74,10 +117,11 @@ export function simulate(body: SimulateRequest, signal?: AbortSignal): Promise<S
   })
 }
 
-export function extractFromPdf(file: File, signal?: AbortSignal): Promise<ExtractResponse> {
+export async function extractFromPdf(file: File, signal?: AbortSignal): Promise<ExtractResponse> {
   const form = new FormData()
   form.append('file', file)
-  return request('/extract', { method: 'POST', body: form, signal })
+  const headers = await claudeHeaders()
+  return request('/extract', { method: 'POST', headers, body: form, signal })
 }
 
 /** Check a spec's citations against a PDF attached after loading (spec from JSON or a demo). */
@@ -105,7 +149,7 @@ export function getExample(id: string): Promise<ModelSpec> {
   return request(`/examples/${encodeURIComponent(id)}`, { method: 'GET' })
 }
 
-export function askAboutModel(body: {
+export async function askAboutModel(body: {
   spec: ModelSpec
   question: string
   params: Record<string, number>
@@ -113,9 +157,10 @@ export function askAboutModel(body: {
   t_end: number
   history: ChatMessage[]
 }): Promise<AskResponse> {
+  const access = await claudeHeaders()
   return request('/ask', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...access },
     body: JSON.stringify(body),
   })
 }
@@ -151,7 +196,7 @@ export async function streamSweep(req: SweepRequest, onMessage: (m: SweepMessage
     })
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
-    throw new ApiError(0, 'Cannot reach the backend. Is uvicorn running on port 8000?')
+    throw new ApiError(0, OFFLINE)
   }
   if (!res.ok || !res.body) {
     let message = `${res.status} ${res.statusText}`

@@ -175,6 +175,29 @@ export interface PDESpec {
   equations: { field: string; rhs: string }[]
 }
 
+/** One statement about the paper, with the passage it rests on. */
+export interface PaperPoint {
+  text: string
+  citation?: Citation | null
+}
+
+/** What the whole paper says. Explanation only: nothing here is simulated. */
+export interface PaperSummary {
+  title: string | null
+  authors: string[]
+  year: number | null
+  venue: string | null
+  question: PaperPoint | null
+  background: PaperPoint[]
+  method: PaperPoint[]
+  results: PaperPoint[]
+  figures: (PaperPoint & { label: string })[]
+  limitations: PaperPoint[]
+  conclusion: PaperPoint | null
+  covered: string[]
+  not_covered: string[]
+}
+
 export interface ModelSpec {
   title: string
   extractable: boolean
@@ -202,6 +225,7 @@ export interface ModelSpec {
   conserved: ConservedQuantity[]
   nonnegative: string[]
   confidence: Confidence
+  paper: PaperSummary | null
 }
 
 /** One number per node: exactly one of the three is set. */

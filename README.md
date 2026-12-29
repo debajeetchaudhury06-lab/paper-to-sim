@@ -35,6 +35,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Stability analysis**: fixed points found from the extracted equations, classified from the exact Jacobian's eigenvalues, marked on the phase plots, updated as you move sliders.
 - **Ask about the model**: questions answered by Claude using the spec and the numbers currently on screen.
 - **Source citations**: every parameter, initial value, assumption and paper check carries the page, label ("Eq. (4)", "Table 2") and a short verbatim quote it came from. The backend looks each quote up in the PDF's own text and marks it as found on that page, found on another page (corrected), or not found. Each item gets a coloured badge in the drawer; clicking it opens the PDF beside the drawer at that page with the quote highlighted. Edited values show the paper's original value next to the badge.
+- **Paper summary**: Details has a Paper tab that explains the whole paper, not only its model: question, background, method, main results, every figure and table, the limits the authors state, the conclusion, and which parts of the paper the app simulates or leaves out. Statements carry the same page badges, checked against the PDF. It comes from the same Claude call, is written for refused papers too, and can never fail an extraction: unusable parts are dropped and counted.
 - **Unit and dimension check**: before every simulation the backend parses the declared units (pint) and checks every term of every equation, profile, noise term, Hamiltonian, eigenproblem and paper check: added terms must share a dimension and a scale, rates must have units of [state]/[time], exp/sin arguments must be dimensionless, a period must be a time. Problems are warnings in a Units panel, never errors: "1/h added to 1/day, a factor of 24 is missing", or "the paper's 38.4 h is 1.6 day". Time and space units are inferred from the equations when the spec does not give them. A "Suggest dimensionless form" button lists the Buckingham π groups (R0 = beta/gamma, b²L/g), the natural time scales, and a stiffness warning when they span more than 10³.
 - **Lab-bench sliders**: each shows the symbol, a typed value with units, the range, a tick at the paper's value, and critical values (the paper's in brass above the track, the computed one below it once that check has run). Every changed value has its own revert button; Reset returns to the paper's values even after a default was edited. The Edit tab lists each edit with its own revert.
 - **Two themes**: "Cherenkov Observatory" (dark, default) and "Sunlit Lab Notebook" (light), shared by the app, every plot and fullscreen. Fonts are bundled, so it looks the same offline.
@@ -113,7 +114,7 @@ flowchart LR
 
 **Claude never writes code that runs.** It returns a JSON spec through a tool whose schema is generated from the Pydantic models. Equations are strings, parsed by walking Python's AST against a whitelist (numbers, declared names, arithmetic, a fixed set of math functions). There is no `eval`, `sympify` or `parse_expr` on model text anywhere. A malicious equation like `__import__('os').system(...)` is rejected before anything executes.
 
-**Validate the AI's output, don't trust it.** Every spec is schema-checked, test-compiled and test-solved before the user sees it. Failures go back to Claude with the exact error (e.g. "unknown symbol `mu` in equation for dI/dt") and it gets two chances to fix them. The UI shows what was fixed.
+**Validate the AI's output, don't trust it.** Every spec is schema-checked, test-compiled and test-solved before the user sees it. Failures go back to Claude and it gets two chances to fix them. All errors are found in one pass, even across equations when the schema already failed, and each is one line: where, what was sent, what is wrong, what to do. Claude answers with a patch (`equations[1].rhs = ...`) instead of the whole spec; patches are plain data and the result goes through every check again. A spec that is valid but blows up at its default values is questioned once, never thrown away. The UI shows what was fixed.
 
 **The check is against the paper, not against itself.** Two failure modes showed up in testing and are now blocked:
 - On the SIR paper, the model once *computed* its own expected value from the paper's formula. Comparing a simulation with a formula derived from the same equations always passes and proves nothing. The prompt now requires a number printed in the paper.
@@ -179,6 +180,18 @@ flowchart LR
 - Chaotic systems can only be validated on early-time or statistical quantities.
 - Extraction quality depends on the paper. Papers that never state a concrete parameter set get medium or low confidence and more assumptions.
 
+## Deploy (Google Cloud Run)
+
+`./deploy.sh` builds one container (FastAPI serving the API and the built website) and puts it online. Run it again after every change. It needs `gcloud`, a project with billing, and `backend/.env`.
+
+- **Access code.** Only `/extract` and `/ask` spend Claude credits, and on a deployed server both need a code, compared in constant time. Demos, sliders, sweeps and checks are open. The server refuses those two calls if it finds itself on Cloud Run with no code set.
+- **Secrets** live in Google Secret Manager. They are never in the image, the repository or the upload, and the app runs under its own account that can read those two secrets and nothing else.
+- **Limits.** 20 papers and 100 questions a day, one server at most. The daily count is kept in memory and starts again when the server wakes up, so the spending limit in the Claude Console is the real cap.
+- **Sleep.** With no visitors the server stops and costs nothing; the first visit then takes a few seconds longer.
+- New code: `NEW_ACCESS_CODE=something ./deploy.sh`. Take it offline: `gcloud run services delete specphys --region asia-south1`.
+
+To run it locally with one command: `./start.sh`.
+
 ## Setup
 
 Requirements: Python 3.11+, Node 20+ (installed inside WSL/Linux, not the Windows one), an Anthropic API key with credits.
@@ -222,19 +235,26 @@ and open it in the app with **Load spec (.json)**. The same validation runs eith
 
 ### Citation demo
 
-`backend/tests/fixtures/` has a three-page toy paper written for this project (`cite_demo.pdf`) and a spec extracted from it (`cite_demo.spec.json`). Open the spec with **Open spec**, open **Details**, click **Attach the paper PDF** and pick the PDF. Seven badges turn green, one amber (the spec cites p.1, the quote is on p.2) and one grey (a paraphrased quote). The PDF is built to test the matcher: printed page numbers 347 to 349, two columns, a hyphenated line break and a ligature. Regenerate it with `python -m tests.fixtures.make_cite_demo` (needs `pip install reportlab`).
+`backend/tests/fixtures/` has a three-page toy paper written for this project (`cite_demo.pdf`) and a spec extracted from it (`cite_demo.spec.json`). Open the spec with **Open spec**, open **Details**, click **Attach the paper PDF** and pick the PDF. Seven badges turn green, one amber (the spec cites p.1, the quote is on p.2) and one grey (a paraphrased quote). The PDF is built to test the matcher: printed page numbers 347 to 349, two columns, a hyphenated line break and a ligature. `paper_demo.spec.json` is the same model with a paper summary, for the Paper tab. Regenerate the PDF with `python -m tests.fixtures.make_cite_demo` (needs `pip install reportlab`).
 
 ### Unit-check demo
 
 Open `backend/tests/fixtures/units_demo.spec.json` with **Open spec**. It is the citation-demo SIR model with one planted error: gamma is given per hour while beta is per day, and the peak time is in hours. The simulation still runs and matches 0 of 3 checks; **Details → Checks → Units** shows three missing conversions (a factor of 24 twice, and "the paper's 38.4 h is 1.6 day"). **Suggest dimensionless form** gives R0 = beta/gamma = 3 with the units converted.
 
-### Evaluation harness
+### Benchmark
 
 ```bash
 python -m scripts.eval                                   # score saved specs in papers/ (free)
 python -m scripts.eval --live --model claude-sonnet-5-5   # extract every PDF live, then score
 python -m scripts.eval --live --repeat 3                  # stability of extraction across runs
 ```
+
+```bash
+python -m scripts.add_case ../papers/x.pdf                # add a paper: asks for the facts you read in it
+python -m scripts.eval --check                            # what is missing before a live run
+```
+
+The report gives a rate and a 95% interval (Wilson) for: valid on the first try and within three, right kind of model, parameter values and printed numbers found, checks passed, units, conservation, quotes found, good papers wrongly refused and unusable papers wrongly accepted. With few papers the intervals are wide, and the report shows it.
 
 Expectations live in `backend/eval/cases.json`: only facts checked by hand in each paper (state count, parameter values, initial conditions, how many checks must pass, or that the paper must be refused). Reports go to `backend/eval/results/` as Markdown and JSON, with attempts, tokens and time per paper, and how many citations were found in the PDF text (reported next to the score, not part of it).
 
@@ -300,6 +320,7 @@ papers/             test PDFs (gitignored) and their specs
 | ![Cobweb](docs/screenshots/v32_cobweb.png) Logistic map at r = 3.9: the cobweb never settles. | ![Hénon](docs/screenshots/v32_henon.png) The Hénon strange attractor with its two saddle fixed points. |
 | ![Oscillator](docs/screenshots/v35_oscillator.png) Quantum harmonic oscillator: each state drawn at its energy in the potential. | ![Cantilever](docs/screenshots/v35_cantilever.png) Cantilever beam mode shapes. |
 | ![Mackey-Glass](docs/screenshots/v34_mackey_glass.png) Mackey-Glass sweep over the delay: steady, then a cycle from τ = 4.7, period doubling, chaos. | ![Langevin](docs/screenshots/v34_langevin.png) Langevin velocity: ensemble mean, ±1σ band and sample paths. |
+| ![Paper tab](docs/screenshots/v39_paper_tab.png) The Paper tab: a summary of the whole paper; each badge opens the PDF at the quoted line. | |
 | ![Kuramoto nodes](docs/screenshots/v39_kuramoto_nodes.png) Kuramoto oscillators sorted by natural frequency: the locked group in the middle, drifters at both ends. | ![Phase circle](docs/screenshots/v39_phase_circle.png) The same run on the phase circle; the arrow is the order parameter r. |
 | ![Bifurcation](docs/screenshots/v33_bifurcation.png) Logistic-map bifurcation diagram: 200 runs in about 2 s. | ![f-I](docs/screenshots/v33_fI.png) Integrate-and-fire firing rate against input; zero below the 15 mV threshold. |
 | ![Ball](docs/screenshots/v32_ball.png) Bouncing ball: exact impacts, vertical velocity jumps, stops at the Zeno time 4.06 s. | |

@@ -29,6 +29,7 @@ export const useCitations = () => useContext(CitationContext)
 
 /** True if any item of the spec carries a citation. */
 export function hasCitations(spec: ModelSpec): boolean {
+  const s = spec.paper
   const lists: { citation?: Citation | null }[][] = [
     spec.state_variables,
     spec.parameters,
@@ -40,6 +41,8 @@ export function hasCitations(spec: ModelSpec): boolean {
     spec.network?.fields ?? [],
     spec.network?.node_parameters ?? [],
     spec.network?.couplings ?? [],
+    s ? [...s.background, ...s.method, ...s.results, ...s.figures, ...s.limitations] : [],
+    [s?.question, s?.conclusion].filter((x) => x != null),
   ]
   return lists.some((l) => l.some((x) => x.citation))
 }

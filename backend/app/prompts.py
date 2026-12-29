@@ -202,6 +202,16 @@ SOURCE CITATIONS (very important)
 - A value converted or rescaled from the paper (units, nondimensionalisation) still cites where the original number is printed.
 - Keep quotes short: long quotes cost output space and make the spec more likely to be cut off.
 
+PAPER SUMMARY (paper)
+- A summary of the whole paper for a physics student, shown in its own tab. Fill it for every paper, also when extractable is false.
+- Write plain, short sentences in your own words. Do not copy sentences from the paper into text; exact wording belongs only in quote_snippet.
+- question: what the paper sets out to find or show. background: the physics needed to follow it. method: how it was done (theory, simulation, experiment, data, tools). results: every main finding, each with its number and units if the paper prints one. figures: every figure and table with its label. conclusion: what the authors claim in the end.
+- limitations: only limits the authors state themselves. Leave it empty if they state none. Do not add your own criticism.
+- covered and not_covered: which parts of the paper this spec simulates or checks, and which it leaves out (other experiments, other parameter sets, derivations, sections with no model). Be specific and complete: the reader relies on this to know what the app did not test.
+- Give a citation wherever a passage supports the statement, by the citation rules above. Null if there is none.
+- Take everything from this paper. If something is not in it (the year, the venue, an author), use null or leave the list empty. Never fill a gap from memory.
+- Keep the whole summary under about 700 words. The model comes first: if space is short, shorten the summary, never the spec.
+
 CONFIDENCE
 - high: equations, parameters and initial conditions are all stated explicitly.
 - medium: model is clear but some values had to be assumed.
@@ -221,12 +231,35 @@ NO_TOOL_PROMPT = (
 )
 
 
-def repair_prompt(error: str) -> str:
+PATCH_NAME = "patch_model_spec"
+PATCH_DESCRIPTION = (
+    "Correct the model spec you already submitted by sending only the changes. Use it after the app rejected or "
+    "questioned a spec. Paths are written like equations[1].rhs or parameters[2].max. An index one past the end of a "
+    "list adds an entry."
+)
+
+TRUNCATED = (
+    "(whole spec) | - | your answer hit the length limit and was cut off | submit it again, shorter: fewer reference "
+    "points, shorter quotes, no paper summary"
+)
+
+
+def repair_prompt(errors: str, paper_saved: bool = False, patch: bool = True) -> str:
+    """`errors`: one line each, "where | what was sent | what is wrong | what to do"."""
+    how = (
+        f"Send only the changes with {PATCH_NAME}. Everything else is kept."
+        if patch
+        else f"Call {TOOL_NAME} again with the complete spec."
+    )
+    saved = " Your paper summary is saved: leave the paper field out." if paper_saved else ""
+    return f"Rejected. Fix every line (where | sent | problem | fix):\n{errors}\n{how}{saved} Do not change anything else about the model."
+
+
+def confirm_prompt(problem: str) -> str:
     return (
-        "The spec you submitted was rejected by the validator with this error:\n\n"
-        f"{error}\n\n"
-        f"Fix the problem and call {TOOL_NAME} again with the complete corrected spec. "
-        "Keep everything that was correct. Do not change the model itself unless the error requires it."
+        f"The spec is valid, but a test run at its default values failed: {problem}\n"
+        "Compare signs, exponents, values, units and the time span with the paper. If something is wrong, correct it "
+        f"with {PATCH_NAME}. If the paper's model really behaves like this, call {PATCH_NAME} with an empty edits list."
     )
 
 

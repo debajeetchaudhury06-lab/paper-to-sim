@@ -1,0 +1,14 @@
+# Never upload secrets, papers or installed packages.
+**/.env
+**/.env.*
+.git
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.pdf
+frontend/public/pdfjs
+backend/tests
+docs
+papers

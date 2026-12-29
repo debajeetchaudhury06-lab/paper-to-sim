@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate, verifyCitations } from './api'
 import { CitationContext, hasCitations, type CiteTarget } from './citations'
+import AccessDialog from './components/AccessDialog'
 import ControlRail from './components/ControlRail'
 import type { CriticalValue } from './components/ParamSliders'
 import DetailsDrawer from './components/DetailsDrawer'
@@ -57,6 +58,24 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     ensemble: s.ensemble ?? null,
     eigen: s.eigen ?? null,
     network: s.network ?? null,
+    paper: s.paper
+      ? {
+          ...s.paper,
+          title: s.paper.title ?? null,
+          year: s.paper.year ?? null,
+          venue: s.paper.venue ?? null,
+          question: s.paper.question ?? null,
+          conclusion: s.paper.conclusion ?? null,
+          authors: s.paper.authors ?? [],
+          background: s.paper.background ?? [],
+          method: s.paper.method ?? [],
+          results: s.paper.results ?? [],
+          figures: s.paper.figures ?? [],
+          limitations: s.paper.limitations ?? [],
+          covered: s.paper.covered ?? [],
+          not_covered: s.paper.not_covered ?? [],
+        }
+      : null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],
@@ -307,7 +326,7 @@ export default function App() {
       inflight.current = ctrl
       setSimulating(true)
       try {
-        const res = await simulate({ spec, params, initial, t_end: tEnd, node_window: activeWindow }, ctrl.signal)
+        const res = await simulate({ spec: { ...spec, paper: null }, params, initial, t_end: tEnd, node_window: activeWindow }, ctrl.signal)
         if (!ctrl.signal.aborted) {
           setResult(res)
           setSimError(null)
@@ -498,6 +517,7 @@ export default function App() {
   return (
     <CitationContext.Provider value={citeCtx}>
     <div className="app">
+      <AccessDialog />
       <TopBar
         spec={spec}
         validations={result?.validations ?? []}

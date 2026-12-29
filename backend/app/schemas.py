@@ -105,6 +105,103 @@ class Citation(BaseModel):
         return v or None
 
 
+# ---- summary of the whole paper (v3.9c) ----------------------------------------------
+MAX_POINT = 700
+
+
+class PaperPoint(BaseModel):
+    """One statement about the paper, in Claude's own words, with the passage it rests on."""
+
+    text: str = Field(min_length=1, max_length=MAX_POINT, description="1 to 3 plain sentences in your own words")
+    citation: Optional[Citation] = Field(default=None, description="The passage this rests on. Null if there is none")
+
+
+class PaperFigure(BaseModel):
+    label: str = Field(min_length=1, max_length=40, description="As the paper labels it: 'Fig. 2', 'Table 1'")
+    text: str = Field(min_length=1, max_length=400, description="What it shows, in one sentence")
+    citation: Optional[Citation] = Field(default=None, description="Usually its caption")
+
+
+class PaperSummary(BaseModel):
+    """What the paper is about. Explanation only: nothing here is simulated or checked against a run."""
+
+    title: Optional[str] = Field(default=None, max_length=400)
+    authors: list[str] = Field(default_factory=list, max_length=30)
+    year: Optional[int] = Field(default=None, ge=1500, le=2100)
+    venue: Optional[str] = Field(default=None, max_length=200, description="Journal, conference, thesis or preprint server")
+    question: Optional[PaperPoint] = Field(default=None, description="What the paper sets out to find or show")
+    background: list[PaperPoint] = Field(
+        default_factory=list, max_length=4, description="The physics a second-year student needs to follow it"
+    )
+    method: list[PaperPoint] = Field(
+        default_factory=list, max_length=5, description="How it was done: theory, simulation, experiment, data, tools"
+    )
+    results: list[PaperPoint] = Field(
+        default_factory=list, max_length=8, description="Each main finding, with its number if the paper prints one"
+    )
+    figures: list[PaperFigure] = Field(default_factory=list, max_length=15, description="Figures and tables, in order")
+    limitations: list[PaperPoint] = Field(
+        default_factory=list, max_length=5, description="Only limits the authors state themselves. Empty if they state none"
+    )
+    conclusion: Optional[PaperPoint] = None
+    covered: list[str] = Field(
+        default_factory=list, max_length=8, description="Parts of the paper this spec simulates or checks"
+    )
+    not_covered: list[str] = Field(
+        default_factory=list, max_length=8, description="Parts of the paper this spec leaves out"
+    )
+
+
+def clean_paper(raw: Any) -> tuple[Optional[PaperSummary], int]:
+    """Keep every usable part of a summary and count what had to be dropped.
+
+    The summary is an extra: a missing citation field or one list entry too many must never cost a
+    repair attempt or stop a model from loading.
+    """
+    if raw is None or isinstance(raw, PaperSummary):
+        return raw, 0
+    if not isinstance(raw, dict):
+        return None, 1
+    dropped = 0
+    out: dict[str, Any] = {}
+
+    def entry(cls: type[BaseModel], v: Any) -> Any:
+        nonlocal dropped
+        if isinstance(v, str):
+            v = {"text": v}
+        if isinstance(v, dict):
+            for candidate in (v, {**v, "citation": None}):  # a bad citation costs the citation, not the text
+                try:
+                    kept = cls.model_validate(candidate)
+                except ValueError:
+                    continue
+                dropped += candidate is not v
+                return kept
+        dropped += 1
+        return None
+
+    for name, info in PaperSummary.model_fields.items():
+        v = raw.get(name)
+        if v is None:
+            continue
+        if name in ("question", "conclusion"):
+            out[name] = entry(PaperPoint, v)
+        elif name in ("background", "method", "results", "limitations", "figures"):
+            items = v if isinstance(v, list) else [v]
+            limit = next(m.max_length for m in info.metadata if hasattr(m, "max_length"))
+            dropped += max(0, len(items) - limit)
+            cls = PaperFigure if name == "figures" else PaperPoint
+            out[name] = [e for e in (entry(cls, x) for x in items[:limit]) if e is not None]
+        else:
+            try:
+                PaperSummary.model_validate({name: v})
+                out[name] = v
+            except ValueError:
+                dropped += 1
+    summary = PaperSummary.model_validate(out)
+    return (summary if summary != PaperSummary() else None), dropped
+
+
 CITATION_DESC = (
     "Where in the paper this comes from. Null if the paper does not state it (then it must be "
     "listed in assumptions)."
@@ -913,6 +1010,14 @@ class ModelSpec(BaseModel):
         description="States or fields that must never go negative (populations, concentrations, densities).",
     )
     confidence: Confidence
+    paper: Optional[PaperSummary] = Field(
+        default=None, description="Summary of the whole paper for the reader. Fill it even when extractable is false."
+    )
+
+    @field_validator("paper", mode="before")
+    @classmethod
+    def _paper(cls, v: Any) -> Any:
+        return clean_paper(v)[0]
 
     @model_validator(mode="before")
     @classmethod

@@ -98,8 +98,7 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
       {source.kind === 'pdf' && source.meta.attempt_errors.length > 0 && (
         <details className="repairs" open>
           <summary className="small">
-            Claude fixed {source.meta.attempt_errors.length} problem{source.meta.attempt_errors.length > 1 ? 's' : ''}{' '}
-            caught by the validator
+            The app sent this back to Claude {source.meta.attempt_errors.length === 1 ? 'once' : `${source.meta.attempt_errors.length} times`}
           </summary>
           <ol className="small">
             {source.meta.attempt_errors.map((e, i) => (

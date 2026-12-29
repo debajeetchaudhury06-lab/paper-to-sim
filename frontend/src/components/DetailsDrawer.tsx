@@ -17,6 +17,7 @@ import AssumptionsPanel from './AssumptionsPanel'
 import { CurveRow, SanityRow, TableRow, ThresholdRow } from './CheckRows'
 import ModelSummary from './ModelSummary'
 import UnitsPanel from './UnitsPanel'
+import PaperTab from './PaperTab'
 import SpecEditor from './SpecEditor'
 import type { DrawerTab } from './TopBar'
 import ValidationRow from './ValidationRow'
@@ -84,6 +85,7 @@ export default function DetailsDrawer(props: Props) {
     spec.threshold_checks.length
   const tabs: { id: DrawerTab; label: string; show: boolean }[] = [
     { id: 'overview', label: 'Overview', show: true },
+    { id: 'paper', label: 'Paper', show: true },
     { id: 'checks', label: `Checks (${nChecks})`, show: spec.extractable },
     { id: 'assumptions', label: `Assumptions ${reviewed}/${spec.assumptions.length}`, show: spec.assumptions.length > 0 },
     { id: 'edit', label: 'Edit', show: spec.extractable },
@@ -119,6 +121,8 @@ export default function DetailsDrawer(props: Props) {
               onAttach={props.onAttach}
             />
           )}
+
+          {tab === 'paper' && <PaperTab spec={spec} source={props.source} />}
 
           {tab === 'checks' && (
             <div className="drawer-section">

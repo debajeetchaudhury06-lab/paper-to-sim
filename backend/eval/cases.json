@@ -1,5 +1,5 @@
 {
-  "_readme": "Hand-checked expectations for the evaluation harness. Paths are relative to the repo root. Add a case per paper: only list facts you have checked in the paper yourself. param_values: numbers that must appear among the parameter defaults (any name, 1% tolerance). initial_values: the multiset of initial conditions (order-free). min_checks_passed: how many of the spec's own paper checks must pass at default values.",
+  "_readme": "Facts read by a person in each paper, never by Claude or the app: otherwise the benchmark measures nothing. Add papers with `python -m scripts.add_case ../papers/x.pdf`. param_values: numbers that must appear among the parameter defaults (any name, 1%). printed_numbers: results the paper prints, which the spec should pick up as checks. initial_values: order-free. min_checks_passed: how many of the spec's own checks must pass. sha256 ties the facts to one version of the PDF; PDFs themselves are not committed.",
   "cases": [
     {
       "id": "lorenz1963",
@@ -17,7 +17,8 @@
           1,
           0
         ],
-        "min_checks_passed": 1
+        "min_checks_passed": 1,
+        "kind": "ode"
       },
       "why": "Eqs. 25-27, sigma=10, b=8/3, r=28 and the initial state (0,1,0) are all stated in Section 7."
     },
@@ -30,7 +31,8 @@
         "param_values": [
           2.0
         ],
-        "min_checks_passed": 1
+        "min_checks_passed": 1,
+        "kind": "ode"
       },
       "why": "Dimensionless SIR (Eqs. 4-6); Figure 2 instance has g = 2.0 and peak 5.81. Initial conditions are not stated, so they are not checked."
     },
@@ -40,7 +42,8 @@
       "expect": {
         "extractable": true,
         "n_states": 3,
-        "min_checks_passed": 1
+        "min_checks_passed": 1,
+        "kind": "ode"
       },
       "why": "Constant-rate SIR (eq. 29). The paper gives no parameter values, so only structure and the peak-time check are scored."
     },

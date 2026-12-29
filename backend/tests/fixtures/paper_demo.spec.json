@@ -1,0 +1,319 @@
+{
+ "title": "Paper summary demo: minimal SIR model (toy paper, cite_demo.pdf)",
+ "extractable": true,
+ "not_extractable_reason": null,
+ "kind": "ode",
+ "history": [],
+ "noise": [],
+ "ensemble": null,
+ "hamiltonian": null,
+ "events": [],
+ "pde": null,
+ "eigen": null,
+ "independent_var": "t",
+ "time_units": null,
+ "state_variables": [
+  {
+   "name": "S",
+   "description": "Susceptible fraction",
+   "units": "dimensionless",
+   "initial_value": 0.999,
+   "citation": {
+    "page_number": 2,
+    "location_label": "Sec. 3",
+    "quote_snippet": "is 0.999. Nobody has recovered yet.",
+    "check": null
+   }
+  },
+  {
+   "name": "I",
+   "description": "Infected fraction",
+   "units": "dimensionless",
+   "initial_value": 0.001,
+   "citation": {
+    "page_number": 1,
+    "location_label": "Sec. 3",
+    "quote_snippet": "so the initial infected fraction is 0.001",
+    "check": null
+   }
+  },
+  {
+   "name": "R",
+   "description": "Removed fraction",
+   "units": "dimensionless",
+   "initial_value": 0.0,
+   "citation": {
+    "page_number": 2,
+    "location_label": "Sec. 3",
+    "quote_snippet": "Nobody has recovered yet.",
+    "check": null
+   }
+  }
+ ],
+ "parameters": [
+  {
+   "name": "beta",
+   "description": "Transmission rate",
+   "units": "1/day",
+   "default": 0.3,
+   "min": 0.05,
+   "max": 1.0,
+   "citation": {
+    "page_number": 2,
+    "location_label": "Table 1",
+    "quote_snippet": "For the reference run we take a transmission rate beta = 0.3 per day",
+    "check": null
+   }
+  },
+  {
+   "name": "gamma",
+   "description": "Removal rate",
+   "units": "1/day",
+   "default": 0.1,
+   "min": 0.02,
+   "max": 0.5,
+   "citation": {
+    "page_number": 2,
+    "location_label": "Table 1",
+    "quote_snippet": "and a removal rate gamma = 0.1 per day",
+    "check": null
+   }
+  }
+ ],
+ "equations": [
+  {
+   "state": "S",
+   "rhs": "-beta*S*I"
+  },
+  {
+   "state": "I",
+   "rhs": "beta*S*I - gamma*I"
+  },
+  {
+   "state": "R",
+   "rhs": "gamma*I"
+  }
+ ],
+ "time_span": {
+  "t_start": 0.0,
+  "t_end": 160.0,
+  "n_points": 1601
+ },
+ "solver_hints": {
+  "stiff": false,
+  "method": null
+ },
+ "assumptions": [
+  {
+   "target": "population",
+   "value": "closed, no births or deaths",
+   "reason": "The paper neglects vital dynamics over one wave.",
+   "reviewed": false,
+   "citation": {
+    "page_number": 1,
+    "location_label": "Sec. 1",
+    "quote_snippet": "Births, deaths and migration are neglected over the course of one wave",
+    "check": null
+   }
+  },
+  {
+   "target": "time span",
+   "value": "0 to 160 days",
+   "reason": "Not stated; long enough for the whole wave to pass.",
+   "reviewed": false,
+   "citation": null
+  }
+ ],
+ "validation_targets": [
+  {
+   "quantity": "peak infected fraction",
+   "expected_value": 0.301,
+   "units": "dimensionless",
+   "tolerance": null,
+   "tolerance_reason": null,
+   "location_in_paper": "Sec. 4",
+   "expression": "I",
+   "metric": "max",
+   "at_time": null,
+   "at_x": null,
+   "t_window": null,
+   "level": null,
+   "printed_value": "0.301",
+   "event": null,
+   "mode": null,
+   "statistic": null,
+   "citation": {
+    "page_number": 3,
+    "location_label": "Sec. 4",
+    "quote_snippet": "the infected fraction rises to a single peak of 0.301 at t = 38.4 days",
+    "check": null
+   }
+  },
+  {
+   "quantity": "time of the infection peak",
+   "expected_value": 38.4,
+   "units": "day",
+   "tolerance": null,
+   "tolerance_reason": null,
+   "location_in_paper": "Sec. 4",
+   "expression": "I",
+   "metric": "time_of_max",
+   "at_time": null,
+   "at_x": null,
+   "t_window": null,
+   "level": null,
+   "printed_value": "38.4",
+   "event": null,
+   "mode": null,
+   "statistic": null,
+   "citation": {
+    "page_number": 3,
+    "location_label": "Sec. 4",
+    "quote_snippet": "peak of 0.301 at t = 38.4 days and then decays",
+    "check": null
+   }
+  },
+  {
+   "quantity": "final removed fraction",
+   "expected_value": 0.941,
+   "units": "dimensionless",
+   "tolerance": null,
+   "tolerance_reason": null,
+   "location_in_paper": "Sec. 4",
+   "expression": "R",
+   "metric": "final_value",
+   "at_time": null,
+   "at_x": null,
+   "t_window": null,
+   "level": null,
+   "printed_value": "0.941",
+   "event": null,
+   "mode": null,
+   "statistic": null,
+   "citation": {
+    "page_number": 3,
+    "location_label": "Sec. 4",
+    "quote_snippet": "the final size of the epidemic is 0.941",
+    "check": null
+   }
+  }
+ ],
+ "threshold_checks": [],
+ "reference_curves": [],
+ "conserved": [
+  {
+   "label": "total S + I + R",
+   "expression": "S + I + R",
+   "tolerance": 1e-06
+  }
+ ],
+ "nonnegative": [
+  "S",
+  "I",
+  "R"
+ ],
+ "confidence": {
+  "level": "high",
+  "note": "Toy paper written for the citation demo. One citation points at the wrong page and one is paraphrased on purpose, to show the amber and grey badges."
+ },
+ "paper": {
+  "title": "A minimal SIR model of a single epidemic wave",
+  "authors": [
+   "D. Example"
+  ],
+  "year": 2026,
+  "venue": "Journal of Toy Epidemics 12",
+  "question": {
+   "text": "How well the simplest epidemic model describes one outbreak in a closed population.",
+   "citation": {
+    "page_number": 1,
+    "location_label": "Sec. 1",
+    "quote_snippet": "We study the classic susceptible-infected-removed model for a closed population"
+   }
+  },
+  "background": [
+   {
+    "text": "People are split into three groups: susceptible, infected and removed. Infection moves them from the first to the second, recovery from the second to the third.",
+    "citation": {
+     "page_number": 1,
+     "location_label": null,
+     "quote_snippet": "where beta is the transmission rate and gamma is the removal rate"
+    }
+   },
+   {
+    "text": "Each infected person infects beta/gamma others at the start. The wave can only grow if this number is above one.",
+    "citation": {
+     "page_number": 1,
+     "location_label": null,
+     "quote_snippet": "reproduction number is the ratio of the two rates"
+    }
+   }
+  ],
+  "method": [
+   {
+    "text": "Numerical integration of three ordinary differential equations. No data are fitted.",
+    "citation": {
+     "page_number": 3,
+     "location_label": "Sec. 4",
+     "quote_snippet": "Integrating system (1) with these values"
+    }
+   }
+  ],
+  "results": [
+   {
+    "text": "The infected fraction peaks at 0.301 on day 38.4.",
+    "citation": {
+     "page_number": 3,
+     "location_label": "Sec. 4",
+     "quote_snippet": "peak of 0.301 at t = 38.4 days and then decays"
+    }
+   },
+   {
+    "text": "By the end, 94.1% have been infected and about 6% never are.",
+    "citation": {
+     "page_number": 3,
+     "location_label": "Sec. 4",
+     "quote_snippet": "By the end of the wave the removed fraction reaches 0.941"
+    }
+   }
+  ],
+  "figures": [
+   {
+    "label": "Table 1",
+    "text": "The two rates used in the reference run.",
+    "citation": {
+     "page_number": 2,
+     "location_label": "Table 1",
+     "quote_snippet": "Parameter values of the reference run"
+    }
+   },
+   {
+    "label": "Fig. 1",
+    "text": "The infected fraction over time: one rise, one peak, one decay.",
+    "citation": {
+     "page_number": 3,
+     "location_label": "Fig. 1",
+     "quote_snippet": "Infected fraction I(t) for the reference run"
+    }
+   }
+  ],
+  "limitations": [
+   {
+    "text": "Births, deaths and migration are ignored.",
+    "citation": {
+     "page_number": 1,
+     "location_label": "Sec. 1",
+     "quote_snippet": "Births, deaths and migration are neglected over the course of one wave"
+    }
+   }
+  ],
+  "conclusion": null,
+  "covered": [
+   "The full SIR system with the reference parameters",
+   "The peak height, the peak time and the final removed fraction"
+  ],
+  "not_covered": [
+   "The claim that the model fits the shape of a typical outbreak: the paper shows no outbreak data"
+  ]
+ }
+}

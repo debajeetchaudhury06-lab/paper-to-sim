@@ -79,3 +79,80 @@ def test_live_mode_with_fake_claude(tmp_path, monkeypatch):
     assert "| 2 | 2,000/400 |" in md  # 2 attempts (one nudge), tokens summed
     assert "first-try success 0/1" in md
     assert list((tmp_path / "out").glob("*-specs/lorenz1963.run1.spec.json"))
+
+
+# ---- benchmark (v4.0) ------------------------------------------------------------------------
+
+NEGATIVE = {"title": "Survey", "extractable": False, "not_extractable_reason": "statistics only", "confidence": {"level": "high"}}
+
+
+def bench(tmp_path, monkeypatch, replies, expects):
+    monkeypatch.setattr(ev, "ROOT", tmp_path)
+    cases = []
+    for i, e in enumerate(expects):
+        (tmp_path / f"p{i}.pdf").write_bytes(b"%PDF-1.4 fake")
+        cases.append({"id": f"p{i}", "pdf": f"p{i}.pdf", "expect": e})
+    (tmp_path / "cases.json").write_text(json.dumps({"cases": cases}))
+    ev.main(["--cases", str(tmp_path / "cases.json"), "--live", "--model", "m", "--out", str(tmp_path / "out")], client=FakeClient(*replies))
+    return next((tmp_path / "out").glob("*.md")).read_text()
+
+
+def test_rates_count_what_they_say(tmp_path, monkeypatch):
+    lorenz = EXAMPLES["lorenz1963"].model_dump(mode="json")
+    kermack = EXAMPLES["kermack1927"].model_dump(mode="json")
+    broken = {**lorenz, "equations": lorenz["equations"][:2]}
+    good = {**LORENZ_EXPECT, "kind": "ode", "param_values": [10, 28, 99], "printed_numbers": [{"what": "peak", "value": 48.3}, {"what": "x", "value": 7}]}
+    md = bench(tmp_path, monkeypatch,
+               [lorenz, broken, kermack, NEGATIVE, lorenz, NEGATIVE],
+               [good, {"extractable": True, "kind": "map"}, {"extractable": True}, {"extractable": False}, {"extractable": False}])
+    for row in ("| Valid on the first try | 4/5 | 80% |", "| Valid within three tries | 5/5 |", "| Right kind of model | 1/2 |",
+                "| Parameter values found (read by hand) | 2/3 |", "| Printed numbers picked up as checks | 1/2 |",
+                "| Checks against the paper passed | 4/5 |",  # Lorenz 3 of 3, Kermack 1 of 2
+                "| Good papers wrongly refused | 1/3 |", "| Unusable papers wrongly accepted | 1/2 |"):
+        assert row in md, row + "\n" + md
+
+
+def test_failed_extraction_counts_as_invalid(tmp_path, monkeypatch):
+    bad = {"title": "x"}
+    md = bench(tmp_path, monkeypatch, [bad, bad, bad], [{"extractable": True}])
+    assert "| Valid within three tries | 0/1 |" in md
+
+
+def test_wilson_interval():
+    lo, hi = ev.wilson(0, 10)
+    assert lo == 0 and round(hi, 3) == 0.278
+    lo, hi = ev.wilson(27, 30)
+    assert round(lo, 2) == 0.74 and round(hi, 2) == 0.97
+    assert ev.wilson(0, 0) == (0.0, 1.0)
+
+
+def test_check_reports_what_is_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ev, "ROOT", tmp_path)
+    (tmp_path / "a.pdf").write_bytes(b"%PDF-1.4 other version")
+    (tmp_path / "c.json").write_text(json.dumps({"cases": [
+        {"id": "a", "pdf": "a.pdf", "sha256": "0" * 64, "expect": {"extractable": True}},
+        {"id": "b", "pdf": "b.pdf", "url": "https://x.org/b", "expect": {"extractable": False}}]}))
+    assert ev.main(["--check", "--cases", str(tmp_path / "c.json")]) == 1
+    out = capsys.readouterr().out
+    assert "not the version" in out and "no number read by hand" in out and "https://x.org/b" in out and "1 that should be refused" in out
+
+
+def test_add_case_asks_and_saves(tmp_path, monkeypatch):
+    from scripts import add_case
+
+    monkeypatch.setattr(add_case, "ROOT", tmp_path)
+    pdf = tmp_path / "Lorenz (1963).pdf"
+    pdf.write_bytes(b"%PDF-1.4 x")
+    cases = tmp_path / "cases.json"
+    cases.write_text('{"cases": []}')
+    answers = iter(["", "maybe", "y", "odes", "ODE", "3", "10, 28 8/3", "0 1 0", "first peak", "48,3", "48.3", "Fig. 2", "", "done"])
+    assert add_case.main([str(pdf), "--cases", str(cases)], ask=lambda _: next(answers)) == 0
+    c = json.loads(cases.read_text())["cases"][0]
+    assert c["id"] == "lorenz_1963" and len(c["sha256"]) == 64 and c["expect"] == {
+        "extractable": True, "kind": "ode", "n_states": 3, "param_values": [10, 28, 8 / 3], "initial_values": [0, 1, 0],
+        "printed_numbers": [{"what": "first peak", "value": 48.3, "where": "Fig. 2"}]}
+    answers = iter(["https://x.org", "n", "experiment only"])
+    pdf2 = tmp_path / "exp.pdf"
+    pdf2.write_bytes(b"%PDF-1.4 y")
+    add_case.main([str(pdf2), "--cases", str(cases)], ask=lambda _: next(answers))
+    assert json.loads(cases.read_text())["cases"][1]["expect"] == {"extractable": False}

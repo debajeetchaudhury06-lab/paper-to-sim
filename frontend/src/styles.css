@@ -1862,3 +1862,88 @@ button.cite.cite-edited {
 .detail-bar > span {
   margin-right: auto;
 }
+
+/* Paper tab */
+.paper-tab p,
+.paper-tab li {
+  line-height: 1.55;
+}
+.paper-list {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+.paper-list li + li {
+  margin-top: 0.45rem;
+}
+.paper-fig {
+  white-space: nowrap;
+  color: var(--accent);
+}
+.paper-cover {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+}
+.paper-cover li + li {
+  margin-top: 0.4rem;
+}
+.paper-cover .out {
+  color: var(--muted);
+}
+.paper-mark {
+  display: inline-block;
+  min-width: 4.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.paper-cover .in .paper-mark {
+  color: var(--accent);
+}
+.paper-cover li {
+  display: flex;
+  gap: 0.4rem;
+}
+.paper-mark {
+  flex-shrink: 0;
+  line-height: 2;
+}
+/* six tabs: tighter, and the close button always stays in view */
+.drawer-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.drawer-tabs .tab {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 0.6rem;
+}
+.drawer-tabs .drawer-close {
+  position: sticky;
+  right: 0;
+  flex-shrink: 0;
+  background: var(--panel);
+}
+
+/* access code */
+.access-dialog {
+  width: min(380px, 90vw);
+  padding: 1.2rem 1.3rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.access-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.access-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono, monospace);
+}
+.access-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}

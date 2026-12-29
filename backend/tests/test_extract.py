@@ -131,8 +131,8 @@ def test_not_extractable_is_a_valid_result():
 def test_blowup_becomes_warning_not_failure():
     blowup = {**GOOD_SPEC, "state_variables": [{"name": "x", "initial_value": 1.0}], "parameters": [],
               "equations": [{"state": "x", "rhs": "x^2"}], "time_span": {"t_start": 0, "t_end": 5}}
-    res = extract_spec(FAKE_PDF, client=FakeClient(blowup), model="test-model")
-    assert res.attempts == 1
+    res = extract_spec(FAKE_PDF, client=FakeClient(blowup, TEXT_ONLY), model="test-model")
+    assert res.attempts == 2 and res.valid_on == 1  # asked once; no usable answer keeps the valid spec
     assert len(res.warnings) == 1
 
 

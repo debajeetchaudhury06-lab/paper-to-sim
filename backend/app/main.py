@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,11 +12,12 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 import json  # noqa: E402
 
+from .access import access_code, is_allowed, paper_guard, question_guard, WRONG_CODE_DELAY_S  # noqa: E402
 from .extractor import (  # noqa: E402
     MAX_PDF_BYTES,
     ClaudeAPIError,
@@ -85,6 +87,15 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/access")
+def check_access(x_access_code: str | None = Header(default=None)) -> dict[str, bool]:
+    """Asked before an upload, so nobody sends a 20 MB paper only to be told a code is needed."""
+    ok = is_allowed(x_access_code)
+    if x_access_code and not ok:
+        time.sleep(WRONG_CODE_DELAY_S)
+    return {"required": access_code() is not None, "ok": ok}
 
 
 @app.get("/examples", response_model=list[ExampleInfo])
@@ -250,7 +261,7 @@ def run_thresholds(req: ThresholdRequest) -> list[ThresholdResult]:
     return out
 
 
-@app.post("/extract", response_model=ExtractResponse)
+@app.post("/extract", response_model=ExtractResponse, dependencies=[Depends(paper_guard)])
 def run_extraction(file: UploadFile = File(...)) -> ExtractResponse:
     data = file.file.read(MAX_PDF_BYTES + 1)
     if not data:
@@ -313,7 +324,7 @@ def suggest_rescaling(req: RescaleRequest) -> RescaleResponse:
     return rescale(req.spec, req.params)
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(question_guard)])
 def ask_about_model(req: AskRequest) -> AskResponse:
     # Works for refused papers too: "why can't this be simulated?" is a fair question.
     try:
