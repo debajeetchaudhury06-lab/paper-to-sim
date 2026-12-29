@@ -62,7 +62,7 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
             "lowest_eigenvalues": [float(v) for v in r.values],
             "mode_shapes": "mode n is the eigenfunction of the n-th lowest eigenvalue, normalised to unit integral of y^2",
             "checks_against_paper": [
-                {"quantity": v.quantity, "expected": v.expected, "computed": v.computed, "passed": v.passed}
+                {"quantity": v.quantity, "expected": v.expected, "computed": v.computed, "passed": v.passed, "counted": v.counted}
                 for v in validate(spec, r)
             ],
             "sanity": [{"check": x.label, "passed": x.passed, "note": x.note} for x in eigen_sanity(spec, r)],
@@ -87,7 +87,7 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
             "fields": fields,
         }
         out["checks_against_paper"] = [
-            {"quantity": v.quantity, "paper": v.expected, "simulation": v.computed, "passed": v.passed, "note": v.note}
+            {"quantity": v.quantity, "paper": v.expected, "simulation": v.computed, "passed": v.passed, "counted": v.counted, "source_of_paper_value": v.level, "note": v.note}
             for v in validate(spec, r)
         ]
         out["paper_curves"] = [
@@ -192,6 +192,8 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
             "paper": v.expected,
             "simulation": v.computed,
             "passed": v.passed,
+            "counted": v.counted,
+            "source_of_paper_value": v.level,
             "note": v.note,
         }
         for v in validate(spec, r, a)

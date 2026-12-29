@@ -94,6 +94,8 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
       event: t.event ?? null,
       statistic: t.statistic ?? null,
       mode: t.mode ?? null,
+      source: t.source ?? null,
+      axis_range: t.axis_range ?? null,
     })),
   }
 }
@@ -310,9 +312,9 @@ export default function App() {
   // so key the effect on the model content only.
   // For a Hamiltonian model the equations are derived from H by the backend, so they are not
   // an input: leaving them out means syncing the derived ones back does not trigger a new run.
-  // Citations are left out too: attaching a PDF adds check results but changes no number.
+  // Citations are left out too, except whether each check's source was found: that decides what counts.
   const simKey = spec
-    ? modelJson({ ...spec, assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
+    ? modelJson({ ...spec, sourceChecks: spec.validation_targets.map((t) => t.citation?.check ?? !!t.citation), assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
     : ''
 
   // A shorter run can end before the chosen range: then show the whole run again.

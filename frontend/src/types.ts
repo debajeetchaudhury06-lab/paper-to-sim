@@ -122,8 +122,12 @@ export interface ValidationTarget {
   event: string | null
   statistic: 'mean' | 'variance' | 'std' | null
   mode: number | null
+  source?: 'text' | 'table' | 'figure' | null
+  axis_range?: number[] | null
   citation?: Citation | null
 }
+
+export type NumberLevel = 'text' | 'quote' | 'scan' | 'figure' | 'none' | 'unchecked'
 
 export interface ValidationResult {
   checkable: boolean
@@ -138,6 +142,14 @@ export interface ValidationResult {
   computed: number | null
   error: number | null
   error_kind: 'relative' | 'absolute' | null
+  /** Where the paper's number came from. Null: a model with no sources at all. */
+  level: NumberLevel | null
+  level_text: string
+  /** Does this check count in the score? */
+  counted: boolean
+  /** Figure values: the range compared with, and whether the simulation is inside it. */
+  band: [number, number] | null
+  in_band: boolean | null
   tolerance: number | null
   loose_tolerance: boolean
   tolerance_reason: string | null
@@ -371,6 +383,9 @@ export interface ThresholdResult {
   tolerance: number | null
   passed: boolean | null
   note: string
+  level: NumberLevel | null
+  level_text: string
+  counted: boolean
   coarse: [number, number | null][]
 }
 

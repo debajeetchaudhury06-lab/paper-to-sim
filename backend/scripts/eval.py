@@ -162,7 +162,7 @@ def model_facts(res: CaseResult, spec: ModelSpec, expect: dict[str, Any]) -> Non
     res.units_ok = not any(i.severity in ("mismatch", "conversion") for i in check_units(spec).issues)
     try:
         r = simulate(spec)
-        done = [v for v in validate(spec, r, analyze(spec, r.params_used, r)) if v.checkable]
+        done = [v for v in validate(spec, r, analyze(spec, r.params_used, r)) if v.checkable and v.counted]
         res.checks = sum(bool(v.passed) for v in done), len(done)
         sane = [s for s in run_sanity(spec, r, {}, None, False) if s.passed is not None]
         res.sanity = sum(bool(s.passed) for s in sane), len(sane)

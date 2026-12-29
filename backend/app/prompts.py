@@ -163,9 +163,11 @@ VALIDATION TARGETS
   - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
 - Make sure the time span covers the event (e.g. t_end beyond the peak).
 - Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
-- Give expected_value as a number, its units, a relative tolerance, and location_in_paper (section, equation, table or figure).
+- Prefer numbers printed in the text or a table. Use a value read off a plot only if the paper prints no usable number.
+- source: "text", "table" or "figure". Say "figure" for every number you read off a plot, and give axis_range [low, high] of the axis you read it on. The app compares such a value with a range and never counts it as a pass.
+- Give expected_value as a number, its units, and location_in_paper (section, equation, table or figure).
 - printed_value: the number exactly as printed in the paper, as a string, digits unchanged (e.g. "48.3", "6.6633", "2.0e-3"). The app uses the number of printed digits to set a minimum fair tolerance, so "0.37" is not held to 0.1%. Leave it null if the value was read off a plot.
-- The tolerance must reflect how precisely the paper states the number, not how well you expect the simulation to match. A value printed as 48.3 supports roughly 0.002 to 0.01; a value read off a plot may need 0.05. Above 0.05 you must give tolerance_reason. If you are unsure, leave tolerance null and give printed_value: the app then derives the tolerance from the printed digits.
+- Leave tolerance null whenever printed_value is given: the app sets it from the printed digits, the same way every time. Give a tolerance only if there are no printed digits, or if the paper itself calls the number approximate ("about 50"). Above 0.05 you must give tolerance_reason.
 - Never widen the tolerance to make a known discrepancy pass. If you expect the exact ODE to differ from the paper's number (e.g. the paper used an approximation), keep the honest tolerance, explain the expected gap in the confidence note, or pick a more robust quantity (e.g. the time of a peak instead of its height).
 - Leave every assumption's reviewed field false.
 - If the paper reports no usable number, leave validation_targets empty and explain in the confidence note.

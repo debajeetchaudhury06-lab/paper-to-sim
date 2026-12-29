@@ -16,6 +16,7 @@ from typing import Optional
 import numpy as np
 import sympy as sp
 
+from .provenance import COUNTED, figure_band, level_of
 from .parser import ParseError, make_symbols, parse_equation
 from . import metrics
 from .schemas import EVENT_METRICS, STEADY_METRICS, AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
@@ -248,6 +249,21 @@ def _equilibrium_value(
 
 
 def validate_target(
+    spec: ModelSpec, vt: ValidationTarget, result: SimulationResult, analysis: Optional[AnalysisResult] = None
+) -> ValidationResult:
+    """Measure one check, compare it, and say where the paper's number came from."""
+    r = _validate_target(spec, vt, result, analysis)
+    r.level, r.level_text = level_of(spec, vt)
+    r.counted = r.level in COUNTED
+    if r.level == "figure" and r.checkable:
+        half = figure_band(vt)
+        r.band = [vt.expected_value - half, vt.expected_value + half]
+        r.in_band = bool(abs(r.computed - vt.expected_value) <= half)
+        r.passed, r.tolerance, r.tolerance_source, r.loose_tolerance, r.note = None, None, None, False, ""
+    return r
+
+
+def _validate_target(
     spec: ModelSpec, vt: ValidationTarget, result: SimulationResult, analysis: Optional[AnalysisResult] = None
 ) -> ValidationResult:
     base = {

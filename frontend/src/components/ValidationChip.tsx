@@ -51,16 +51,17 @@ export default function ValidationChip({ results, tables, sanity, thresholds, ha
 
   // Threshold checks count once they have been run (they are on request).
   const outcomes = [
-    ...results.map((r) => (r.checkable ? r.passed : null)),
+    // Figure values and numbers without a source are shown but never counted.
+    ...results.filter((r) => r.counted).map((r) => (r.checkable ? r.passed : null)),
     ...tables.map((c) => (c.checkable ? c.passed : null)),
-    ...(thresholds ?? []).map((t) => t.passed),
+    ...(thresholds ?? []).filter((t) => t.counted).map((t) => t.passed),
   ]
   const checked = outcomes.filter((o) => o !== null)
   const passed = checked.filter(Boolean).length
   const total = outcomes.length
   const kind = checked.length === 0 ? 'none' : passed === total ? 'pass' : passed === 0 ? 'fail' : 'partial'
   const icon = kind === 'pass' ? '✓' : kind === 'fail' ? '✗' : kind === 'partial' ? '!' : '?'
-  const label = checked.length === 0 ? 'not checked' : `${passed}/${total} match paper`
+  const label = checked.length === 0 ? (total === 0 ? 'no countable checks' : 'not checked') : `${passed}/${total} match paper`
 
   return (
     <div className="chip-wrap" ref={ref}>

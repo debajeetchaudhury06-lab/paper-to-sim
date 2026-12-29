@@ -967,6 +967,36 @@ table.vars td:first-child {
   font-size: 1.05rem;
 }
 
+/* where a checked number came from */
+.level-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.level-line > div {
+  flex-basis: 100%;
+}
+.level {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+}
+.level-text {
+  color: var(--pass);
+}
+.level-quote,
+.level-scan,
+.level-figure {
+  color: var(--partial);
+}
+.level-none,
+.level-off {
+  border-style: dashed;
+}
+
 /* why a check failed */
 .diagnosis {
   margin-top: 0.4rem;

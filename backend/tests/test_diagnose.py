@@ -151,6 +151,8 @@ def test_printed_number_is_read_from_the_quote():
     raw = live_skydive(printed_value=None, exact=False, citation={
         "page_number": 1, "quote_snippet": "Cd is the coefficient of drag, taken to be 0.7 [4] throughout the dive"})
     raw["validation_targets"][0]["tolerance"] = 0.01
+    for t in raw["validation_targets"]:
+        t["citation"] = {"page_number": 2, "quote_snippet": "maximum velocity of 444.8 at 60 seconds, reaching mach 1.5"}
     for p in raw["parameters"]:
         if p["name"] != "Cd":
             p["printed_value"] = None
@@ -184,6 +186,33 @@ def test_explaining_one_check_by_breaking_another_is_only_partly():
     d, t = run(raw)
     assert t["rounding"].status == "partly" and "cannot be the whole reason" in t["rounding"].text
     assert "partial" in d.summary
+
+
+def two_gains(expected: list[float]) -> dict:
+    """x settles at a + b and y at a - b, so moving both can hit any pair of targets."""
+    return {
+        "title": "two gains", "kind": "ode",
+        "state_variables": [{"name": "x", "initial_value": 0}, {"name": "y", "initial_value": 0}],
+        "parameters": [{"name": n, "default": 1.5, "min": 0, "max": 3, "printed_value": "1.5", "exact": False} for n in "ab"],
+        "equations": [{"state": "x", "rhs": "a + b - x"}, {"state": "y", "rhs": "a - b - y"}],
+        "time_span": {"t_start": 0, "t_end": 30, "n_points": 300},
+        "validation_targets": [{"quantity": q, "expected_value": e, "expression": q, "metric": "final_value", "tolerance": 0.002 if e > 1 else 0.02}
+                               for q, e in zip("xy", expected)],
+        "confidence": {"level": "high"},
+    }
+
+
+def test_two_values_for_two_failures_is_weak():
+    d, t = run(two_gains([3.05, 0.03]))
+    r = t["rounding"]
+    assert len(r.witness) == 2 and r.status == "partly" and "weak evidence" in r.text and "2 values" in r.text
+    assert "weak" in d.summary
+
+
+def test_fewest_values_are_moved():
+    raw = two_gains([3.04, 0.04])  # a alone does it: 1.54
+    d, t = run(raw)
+    assert list(t["rounding"].witness) == ["a"] and t["rounding"].status == "can_explain" and "both checks pass" in t["rounding"].text
 
 
 def test_moved_slider_is_named_first():

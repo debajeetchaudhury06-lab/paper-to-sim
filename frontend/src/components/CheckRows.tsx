@@ -1,5 +1,6 @@
 import type { Citation, CurveComparison, SanityResult, ThresholdCheck, ThresholdResult } from '../types'
 import CitationBadge from './CitationBadge'
+import LevelTag from './LevelTag'
 import { fmt } from '../format'
 
 function CiteLine({ citation, title }: { citation: Citation | null | undefined; title: string }) {
@@ -123,7 +124,7 @@ export function ThresholdRow({
   showCitation?: boolean
   paperValue?: string | null
 }) {
-  const cls = !result ? 'vrow-none' : result.passed === null ? 'vrow-none' : result.passed ? 'vrow-pass' : 'vrow-fail'
+  const cls = !result ? 'vrow-none' : result.passed === null || !result.counted ? 'vrow-none' : result.passed ? 'vrow-pass' : 'vrow-fail'
   const verdict = !result
     ? 'not run yet'
     : !result.found
@@ -145,6 +146,7 @@ export function ThresholdRow({
         )}
       </div>
       <div className="vrow-q">{check.quantity}</div>
+      {result && !compact && <LevelTag level={result.level} text={result.level_text} counted={result.counted} />}
       {showCitation && (
         <div className="cite-line">
           <CitationBadge

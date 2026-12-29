@@ -28,7 +28,7 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator, Optional
 
 from pydantic import BaseModel
@@ -53,6 +53,7 @@ def squash(text: str) -> str:
 @dataclass
 class PdfText:
     pages: list[str]  # squashed text per page, index 0 = page 1
+    raw: list[str] = field(default_factory=list)  # the same pages as extracted, to look for numbers
 
     @property
     def has_text(self) -> bool:
@@ -67,13 +68,13 @@ def read_pdf_text(pdf_bytes: bytes) -> PdfText:
 
     try:
         reader = PdfReader(io.BytesIO(pdf_bytes))
-        pages = []
+        raw = []
         for page in reader.pages[:MAX_PAGES]:
             try:
-                pages.append(squash(page.extract_text() or ""))
+                raw.append(page.extract_text() or "")
             except Exception:  # one broken page should not sink the rest
-                pages.append("")
-        return PdfText(pages)
+                raw.append("")
+        return PdfText([squash(p) for p in raw], raw)
     except Exception:
         return PdfText([])
 
@@ -212,6 +213,11 @@ def verify_citations(spec: ModelSpec, pdf_bytes: bytes, text: Optional[PdfText] 
         if c.check is not None and c.check.status in ("verified", "page_corrected"):
             c.check.value_in_quote = quote_has_value(c.quote_snippet, value)
             missing += c.check.value_in_quote is False
+        elif c.check is not None and c.check.status == "not_found" and c.page_number <= len(text.raw):
+            # Text in tables and next to equations often comes out garbled, so a right quote can be missed. A number
+            # with three or more digits is unlikely to stand on the page by chance; "2" or "60" proves nothing.
+            digits = f"{abs(value):.12e}".split("e")[0].replace(".", "").rstrip("0")
+            c.check.value_on_page = len(digits) >= 3 and quote_has_value(text.raw[c.page_number - 1], value) is True
     return CitationReport(
         pages=len(text.pages), text_layer=text.has_text, total=total, value_missing=missing, **counts
     )

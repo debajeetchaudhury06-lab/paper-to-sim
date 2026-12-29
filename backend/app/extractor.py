@@ -43,6 +43,7 @@ from .prompts import (
     confirm_prompt,
     repair_prompt,
 )
+from .provenance import set_strictness
 from .repair import MAX_EDITS, SpecError, apply_patch, error_text, find_errors
 from .schemas import CitationReport, ModelSpec, clean_paper
 from .solver import SimulationError, compile_spec, simulate
@@ -304,6 +305,7 @@ def extract_spec(
         spec.paper = paper
         clear_checks(spec)
         report = verify_citations(spec, pdf_bytes)
+        set_strictness(spec)
         return ExtractionResult(
             spec=spec,
             attempts=attempt,

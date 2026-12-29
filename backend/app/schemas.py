@@ -64,6 +64,9 @@ class CitationCheck(BaseModel):
         default=None,
         description="Does the quote contain the number it is cited for? None if there is no number to look for",
     )
+    value_on_page: Optional[bool] = Field(
+        default=None, description="Only if the quote was not found: is the number itself printed on the cited page?"
+    )
 
 
 class Citation(BaseModel):
@@ -600,9 +603,23 @@ class ValidationTarget(BaseModel):
         "that the metric is applied to. Default mean.",
     )
 
+    source: Optional[Literal["text", "table", "figure"]] = Field(
+        default=None,
+        description="Where expected_value was read: 'text' (a sentence or caption), 'table', or 'figure' if you read it "
+        "off a plot. A figure value is compared with a range and never counts as a pass.",
+    )
+    axis_range: Optional[list[float]] = Field(
+        default=None, description="source 'figure' only: [low, high] of the plot axis the value was read on"
+    )
     citation: Optional[Citation] = Field(
         default=None, description="Where the paper prints the expected value. Required when the value is from the paper."
     )
+
+    @field_validator("axis_range")
+    @classmethod
+    def _axis_range(cls, v: Optional[list[float]]) -> Optional[list[float]]:
+        # Only used for the width of a range, so a bad one is dropped rather than sent back for repair.
+        return v if v and len(v) == 2 and all(map(math.isfinite, v)) and v[0] != v[1] else None
 
     @model_validator(mode="after")
     def _at_time(self) -> "ValidationTarget":
@@ -1462,6 +1479,13 @@ class ValidationResult(BaseModel):
     event: Optional[str] = None
     mode: Optional[int] = None
     passed: Optional[bool] = None
+    level: Optional[Literal["text", "quote", "scan", "figure", "none", "unchecked"]] = Field(
+        default=None, description="Where the paper's number came from (see provenance.py). None: a model without sources"
+    )
+    level_text: str = ""
+    counted: bool = Field(default=True, description="Does this check count in the score?")
+    band: Optional[list[float]] = Field(default=None, description="Figure values: the range compared with")
+    in_band: Optional[bool] = None
 
 
 class FixedPoint(BaseModel):
@@ -1543,6 +1567,9 @@ class ThresholdResult(BaseModel):
     tolerance: Optional[float] = None
     passed: Optional[bool] = None
     note: str = ""
+    level: Optional[str] = None
+    level_text: str = ""
+    counted: bool = True
     coarse: list[list[Optional[float]]] = Field(default_factory=list, description="[parameter, measure] of the first pass")
 
 

@@ -1,6 +1,7 @@
 import type { Citation, DiagnosisState, ValidationResult } from '../types'
 import CitationBadge from './CitationBadge'
 import DiagnosisPanel from './DiagnosisPanel'
+import LevelTag from './LevelTag'
 import { fmt } from '../format'
 
 const METRIC_LABEL: Record<string, string> = {
@@ -79,6 +80,7 @@ export default function ValidationRow({ result: r, compact = false, citation, pa
         </div>
         <div className="vrow-q">{r.quantity}</div>
         {cite}
+        <LevelTag level={r.level} text={r.level_text} counted={r.counted} />
         <div className="muted small">{r.note}</div>
       </div>
     )
@@ -88,16 +90,17 @@ export default function ValidationRow({ result: r, compact = false, citation, pa
     r.error_kind === 'absolute' ? `off by ${fmt(r.error ?? 0)}` : `${pct(r.error ?? 0)} off`
   const tol = r.error_kind === 'absolute' ? fmt(r.tolerance ?? 0) : pct(r.tolerance ?? 0)
 
+  const verdict = r.band ? (r.in_band ? 'inside the range' : 'outside the range') : r.passed ? '✓ matches' : '✗ differs'
+
   return (
-    <div className={`vrow ${r.passed ? 'vrow-pass' : 'vrow-fail'}`}>
+    <div className={`vrow ${!r.counted ? 'vrow-none' : r.passed ? 'vrow-pass' : 'vrow-fail'}`}>
       <div className="vrow-head">
-        <span className="verdict">{r.passed ? '✓ matches' : '✗ differs'}</span>
-        <span className="muted small">
-          {err} · tol {tol}
-        </span>
+        <span className="verdict">{verdict}</span>
+        <span className="muted small">{r.band ? `range ${fmt(r.band[0])} to ${fmt(r.band[1])}` : `${err} · tol ${tol}`}</span>
       </div>
       <div className="vrow-q">{r.quantity}</div>
       {cite}
+      <LevelTag level={r.level} text={r.level_text} counted={r.counted} />
       <div className="vrow-nums">
         <span>
           <span className="muted small">paper </span>
@@ -124,7 +127,7 @@ export default function ValidationRow({ result: r, compact = false, citation, pa
             <div className="warning small">Loose tolerance. Reason given: {r.tolerance_reason}</div>
           )}
           {r.note && <div className="muted small">{r.note}</div>}
-          {r.passed === false && onDiagnose && <DiagnosisPanel state={diagnosis ?? null} onRun={onDiagnose} />}
+          {r.passed === false && r.counted && onDiagnose && <DiagnosisPanel state={diagnosis ?? null} onRun={onDiagnose} />}
         </>
       )}
     </div>

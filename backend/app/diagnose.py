@@ -15,6 +15,7 @@ import re
 import time
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Optional
 
 import numpy as np
@@ -162,8 +163,9 @@ def run_one(spec_json: dict, run: dict) -> dict:
     finally:
         solver.SOLVE_TIMEOUT_S = usual
     return {
-        "computed": [c.computed if c.checkable else None for c in checks],
-        "passed": [c.passed if c.checkable else None for c in checks],
+        # A check that does not count (a figure value, a number without a source) must not steer the search.
+        "computed": [c.computed if c.checkable and c.counted else None for c in checks],
+        "passed": [c.passed if c.checkable and c.counted else None for c in checks],
         "expected": [c.expected for c in checks],
         "tol": [None if c.tolerance is None else c.tolerance * (abs(c.expected) if c.error_kind == "relative" else 1.0) for c in checks],
         "tables": [c.passed for c in compare_curves(spec, r) if c.is_check and c.checkable],
@@ -215,6 +217,22 @@ def _solve(c0: np.ndarray, S: np.ndarray, expected: np.ndarray, tol: np.ndarray)
     A, b = A / scale[:, None], b / scale
     res = linprog(np.ones(2 * n), A_ub=np.hstack([A, -A]), b_ub=b, bounds=[(0, MARGIN)] * (2 * n), method="highs")
     return res.x[:n] - res.x[n:] if res.status == 0 else None
+
+
+def _fewest(c0: np.ndarray, S: np.ndarray, expected: np.ndarray, tol: np.ndarray) -> Optional[np.ndarray]:
+    """As _solve, but first with one value, then with two, then with all: one moved value is a far stronger
+    explanation than three."""
+    n = S.shape[1]
+    for size in (1, 2):
+        best = None
+        for idx in combinations(range(n), size) if size < n else ():
+            u = _solve(c0, S[:, idx], expected, tol)
+            if u is not None and (best is None or np.abs(u).sum() < np.abs(best).sum()):
+                best = np.zeros(n)
+                best[list(idx)] = u
+        if best is not None:
+            return best
+    return _solve(c0, S, expected, tol)
 
 
 def _good(r: dict, check: int, base: dict) -> tuple[bool, bool, bool]:
@@ -274,7 +292,7 @@ def search(run: Runner, knobs: list[Knob], check: int, base: dict) -> dict:
         # The response is not quite straight: correct the prediction with the true run and solve again.
         c0 = np.array([np.nan if c is None else c for c in base["computed"]], dtype=float)
         for _ in range(4):
-            u = _solve(c0[goal], S[goal], exp[goal], tol[goal])
+            u = _fewest(c0[goal], S[goal], exp[goal], tol[goal])
             if u is None:
                 break
             values = {k.name: k.at(x) for k, x in zip(knobs, u) if abs(x) > 1e-3}
@@ -333,7 +351,13 @@ def _search_test(id_: str, knobs: list[Knob], found: dict, base: dict, check: in
         for n, v in values.items()
     ])
     total = _count(r)
-    if rank == 2:
+    failed = sum(p is False for p in [*base["passed"], *base["tables"]])
+    # With as many free values as failed checks, a fit is nearly guaranteed and shows little.
+    weak = len(values) >= 2 and len(values) >= failed
+    if rank == 2 and weak:
+        text = (f"At {where}, {'this check passes' if total == 1 else 'every check passes'}. But {len(values)} values had to be shifted together to fix "
+                f"{failed} failed check{'s' if failed > 1 else ''}. With that much freedom almost anything can be made to fit, so this is weak evidence.")
+    elif rank == 2:
         all_ = {1: "this check passes", 2: "both checks pass"}.get(total, f"all {total} checks pass")
         text = f"{_join(list(values))} can explain this. At {where}, {all_}."
     elif rank == 1:
@@ -341,7 +365,7 @@ def _search_test(id_: str, knobs: list[Knob], found: dict, base: dict, check: in
                 "failed check at once, so this is at most part of the reason.")
     else:
         text = f"At {where} this check passes, but a check that passed before then fails. So this cannot be the whole reason."
-    return DiagnosisTest(status="can_explain" if rank == 2 else "partly", text=text + extra, witness=values, **out)
+    return DiagnosisTest(status="can_explain" if rank == 2 and not weak else "partly", text=text + extra, witness=values, **out)
 
 
 def _single(id_: str, r: dict, base: dict, check: int, yes: str, no: str) -> DiagnosisTest:
@@ -476,7 +500,7 @@ def diagnose(spec: ModelSpec, check: int, params: dict, initial: dict, t_end: Op
     now = got[-1]
     d.computed = None if now.get("error") else now["computed"][check]
     if base["passed"][check] is None:
-        return done("This check cannot be measured at the paper's values.")
+        return done("This check cannot be measured at the paper's values, or it does not count, so there is nothing to explain.")
     if moved and base["passed"][check]:
         text = f"You changed {_join(moved)}. At the paper's own values the result is {_n(base['computed'][check])} and the check passes."
         d.tests.append(DiagnosisTest(id="sliders", title=TITLES["sliders"], status="can_explain", text=text, runs=len(jobs)))
@@ -507,7 +531,7 @@ def diagnose(spec: ModelSpec, check: int, params: dict, initial: dict, t_end: Op
         return done(f"Possible reason: {_join(yes)}. This is not proof, so the check stays failed.")
     open_ = [t for t in d.tests if t.status == "not_tested"]
     if any(t.status == "partly" for t in d.tests):
-        return done("Only a partial reason was found. The check stays failed.")
+        return done("Only a partial or weak reason was found. The check stays failed.")
     return done(
         "None of the tested reasons explains it. The model may have been read wrongly, or the paper's number may come from something it "
         "does not say." + (f" {len(open_)} of {len(d.tests)} tests could not be done." if open_ else "")

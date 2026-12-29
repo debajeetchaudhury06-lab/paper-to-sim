@@ -208,7 +208,11 @@ def find_threshold(spec: ModelSpec, tc: ThresholdCheck, params: Optional[dict] =
         if a is not None and b is not None and _crosses(a, b, tc.direction):
             bracket = [xs[i], xs[i + 1], a, b]
             break
+    from .provenance import COUNTED, level_of
+
+    level, level_text = level_of(spec, tc)
     base = {"quantity": tc.quantity, "parameter": tc.parameter, "expected": tc.expected_value,
+            "level": level, "level_text": level_text, "counted": level in COUNTED,
             "coarse": [[x, (None if v is None else v + tc.crosses)] for x, v in zip(xs, fs)]}
     if bracket is None:
         note = f"the measure never crosses {tc.crosses:g} in [{lo:g}, {hi:g}]"
