@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import { plotSeries } from '../lib/series'
 import AnalysisPanel from './AnalysisPanel'
 import CobwebPlot from './CobwebPlot'
 import { EnergyPlot, PoincarePlot } from './HamiltonianPlots'
@@ -23,8 +24,9 @@ interface Props {
 type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper' | 'sweep'
 
 export default function PlotArea({ spec, result, theme, simulating, status, simError, params, initial, tEnd }: Props) {
-  const names = spec.state_variables.map((s) => s.name)
-  const hasPhase = names.length >= 2
+  const names = plotSeries(spec).map((s) => s.name)
+  const isNet = spec.kind === 'network'
+  const hasPhase = names.length >= 2 && !isNet
   const [tab, setTab] = useState<Tab>('time')
   const [separate, setSeparate] = useState(false)
   const [logY, setLogY] = useState(false)
@@ -53,7 +55,7 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
     setPx(names[0])
     setPy(names[1] ?? names[0])
     setPz(names[2] ?? '')
-    setTab((t) => ((t === 'phase' && !hasPhase) || t === 'paper' || t === 'cobweb' || t === 'poincare' || t === 'energy' ? 'time' : t))
+    setTab((t) => ((t === 'phase' && !hasPhase) || (t === 'analysis' && isNet) || t === 'paper' || t === 'cobweb' || t === 'poincare' || t === 'energy' ? 'time' : t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.title])
 
@@ -84,7 +86,7 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
       <div className="tabbar">
         <div className="tabs" role="tablist">
           <button role="tab" className={tab === 'time' ? 'tab active' : 'tab'} onClick={() => setTab('time')}>
-            {isMap ? 'Iterates' : 'Time series'}
+            {isMap ? 'Iterates' : isNet ? 'Observables' : 'Time series'}
           </button>
           {hasCobweb && (
             <button role="tab" className={tab === 'cobweb' ? 'tab active' : 'tab'} onClick={() => setTab('cobweb')}>
@@ -111,10 +113,12 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
               vs Paper
             </button>
           )}
-          <button role="tab" className={tab === 'analysis' ? 'tab active' : 'tab'} onClick={() => setTab('analysis')}>
-            Stability
-            {fpCount > 0 && <span className="tab-count">{fpCount}</span>}
-          </button>
+          {!isNet && (
+            <button role="tab" className={tab === 'analysis' ? 'tab active' : 'tab'} onClick={() => setTab('analysis')}>
+              Stability
+              {fpCount > 0 && <span className="tab-count">{fpCount}</span>}
+            </button>
+          )}
           {spec.parameters.length > 0 && (
             <button role="tab" className={tab === 'sweep' ? 'tab active' : 'tab'} onClick={() => setTab('sweep')}>
               Sweep

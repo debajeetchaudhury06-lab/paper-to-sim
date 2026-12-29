@@ -1,4 +1,5 @@
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import { plotSeries } from '../lib/series'
 import { plotBase, withAlpha, withUnits } from '../lib/plotLayout'
 import Plot from './Plot'
 
@@ -13,8 +14,9 @@ interface Props {
 export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: Props) {
   const base = plotBase(theme)
   const colors = base.colors
-  const names = spec.state_variables.map((s) => s.name)
-  const unitsOf = (n: string) => spec.state_variables.find((s) => s.name === n)?.units ?? ''
+  const series = plotSeries(spec)
+  const names = series.map((s) => s.name)
+  const unitsOf = (n: string) => series.find((s) => s.name === n)?.units ?? ''
   const yType = logY ? 'log' : 'linear'
   const n = names.length
   // A map's iterates are separate points; a line between them would suggest values that never occur.

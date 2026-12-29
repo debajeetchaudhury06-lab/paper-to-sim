@@ -1,0 +1,126 @@
+{
+  "title": "Spring chain: 16 masses between two walls (built-in example, checked against the exact normal mode)",
+  "extractable": true,
+  "kind": "network",
+  "time_units": "s",
+  "network": {
+    "size": 16,
+    "index": "i",
+    "boundary": "fixed",
+    "couplings": [],
+    "node_parameters": [],
+    "fields": [
+      {
+        "name": "x",
+        "description": "Displacement of mass i from rest",
+        "units": "m",
+        "initial": {
+          "expr": "a*sin(pi*q*i/(N+1))"
+        }
+      },
+      {
+        "name": "v",
+        "description": "Velocity of mass i",
+        "units": "m/s",
+        "initial": {
+          "expr": "0"
+        }
+      }
+    ],
+    "equations": [
+      {
+        "state": "x",
+        "rhs": "v[i]"
+      },
+      {
+        "state": "v",
+        "rhs": "k/m*(x[i+1] - 2*x[i] + x[i-1])"
+      }
+    ],
+    "observables": [
+      {
+        "name": "x1",
+        "description": "Displacement of the first mass",
+        "units": "m",
+        "expression": "x[1]"
+      },
+      {
+        "name": "E",
+        "description": "Total energy; the last term is the spring to the left wall",
+        "units": "J",
+        "expression": "sum(i, 0.5*m*v[i]^2 + 0.5*k*(x[i+1] - x[i])^2) + 0.5*k*x[1]^2"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "k",
+      "description": "Spring constant",
+      "units": "N/m",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10
+    },
+    {
+      "name": "m",
+      "description": "Mass",
+      "units": "kg",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10
+    },
+    {
+      "name": "q",
+      "description": "Mode number of the starting shape",
+      "units": "dimensionless",
+      "default": 3,
+      "min": 1,
+      "max": 16
+    },
+    {
+      "name": "a",
+      "description": "Starting amplitude",
+      "units": "m",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 2
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 100,
+    "n_points": 2000
+  },
+  "assumptions": [],
+  "validation_targets": [
+    {
+      "quantity": "Period of mode 3",
+      "expected_value": 11.4798,
+      "units": "s",
+      "location_in_paper": "w_q = 2 sqrt(k/m) sin(pi q / (2(N+1))), the textbook result for fixed ends",
+      "expression": "x1",
+      "metric": "period",
+      "printed_value": "11.4798"
+    },
+    {
+      "quantity": "Amplitude of the first mass in mode 3",
+      "expected_value": 0.5264,
+      "units": "m",
+      "location_in_paper": "a sin(pi q/(N+1)), the mode shape at i = 1",
+      "expression": "x1",
+      "metric": "amplitude",
+      "printed_value": "0.5264"
+    }
+  ],
+  "conserved": [
+    {
+      "label": "Total energy",
+      "expression": "E",
+      "tolerance": 1e-05
+    }
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written, not extracted from a paper. Whole-number q is a pure mode: every mass moves with one frequency. Set q between two whole numbers and the motion becomes a mix."
+  }
+}

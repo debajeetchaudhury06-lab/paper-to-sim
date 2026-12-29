@@ -125,6 +125,10 @@ def simulate(
 
         return simulate_pde(spec, params=params, t_end=t_end, n_points=n_points)  # type: ignore[return-value]
 
+    if spec.kind == "network":
+        from .network_solver import simulate_network
+
+        return simulate_network(spec, params, initial, t_end, n_points)  # type: ignore[return-value]
     if spec.kind == "map":
         return _simulate_map(spec, params, initial, t_end)
     if spec.kind == "hamiltonian":

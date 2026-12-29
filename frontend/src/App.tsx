@@ -56,6 +56,7 @@ function normalizeSpec(raw: RawSpec): ModelSpec {
     noise: s.noise ?? [],
     ensemble: s.ensemble ?? null,
     eigen: s.eigen ?? null,
+    network: s.network ?? null,
     assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
     reference_curves: s.reference_curves ?? [],
     conserved: s.conserved ?? [],

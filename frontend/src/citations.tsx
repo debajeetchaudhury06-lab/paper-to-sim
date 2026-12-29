@@ -37,6 +37,9 @@ export function hasCitations(spec: ModelSpec): boolean {
     spec.threshold_checks,
     spec.reference_curves,
     spec.pde?.fields ?? [],
+    spec.network?.fields ?? [],
+    spec.network?.node_parameters ?? [],
+    spec.network?.couplings ?? [],
   ]
   return lists.some((l) => l.some((x) => x.citation))
 }

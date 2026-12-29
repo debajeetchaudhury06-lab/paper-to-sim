@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { BoundaryCondition, ModelSpec, PDEField, Parameter, ValidationMetric, ValidationTarget } from '../types'
+import type { BoundaryCondition, ModelSpec, NetworkSpec, PDEField, Parameter, ValidationMetric, ValidationTarget } from '../types'
 import { EVENT_METRICS, VALIDATION_METRICS } from '../types'
 import { revertEdit, showValue, specEdits } from '../lib/specDiff'
 import NumberField from './NumberField'
@@ -78,6 +78,7 @@ export default function SpecEditor({ spec, edited, original, onChange, onRevert,
   }
 
   const isPde = spec.kind === 'pde1d' && spec.pde !== null
+  const setNetwork = (patch: Partial<NetworkSpec>) => spec.network && onChange({ ...spec, network: { ...spec.network, ...patch } })
   const setPdeEquation = (field: string, rhs: string) => {
     if (!rhs || !spec.pde) return
     onChange({ ...spec, pde: { ...spec.pde, equations: spec.pde.equations.map((e) => (e.field === field ? { ...e, rhs } : e)) } })
@@ -104,7 +105,8 @@ export default function SpecEditor({ spec, edited, original, onChange, onRevert,
       ? m !== 'equilibrium_value' && m !== 'lyapunov' && m !== 'orbit_period'
       : m !== 'front_speed' &&
         (spec.kind === 'map' || m !== 'orbit_period') &&
-        (spec.kind === 'dde' || spec.kind === 'sde' ? m !== 'lyapunov' : true) &&
+        (spec.kind !== 'network' || m !== 'equilibrium_value') &&
+        (spec.kind === 'dde' || spec.kind === 'sde' || spec.kind === 'network' ? m !== 'lyapunov' : true) &&
         (spec.events.length > 0 ? m !== 'lyapunov' : !EVENT_METRICS.has(m)),
   )
 
@@ -231,6 +233,50 @@ export default function SpecEditor({ spec, edited, original, onChange, onRevert,
           <p className="muted small">
             Terms on the left (A) and right (B) of A y = {spec.eigen.eigenvalue_name} B y. Boundary conditions and the
             domain can be changed in the spec JSON.
+          </p>
+        </>
+      ) : spec.kind === 'network' && spec.network ? (
+        <>
+          <h3>Equations for node {spec.network.index}</h3>
+          {spec.network.equations.map((e) => (
+            <label key={e.state} className="edit-row">
+              <span className="mono edit-label">
+                d{e.state}[{spec.network!.index}]/d{spec.independent_var} =
+              </span>
+              <TextField
+                value={e.rhs}
+                onCommit={(v) =>
+                  v &&
+                  setNetwork({ equations: spec.network!.equations.map((x) => (x.state === e.state ? { ...x, rhs: v } : x)) })
+                }
+              />
+            </label>
+          ))}
+          <h3>Observables</h3>
+          {spec.network.observables.map((o) => (
+            <label key={o.name} className="edit-row">
+              <span className="mono edit-label">{o.name} =</span>
+              <TextField
+                value={o.expression}
+                onCommit={(v) =>
+                  v &&
+                  setNetwork({ observables: spec.network!.observables.map((x) => (x.name === o.name ? { ...x, expression: v } : x)) })
+                }
+              />
+            </label>
+          ))}
+          <div className="edit-row">
+            <span className="small muted edit-label">nodes ({spec.network.size_name})</span>
+            <NumberField
+              value={spec.network.size}
+              min={2}
+              onChange={(v) => v >= 2 && v <= 1000 && setNetwork({ size: Math.round(v) })}
+            />
+          </div>
+          <p className="muted small">
+            Write <span className="mono">x[i]</span>, <span className="mono">x[i+1]</span> and{' '}
+            <span className="mono">sum(j, A[i,j]*(...))</span>. Node values and couplings can be changed in the spec JSON.
+            Lists, matrices and lattices are tied to the number of nodes.
           </p>
         </>
       ) : spec.kind === 'hamiltonian' && spec.hamiltonian ? (

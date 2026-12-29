@@ -179,7 +179,8 @@ export interface ModelSpec {
   title: string
   extractable: boolean
   not_extractable_reason: string | null
-  kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian' | 'dde' | 'sde' | 'eigen'
+  kind: 'ode' | 'pde1d' | 'map' | 'hamiltonian' | 'dde' | 'sde' | 'eigen' | 'network'
+  network: NetworkSpec | null
   eigen: EigenSpec | null
   history: { state: string; rhs: string }[]
   noise: { state: string; rhs: string }[]
@@ -201,6 +202,49 @@ export interface ModelSpec {
   conserved: ConservedQuantity[]
   nonnegative: string[]
   confidence: Confidence
+}
+
+/** One number per node: exactly one of the three is set. */
+export interface NodeValues {
+  values?: number[] | null
+  expr?: string | null
+  dist?: { type: 'normal' | 'lorentzian' | 'uniform'; a: string; b: string; sampling?: string; seed?: number } | null
+}
+
+export interface NetworkCoupling {
+  name: string
+  topology: 'all_to_all' | 'ring' | 'chain' | 'lattice2d' | 'matrix' | 'edges'
+  neighbors: number
+  rows?: number | null
+  cols?: number | null
+  periodic: boolean
+  matrix?: number[][] | null
+  edges?: number[][] | null
+  directed: boolean
+  normalize: 'none' | 'size' | 'degree'
+  units: string
+  citation?: Citation | null
+}
+
+/** N identical coupled units: one equation per field, written for node `index`. */
+export interface NetworkSpec {
+  size: number
+  size_name: string
+  index: string
+  boundary: 'periodic' | 'fixed' | 'free'
+  fields: { name: string; description: string; units: string; initial: NodeValues; citation?: Citation | null }[]
+  node_parameters: { name: string; description: string; units: string; value: NodeValues; citation?: Citation | null }[]
+  couplings: NetworkCoupling[]
+  equations: Equation[]
+  observables: { name: string; description: string; units: string; expression: string }[]
+}
+
+/** Per-node results; `t` is a thinned copy of the run's times. */
+export interface NetworkOutput {
+  size: number
+  t: number[]
+  fields: Record<string, number[][]>
+  node_parameters: Record<string, number[]>
 }
 
 export interface EigenSpec {
@@ -363,6 +407,7 @@ export interface SimulateResponse {
   samples: Record<string, number[][]>
   paths: number
   eigen: EigenOutput | null
+  network?: NetworkOutput | null
   units?: UnitReport | null
 }
 

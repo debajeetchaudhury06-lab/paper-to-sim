@@ -1,0 +1,109 @@
+{
+  "title": "Kuramoto model: 200 coupled oscillators (built-in example, checked against the exact order parameter)",
+  "extractable": true,
+  "kind": "network",
+  "time_units": "s",
+  "network": {
+    "size": 200,
+    "index": "i",
+    "fields": [
+      {
+        "name": "theta",
+        "description": "Phase of oscillator i",
+        "units": "rad",
+        "initial": {
+          "dist": {
+            "type": "uniform",
+            "a": "0",
+            "b": "2*pi",
+            "seed": 3
+          }
+        }
+      }
+    ],
+    "node_parameters": [
+      {
+        "name": "omega",
+        "description": "Natural frequency, Lorentzian with half-width gamma",
+        "units": "rad/s",
+        "value": {
+          "dist": {
+            "type": "lorentzian",
+            "a": "0",
+            "b": "gamma"
+          }
+        }
+      }
+    ],
+    "couplings": [],
+    "equations": [
+      {
+        "state": "theta",
+        "rhs": "omega[i] + K/N*sum(j, sin(theta[j] - theta[i]))"
+      }
+    ],
+    "observables": [
+      {
+        "name": "r",
+        "description": "Order parameter: 0 = incoherent, 1 = in step",
+        "units": "dimensionless",
+        "expression": "sqrt(mean(i, cos(theta[i]))^2 + mean(i, sin(theta[i]))^2)"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "K",
+      "description": "Coupling strength",
+      "units": "1/s",
+      "default": 2.0,
+      "min": 0,
+      "max": 6
+    },
+    {
+      "name": "gamma",
+      "description": "Half-width of the frequency distribution",
+      "units": "1/s",
+      "default": 0.5,
+      "min": 0.05,
+      "max": 2
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 60,
+    "n_points": 1200
+  },
+  "assumptions": [
+    {
+      "target": "N",
+      "value": "200 oscillators",
+      "reason": "The exact result is for infinitely many; 200 keeps the sliders fast and r within about 0.01"
+    },
+    {
+      "target": "omega",
+      "value": "200 evenly spaced quantiles of the Lorentzian, shuffled with seed 0",
+      "reason": "Less scatter between runs than independent random draws"
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Order parameter r at K = 2 Kc",
+      "expected_value": 0.7071,
+      "units": "dimensionless",
+      "location_in_paper": "r = sqrt(1 - Kc/K) with Kc = 2 gamma, the exact infinite-N result for Lorentzian frequencies (Kuramoto 1975)",
+      "expression": "r",
+      "metric": "time_average",
+      "t_window": [
+        30,
+        60
+      ],
+      "tolerance": 0.02,
+      "tolerance_reason": "finite N: r fluctuates by about 1/sqrt(N) or less"
+    }
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written, not extracted from a paper. Lower K below Kc = 2 gamma = 1 and r drops towards 0. With 200 oscillators the transition is smeared, so r stays near 0.1 instead of reaching 0."
+  }
+}

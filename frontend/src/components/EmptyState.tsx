@@ -52,6 +52,14 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
     ],
   },
   {
+    label: 'Networks',
+    items: [
+      { id: 'kuramoto', name: 'Kuramoto oscillators', blurb: '200 oscillators fall into step above K = 2γ' },
+      { id: 'spring_chain', name: 'Spring chain', blurb: '16 masses between walls, exact normal mode' },
+      { id: 'fput', name: 'Fermi-Pasta-Ulam-Tsingou', blurb: '1955 recurrence, and the time-step error in it' },
+    ],
+  },
+  {
     label: '1D PDEs',
     items: [
       { id: 'heat_equation', name: 'Heat equation', blurb: 'Diffusion in a rod, checked against the exact solution' },
@@ -73,7 +81,7 @@ export default function EmptyState({ onExample, onUpload }: Props) {
     <div className="empty">
       <h1>Turn a physics paper into a simulation you can explore</h1>
       <p className="muted">
-        Upload a paper whose core model is a system of ODEs (with delays, noise or events), a Hamiltonian, a 1D PDE, a discrete map or a 1D eigenvalue problem. Claude extracts the model, the app solves it, and every run
+        Upload a paper whose core model is a system of ODEs (with delays, noise or events), a Hamiltonian, a network of coupled units, a 1D PDE, a discrete map or a 1D eigenvalue problem. Claude extracts the model, the app solves it, and every run
         is checked against numbers printed in the paper.
       </p>
       <button className="primary big" onClick={onUpload}>

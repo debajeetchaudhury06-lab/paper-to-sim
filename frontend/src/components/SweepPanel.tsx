@@ -1,3 +1,4 @@
+import { plotSeries } from '../lib/series'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { streamSweep } from '../api'
 import { plotBase } from '../lib/plotLayout'
@@ -43,7 +44,8 @@ const METRIC_NAMES: Partial<Record<ValidationMetric, string>> = {
  */
 export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props) {
   const isPde = spec.kind === 'pde1d'
-  const names = spec.state_variables.map((s) => s.name)
+  const isNet = spec.kind === 'network'
+  const names = plotSeries(spec).map((s) => s.name)
   const firstTarget = spec.validation_targets.find((t) => t.metric && t.metric !== 'equilibrium_value')
 
   const [param, setParam] = useState(spec.parameters[0]?.name ?? '')
@@ -53,7 +55,7 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
   const [n, setN] = useState(100)
   const isEigen = spec.kind === 'eigen'
   const [mode, setMode] = useState<Mode>(
-    isPde || isEigen || spec.events.length > 0 || spec.kind === 'sde' ? 'measure' : 'bifurcation',
+    isPde || isEigen || spec.events.length > 0 || spec.kind === 'sde' || isNet ? 'measure' : 'bifurcation',
   )
   const [eigMode, setEigMode] = useState(1)
   const [variable, setVariable] = useState(names[0] ?? '')
@@ -101,7 +103,7 @@ export default function SweepPanel({ spec, theme, params, initial, tEnd }: Props
     if (EVENT_METRICS.has(m)) return spec.events.length > 0
     if (m === 'orbit_period') return spec.kind === 'map'
     if (m === 'front_speed') return isPde
-    if (m === 'lyapunov') return !isPde && spec.events.length === 0 && spec.kind !== 'dde' && spec.kind !== 'sde'
+    if (m === 'lyapunov') return !isPde && spec.events.length === 0 && spec.kind !== 'dde' && spec.kind !== 'sde' && !isNet
     return true
   })
   const isEventMetric = EVENT_METRICS.has(metric)

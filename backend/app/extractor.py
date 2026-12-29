@@ -129,7 +129,7 @@ def _check_spec(raw: dict[str, Any]) -> ModelSpec:
                 from .pde import _compile as compile_pde
 
                 compile_pde(spec)
-            elif spec.kind == "eigen":
+            elif spec.kind in ("eigen", "network"):
                 pass  # coefficients were parsed by the schema; the solve below exercises the rest
             else:
                 compile_spec(spec)

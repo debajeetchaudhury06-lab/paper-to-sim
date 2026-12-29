@@ -7,6 +7,7 @@ Anything that passes validation here is safe to hand to the parser.
 from __future__ import annotations
 
 import keyword
+import math
 import re
 from enum import Enum
 from typing import Any, Literal, Optional
@@ -175,6 +176,161 @@ class Equation(BaseModel):
         if len(v) > 2000:
             raise ValueError("equation rhs is too long (max 2000 chars)")
         return v
+
+
+# ---- networks: many identical units, coupled (v3.9) ----------------------------------
+
+MAX_NODES = 1000
+MAX_NET_STATES = 2000  # nodes x fields
+MAX_MATRIX_NODES = 64  # a matrix written out in the spec
+MAX_EDGES = 5000
+
+
+class Distribution(BaseModel):
+    """Values drawn from a distribution the paper names."""
+
+    model_config = {"extra": "forbid"}
+    type: Literal["normal", "lorentzian", "uniform"]
+    a: str = Field(description="Mean (normal), centre (lorentzian) or lower end (uniform); parameters allowed")
+    b: str = Field(description="Standard deviation, half-width gamma, or upper end; parameters allowed")
+    sampling: Literal["quantile", "random"] = Field(
+        default="quantile",
+        description="'quantile' takes N evenly spaced quantiles in shuffled order (least finite-N scatter); 'random' "
+        "draws independent values",
+    )
+    seed: int = Field(default=0, ge=0, description="Fixes the draw or the shuffle, so runs repeat exactly")
+
+
+class NodeValues(BaseModel):
+    """One number per node, given in exactly one of three ways."""
+
+    model_config = {"extra": "forbid"}
+    values: Optional[list[float]] = Field(default=None, max_length=MAX_NODES, description="Exactly N numbers")
+    expr: Optional[str] = Field(
+        default=None, max_length=500, description="Formula in the node index (1..N), N and parameters, e.g. '2*pi*i/N'"
+    )
+    dist: Optional[Distribution] = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "NodeValues":
+        if sum(v is not None for v in (self.values, self.expr, self.dist)) != 1:
+            raise ValueError("give exactly one of values, expr or dist")
+        return self
+
+
+class NodeField(BaseModel):
+    """A quantity every node has and the equations evolve, e.g. the phase theta."""
+
+    name: str
+    description: str = ""
+    units: str = ""
+    initial: NodeValues
+    citation: Optional[Citation] = None
+    _name = field_validator("name")(classmethod(lambda cls, v: _check_identifier(v)))
+
+
+class NodeParameter(BaseModel):
+    """A constant that differs between nodes, e.g. the natural frequency omega."""
+
+    name: str
+    description: str = ""
+    units: str = ""
+    value: NodeValues
+    citation: Optional[Citation] = None
+    _name = field_validator("name")(classmethod(lambda cls, v: _check_identifier(v)))
+
+
+class CouplingSpec(BaseModel):
+    """The matrix A in sum(j, A[i,j]*...). A[i,j] is the effect of node j on node i."""
+
+    model_config = {"extra": "forbid"}
+    name: str = "A"
+    topology: Literal["all_to_all", "ring", "chain", "lattice2d", "matrix", "edges"] = Field(
+        description="all_to_all: every pair i != j. ring / chain: the nearest `neighbors` on each side, with / without "
+        "wrap-around. lattice2d: 4 nearest neighbours on rows x cols, node = (row-1)*cols + col. matrix: written out "
+        "row by row. edges: a list of links."
+    )
+    neighbors: int = Field(default=1, ge=1, description="ring, chain: neighbours on each side")
+    rows: Optional[int] = Field(default=None, ge=1)
+    cols: Optional[int] = Field(default=None, ge=1)
+    periodic: bool = Field(default=False, description="lattice2d: wrap both directions")
+    matrix: Optional[list[list[float]]] = Field(default=None, max_length=MAX_MATRIX_NODES)
+    edges: Optional[list[list[float]]] = Field(
+        default=None, max_length=MAX_EDGES, description="Each [i, j, weight], nodes from 1: j acts on i"
+    )
+    directed: bool = Field(default=False, description="edges: false also adds j <- i with the same weight")
+    normalize: Literal["none", "size", "degree"] = Field(
+        default="none",
+        description="size: divide by N. degree: divide row i by its summed |weight|. Leave 'none' if the equation "
+        "already has the 1/N.",
+    )
+    units: str = Field(default="dimensionless", description="Units of the weights A[i,j]")
+    citation: Optional[Citation] = None
+    _name = field_validator("name")(classmethod(lambda cls, v: _check_identifier(v)))
+
+    def check(self, size: int) -> None:
+        t, me = self.topology, f"coupling '{self.name}'"
+        for key, owner in (("matrix", "matrix"), ("edges", "edges"), ("rows", "lattice2d"), ("cols", "lattice2d")):
+            if (getattr(self, key) is not None) != (t == owner):
+                raise ValueError(f"{me}: {key} is {'required' if t == owner else 'not used'} for topology '{t}'")
+        if t in ("ring", "chain"):
+            top = (size - 1) // 2 if t == "ring" else size - 1
+            if self.neighbors > top:
+                raise ValueError(f"{me}: a {t} of {size} nodes allows at most {top} neighbours per side")
+        if t == "lattice2d":
+            if self.rows * self.cols != size:
+                raise ValueError(f"{me}: rows x cols = {self.rows * self.cols}, but size is {size}")
+            if self.periodic and min(self.rows, self.cols) < 3:
+                raise ValueError(f"{me}: a periodic lattice needs at least 3 rows and 3 columns")
+        if t == "matrix":
+            if len(self.matrix) != size or any(len(r) != size for r in self.matrix):
+                raise ValueError(f"{me}: matrix must be {size} x {size}")
+            if not all(math.isfinite(v) for r in self.matrix for v in r):
+                raise ValueError(f"{me}: matrix entries must be finite")
+        if t == "edges":
+            seen = set()
+            for e in self.edges:
+                if len(e) != 3 or e[0] != int(e[0]) or e[1] != int(e[1]):
+                    raise ValueError(f"{me}: each edge is [i, j, weight] with whole numbers i and j, got {e}")
+                i, j, w = int(e[0]), int(e[1]), e[2]
+                if not (1 <= i <= size and 1 <= j <= size):
+                    raise ValueError(f"{me}: edge [{i}, {j}] is outside nodes 1..{size}")
+                if not math.isfinite(w):
+                    raise ValueError(f"{me}: edge [{i}, {j}] has a weight that is not finite")
+                key = (i, j) if self.directed else (min(i, j), max(i, j))
+                if key in seen:
+                    raise ValueError(f"{me}: edge [{i}, {j}] is listed twice")
+                seen.add(key)
+
+
+class Observable(BaseModel):
+    """One number computed from all nodes, e.g. the order parameter r. Checks and plots use these."""
+
+    name: str
+    description: str = ""
+    units: str = ""
+    expression: str = Field(
+        max_length=2000, description="No free index: use sum(i, ...), mean(i, ...) or one node such as x[1]"
+    )
+    _name = field_validator("name")(classmethod(lambda cls, v: _check_identifier(v)))
+
+
+class NetworkSpec(BaseModel):
+    """N copies of the same equations, coupled. One equation per field, written for node `index`."""
+
+    size: int = Field(ge=2, le=MAX_NODES, description="Number of nodes N")
+    size_name: str = Field(default="N", description="Name of the node count in expressions")
+    index: str = Field(default="i", description="The node index in the equations, counted from 1")
+    boundary: Literal["periodic", "fixed", "free"] = Field(
+        default="periodic",
+        description="What x[i+1] or x[i-1] means past the ends: periodic wraps, fixed reads 0 (a wall), free repeats "
+        "the end node. Does not affect couplings A[i,j].",
+    )
+    fields: list[NodeField] = Field(min_length=1, max_length=4)
+    node_parameters: list[NodeParameter] = Field(default_factory=list, max_length=8)
+    couplings: list[CouplingSpec] = Field(default_factory=list, max_length=3)
+    equations: list[Equation] = Field(description="One per field: d(field[i])/dt, e.g. state 'theta'")
+    observables: list[Observable] = Field(min_length=1, max_length=6)
 
 
 class TimeSpan(BaseModel):
@@ -674,7 +830,7 @@ class ModelSpec(BaseModel):
     title: str
     extractable: bool = True
     not_extractable_reason: Optional[str] = None
-    kind: Literal["ode", "pde1d", "map", "hamiltonian", "dde", "sde", "eigen"] = Field(
+    kind: Literal["ode", "pde1d", "map", "hamiltonian", "dde", "sde", "eigen", "network"] = Field(
         default="ode",
         description="'ode' for a system of ODEs (use state_variables + equations), 'pde1d' for PDEs in one space "
         "dimension plus time (use pde; leave state_variables and equations empty), 'map' for a discrete map "
@@ -683,7 +839,8 @@ class ModelSpec(BaseModel):
         "Hamiltonian (fill hamiltonian and state_variables with every q and p; leave equations empty, they are "
         "derived from H), 'dde' for delay differential equations (equations may use lag(state, delay); give "
         "history), 'sde' for stochastic differential equations (equations are the drift; give noise and ensemble), "
-        "'eigen' for a linear eigenvalue problem in x (fill eigen)",
+        "'eigen' for a linear eigenvalue problem in x (fill eigen), 'network' for N identical coupled units written "
+        "with an index and sums (fill network; leave state_variables and equations empty)",
     )
     history: list[StateExpr] = Field(
         default_factory=list,
@@ -708,6 +865,11 @@ class ModelSpec(BaseModel):
         default=None,
         description="kind 'eigen': a linear eigenproblem (energy levels, vibration modes, buckling loads). Leave "
         "state_variables and equations empty.",
+    )
+    network: Optional[NetworkSpec] = Field(
+        default=None,
+        description="kind 'network': oscillator networks, spring chains and lattice ODEs, with one indexed equation "
+        "per field and sums over nodes.",
     )
     independent_var: str = "t"
     time_units: Optional[str] = Field(
@@ -783,6 +945,10 @@ class ModelSpec(BaseModel):
             return self._check_eigen()  # no time: an eigenproblem in x
         if self.time_span is None:
             raise ValueError("model has no time_span")
+        if self.kind == "network":
+            return self._check_network()
+        if self.network is not None:
+            raise ValueError("network is only for kind 'network'")
         known = {s_.name for s_ in self.state_variables} | ({f.name for f in self.pde.fields} if self.pde else set())
         unknown_nn = set(self.nonnegative) - known
         if unknown_nn:
@@ -984,6 +1150,48 @@ class ModelSpec(BaseModel):
                         "evaluate; write H with smooth functions only"
                     )
         self.equations = [Equation(state=n, rhs=rhs[n]) for n in names]
+
+    def _check_network(self) -> "ModelSpec":
+        from .network_solver import check_network  # parses every expression and builds the arrays once
+        from .parser import ParseError
+
+        g = self.network
+        if g is None:
+            raise ValueError("kind is 'network' but network is missing")
+        extra = [k for k in ("state_variables", "equations", "events", "history", "noise", "ensemble", "pde", "eigen",
+                             "hamiltonian", "nonnegative", "reference_curves") if getattr(self, k)]
+        if extra:
+            raise ValueError(f"a network model does not use {extra}; put the model in network")
+        names = [self.independent_var, g.index, g.size_name, *(p.name for p in self.parameters)]
+        for group in (g.fields, g.node_parameters, g.couplings, g.observables):
+            names += [x.name for x in group]
+        dupes = sorted({n for n in names if names.count(n) > 1})
+        if dupes:
+            raise ValueError(f"names used twice in the network: {dupes}")
+        for n in (g.index, g.size_name):
+            _check_identifier(n)
+        clash = sorted(set(names) & {"sum", "mean", "lag"})
+        if clash:
+            raise ValueError(f"reserved in network models: {clash}")
+        if g.size * len(g.fields) > MAX_NET_STATES:
+            raise ValueError(f"nodes x fields = {g.size * len(g.fields)}, the limit is {MAX_NET_STATES}")
+        eqs, want = [e.state for e in g.equations], [f.name for f in g.fields]
+        if sorted(eqs) != sorted(want):
+            raise ValueError(f"need exactly one equation per field: fields {want}, equations for {eqs}")
+        for c in g.couplings:
+            c.check(g.size)
+        for item, v in [(f.name, f.initial) for f in g.fields] + [(p.name, p.value) for p in g.node_parameters]:
+            if v.values is not None and len(v.values) != g.size:
+                raise ValueError(f"'{item}' has {len(v.values)} values, but size is {g.size}")
+        for vt in self._all_targets():
+            if vt.metric in (ValidationMetric.equilibrium_value, ValidationMetric.lyapunov,
+                             ValidationMetric.orbit_period, ValidationMetric.front_speed) or vt.at_x is not None:
+                raise ValueError(f"check '{vt.quantity}': this metric is not available for network models")
+        try:
+            check_network(self)
+        except ParseError as exc:
+            raise ValueError(str(exc)) from None
+        return self
 
     def _check_eigen(self) -> "ModelSpec":
         from .parser import ParseError, make_symbols, parse_equation
@@ -1277,6 +1485,15 @@ class RescaleResponse(BaseModel):
     skipped: list[str] = Field(default_factory=list, description="Parameters left out (units unknown)")
 
 
+class NetworkOutput(BaseModel):
+    """Per-node results of a network model. `t` is a thinned copy of the run's times."""
+
+    size: int
+    t: list[float]
+    fields: dict[str, list[list[float]]] = Field(description="Field -> one row per time, one column per node")
+    node_parameters: dict[str, list[float]] = Field(default_factory=dict, description="Name -> value per node")
+
+
 class SimulateResponse(BaseModel):
     success: bool
     message: str
@@ -1304,6 +1521,7 @@ class SimulateResponse(BaseModel):
     )
     paths: int = 0
     eigen: Optional[EigenOutput] = None
+    network: Optional[NetworkOutput] = None
     derived_equations: list[Equation] = Field(
         default_factory=list, description="Hamiltonian models: the equations of motion the app derived from H"
     )

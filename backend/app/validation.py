@@ -54,7 +54,8 @@ def _evaluate_expression(
     ens = getattr(result, "ensemble", None) or {}
     if ens:
         return _ensemble_statistic(spec, result, expression, statistic or "mean")
-    state_names = [s.name for s in spec.state_variables]
+    # Network models: the observables play the role of the states.
+    state_names = list(result.states) if spec.kind == "network" else [s.name for s in spec.state_variables]
     param_names = [p.name for p in spec.parameters]
     tvar = spec.independent_var
     symbols = make_symbols([tvar, *state_names, *param_names])

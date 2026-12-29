@@ -139,8 +139,19 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         events={k: v[:MAX_EVENT_TIMES] for k, v in getattr(result, "events", {}).items()},
         **_ensemble_summary(result),
         eigen=_eigen_output(result) if spec.kind == "eigen" else None,
+        network=_network_output(result) if spec.kind == "network" else None,
         units=units,
     )
+
+
+def _network_output(result) -> dict:
+    """Per-node values, rounded to 6 significant digits: enough for a plot, half the bytes."""
+    return {
+        "size": next(iter(result.nodes.values())).shape[1],
+        "t": result.t_nodes.tolist(),
+        "fields": {k: [[float(f"{x:.6g}") for x in row] for row in v.tolist()] for k, v in result.nodes.items()},
+        "node_parameters": {k: v.tolist() for k, v in result.node_parameters.items()},
+    }
 
 
 def _eigen_output(result) -> dict:
@@ -192,7 +203,8 @@ def run_sweep(req: SweepRequest) -> StreamingResponse:
     if req.mode == "bifurcation":
         if spec.kind in ("pde1d", "eigen"):
             raise HTTPException(status_code=422, detail="bifurcation diagrams are for ODEs, maps and Hamiltonian models")
-        names = [s_.name for s_ in spec.state_variables]
+        # Network models: a bifurcation diagram follows an observable, e.g. the order parameter r.
+        names = [s_.name for s_ in (spec.network.observables if spec.kind == "network" else spec.state_variables)]
         variable = req.variable or (names[0] if names else None)
         if variable not in names:
             raise HTTPException(status_code=422, detail=f"'{req.variable}' is not a state variable")

@@ -299,6 +299,8 @@ def _hidden_numbers(nodes: Iterable[ast.AST]) -> list[float]:
                 out.append(v)
         elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow):
             walk(n.left)
+        elif isinstance(n, ast.Subscript):
+            pass  # x[i+1], x[31]: a node number, not a physical constant
         else:
             for c in ast.iter_child_nodes(n):
                 walk(c)
@@ -435,6 +437,8 @@ class Walker:
             if isinstance(node.op, ast.Div):
                 return V(a.q / b.q, a.bare and b.bare, value)
             return V(None)
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            return V(self.symbols.get(node.value.id))  # theta[i], A[i,j]: units of the whole array
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             return self.call(node.func.id, node, where)
         return V(None)
@@ -506,6 +510,14 @@ class Walker:
 
     def call(self, fn: str, node: ast.Call, where: str) -> V:
         args = node.args
+        if fn in ("sum", "mean") and len(args) == 2 and isinstance(args[0], ast.Name):
+            # A sum over nodes has the units of its terms; the summed index is a plain count.
+            before = dict(self.symbols)
+            self.symbols[args[0].id] = Q(1.0)
+            try:
+                return V(self.ev(args[1], where).q)
+            finally:
+                self.symbols = before
         if fn == "lag" and len(args) == 2:
             target = self.ev(args[0], where)
             tau = self.ev(args[1], where)
@@ -642,7 +654,10 @@ class _Ctx:
         self.spec = spec
         self.notes: list[UnitIssue] = []
         self.units: dict[str, Any] = {}
-        for kind, items in (("state", spec.state_variables), ("parameter", spec.parameters),
+        g = spec.network
+        for kind, items in (("node field", g.fields if g else []), ("node parameter", g.node_parameters if g else []),
+                            ("coupling", g.couplings if g else []), ("observable", g.observables if g else []),
+                            ("state", spec.state_variables), ("parameter", spec.parameters),
                             ("field", spec.pde.fields if spec.pde else [])):
             for it in items:
                 p = parse_units(it.units)
@@ -667,6 +682,8 @@ class _Ctx:
                 sym[f"{f.name}_xx"] = u / X**2 if u is not None and X is not None else None
         if s.eigen:
             sym[s.eigen.space_var] = X
+        if s.network:
+            sym[s.network.index] = sym[s.network.size_name] = Q(1.0)
         return sym
 
 
@@ -692,6 +709,18 @@ def _run(ctx: _Ctx, T: Any, X: Any, silent: bool) -> tuple[Walker, Any]:
             w.require(ev.condition, None, f"event '{ev.name}' condition", "", consistency_only=True)
             for r in ev.reset:
                 w.require(r.value, u.get(r.state), f"event '{ev.name}' reset of {r.state}", r.state)
+    elif s.kind == "network" and s.network:
+        g = s.network
+        for eq in g.equations:
+            d = f"d{eq.state}[{g.index}]/d{t}"
+            w.require(eq.rhs, per_t(u.get(eq.state)), d, d)
+        for what, items in (("initial value of", [(f.name, f.initial) for f in g.fields]),
+                            ("values of", [(p.name, p.value) for p in g.node_parameters])):
+            for name, v in items:
+                for text in ([v.expr] if v.expr else [v.dist.a, v.dist.b] if v.dist else []):
+                    w.require(text, u.get(name), f"{what} {name}", name, soft=True)
+        for o in g.observables:
+            w.require(o.expression, u.get(o.name), f"observable {o.name}", o.name)
     elif s.kind == "map":
         for eq in s.equations:
             w.require(eq.rhs, u.get(eq.state), f"{eq.state}[{t}+1]", eq.state)

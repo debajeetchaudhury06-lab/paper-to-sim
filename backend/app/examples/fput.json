@@ -1,0 +1,138 @@
+{
+  "title": "Fermi-Pasta-Ulam-Tsingou chain, 1955 (built-in example; the recurrence time shows a time-step error)",
+  "extractable": true,
+  "kind": "network",
+  "time_units": "dimensionless",
+  "network": {
+    "size": 31,
+    "index": "i",
+    "boundary": "fixed",
+    "couplings": [],
+    "node_parameters": [],
+    "fields": [
+      {
+        "name": "x",
+        "description": "Displacement of mass i",
+        "units": "dimensionless",
+        "initial": {
+          "expr": "a*sin(pi*i/(N+1))"
+        }
+      },
+      {
+        "name": "v",
+        "description": "Velocity of mass i",
+        "units": "dimensionless",
+        "initial": {
+          "expr": "0"
+        }
+      }
+    ],
+    "equations": [
+      {
+        "state": "x",
+        "rhs": "v[i]"
+      },
+      {
+        "state": "v",
+        "rhs": "(x[i+1] - 2*x[i] + x[i-1])*(1 + alpha*(x[i+1] - x[i-1]))"
+      }
+    ],
+    "observables": [
+      {
+        "name": "E1",
+        "description": "Energy in the lowest mode",
+        "units": "dimensionless",
+        "expression": "(sum(i, v[i]*sin(pi*i/(N+1)))^2 + (4*sin(pi/(2*(N+1)))^2)*sum(i, x[i]*sin(pi*i/(N+1)))^2)/(N+1)"
+      },
+      {
+        "name": "E2",
+        "description": "Energy in the second mode",
+        "units": "dimensionless",
+        "expression": "(sum(i, v[i]*sin(2*pi*i/(N+1)))^2 + (4*sin(2*pi/(2*(N+1)))^2)*sum(i, x[i]*sin(2*pi*i/(N+1)))^2)/(N+1)"
+      },
+      {
+        "name": "E3",
+        "description": "Energy in the third mode",
+        "units": "dimensionless",
+        "expression": "(sum(i, v[i]*sin(3*pi*i/(N+1)))^2 + (4*sin(3*pi/(2*(N+1)))^2)*sum(i, x[i]*sin(3*pi*i/(N+1)))^2)/(N+1)"
+      },
+      {
+        "name": "E",
+        "description": "Total energy, including the cubic part of each spring",
+        "units": "dimensionless",
+        "expression": "sum(i, 0.5*v[i]^2 + 0.5*(x[i+1] - x[i])^2 + alpha/3*(x[i+1] - x[i])^3) + 0.5*x[1]^2 + alpha/3*x[1]^3"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "alpha",
+      "description": "Strength of the quadratic force",
+      "units": "dimensionless",
+      "default": 0.25,
+      "min": 0,
+      "max": 0.5
+    },
+    {
+      "name": "a",
+      "description": "Starting amplitude",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 1.5
+    }
+  ],
+  "time_span": {
+    "t_start": 0,
+    "t_end": 10500,
+    "n_points": 4000
+  },
+  "assumptions": [
+    {
+      "target": "N",
+      "value": "31 moving masses",
+      "reason": "N = 32 in the report counts springs between two fixed ends. This choice reproduces the quoted starting energy 0.077; 32 moving masses give 0.0747"
+    },
+    {
+      "target": "time",
+      "value": "157 periods of mode 1 = 10052 time units",
+      "reason": "One period of mode 1 is pi/sin(pi/64) = 64.03 time units"
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "Starting energy of mode 1",
+      "expected_value": 0.077,
+      "units": "dimensionless",
+      "location_in_paper": "quoted for N = 32, alpha = 1/4, starting amplitude 1 in reviews of the 1955 experiment",
+      "expression": "E1",
+      "metric": "value_at",
+      "at_time": 0,
+      "printed_value": "0.077"
+    },
+    {
+      "quantity": "Time when the energy is back in mode 1",
+      "expected_value": 10052,
+      "units": "dimensionless",
+      "location_in_paper": "157 periods of mode 1 (Dauxois, Peyrard and Ruffo 2005, on the 1955 report)",
+      "expression": "E1",
+      "metric": "time_of_max",
+      "t_window": [
+        5000,
+        10500
+      ],
+      "tolerance": 0.005
+    }
+  ],
+  "conserved": [
+    {
+      "label": "Total energy",
+      "expression": "E",
+      "tolerance": 1e-05
+    }
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Hand-written, not extracted from a paper. The second check fails on purpose: solved accurately, the energy returns after about 146 periods, not 157. A simple leapfrog scheme with the report's step, dt^2 = 1/8, gives 156.8, so the published time most likely includes a time-step error. This run takes a few seconds."
+  }
+}

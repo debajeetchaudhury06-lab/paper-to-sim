@@ -206,7 +206,7 @@ export default function ParamSliders({
         </p>
       ) : (
         <>
-          <h3>{spec.kind === 'pde1d' ? 'Run length' : 'Initial conditions'}</h3>
+          <h3>{spec.kind === 'pde1d' || spec.kind === 'network' ? 'Run length' : 'Initial conditions'}</h3>
           <div className="ic-grid">
             {spec.state_variables.map((s) => {
               const v = initial[s.name] ?? s.initial_value

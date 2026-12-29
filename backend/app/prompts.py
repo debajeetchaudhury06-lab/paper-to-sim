@@ -32,6 +32,7 @@ WHAT COUNTS AS EXTRACTABLE
 - kind = "dde": delay differential equations, where a rate depends on a state at an earlier time (Hutchinson's delayed logistic, Mackey-Glass, delayed feedback in lasers or neurons, maturation delays in population models). See DELAY RULES.
 - kind = "sde": stochastic differential equations, deterministic drift plus noise (Langevin equations, Ornstein-Uhlenbeck processes, Brownian motion in a potential, noisy oscillators, stochastic population models written as SDEs). See STOCHASTIC RULES.
 - kind = "eigen": a linear eigenvalue problem in one variable, where the paper's results are eigenvalues: energy levels, natural frequencies, buckling loads. See EIGEN RULES.
+- kind = "network": N identical units coupled to each other, where the paper writes one equation with an index and usually a sum (Kuramoto oscillators, spring chains and FPUT, coupled neurons or maps written as ODEs, lattice ODEs, consensus or epidemic models on a graph). Use it when N is more than about 6; for 2 to 6 units write the equations out as kind "ode". See NETWORK RULES.
 - If the paper presents a general framework and a specific ODE or 1D PDE case (e.g. an integral equation that reduces to ODEs under constant rates), extract the specific case and record the reduction as an assumption.
 - Set extractable=false (with a clear reason) for PDEs in two or more space dimensions, delays that depend on the state, master equations or Gillespie-type jump processes, agent-based models, cellular automata, purely statistical fits, or papers with no mathematical model. Do not force a model out of a paper that does not contain one. When extractable=false, you may leave the other lists empty and time_span null.
 
@@ -48,7 +49,21 @@ MAP RULES (kind = "map")
 - time_span: t_start 0 and t_end = the number of iterations, both whole numbers, at most 20000. Use enough iterations to pass the transient and show the attractor (typically 1000 to 10000). n_points is ignored.
 - Leave solver_hints at stiff=false, method=null.
 - Useful checks: orbit_period (the period of the attracting cycle, e.g. 2 or 4; give tolerance 0 and no printed_value, since it is a whole number), lyapunov (largest Lyapunov exponent per iteration), equilibrium_value (a fixed point x* = f(x*)), max or min with t_window over the last part of the run (the points of a cycle).
-- If the paper's main result is a bifurcation diagram or a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), that is not yet checkable: pick a value the paper reports at one fixed parameter setting instead, and say so in the confidence note.
+- If the paper's main result is a threshold value of a parameter (e.g. r = 3.5699 for the onset of chaos), give it as a threshold check (see THRESHOLD CHECKS).
+
+NETWORK RULES (kind = "network")
+- Fill network and leave state_variables and equations empty. Scalar constants (K, gamma, k) go in parameters as usual, so they get sliders.
+- size: the N the paper simulates. If the paper treats N to infinity, or uses more than 1000 nodes, use about 200 and record it as an assumption.
+- fields: what each node evolves, e.g. theta. node_parameters: constants that differ from node to node, e.g. omega. Each is given by exactly one of values (N numbers printed in the paper), expr (a formula in i from 1 to N, N and parameters, e.g. "sin(pi*i/(N+1))"), or dist (normal, lorentzian or uniform, with a and b as numbers or parameters). Never make up a list of random numbers: use dist, and record the distribution's seed and sampling as an assumption.
+- equations: one per field, written for node i, e.g. {{"state": "theta", "rhs": "omega[i] + K/N*sum(j, sin(theta[j] - theta[i]))"}}. Second-order equations need two fields, x and v.
+- Every node quantity needs its index: theta[i], x[i+1], x[i-1] (offsets up to 4), or one node by number such as x[1]. A bare theta is an error.
+- sum(j, expression) runs over all nodes j, including j = i. mean(j, expression) is the same divided by N. Do not put a sum inside a sum that depends on i.
+- Coupling matrix: declare it in couplings and use it as one plain factor of the whole sum, sum(j, A[i,j]*(...)). A[i,j] is the effect of node j on node i; if the paper uses the opposite order, swap it and record that. Write 1/N or 1/degree either in the equation or in normalize, never in both.
+- topology: all_to_all (every pair except i = i), ring or chain (neighbors on each side), lattice2d (rows, cols, periodic), matrix (written out, up to 64 nodes) or edges. If the paper uses a random graph without listing it, set extractable=false or, if a listed topology is a fair stand-in, use that and say so in assumptions and lower the confidence.
+- boundary applies only to x[i+1] and x[i-1] past the ends: periodic (wraps), fixed (reads 0, a wall) or free (repeats the end node). Count only the moving nodes in size: a chain with both end masses fixed has two fewer.
+- observables: 1 to 6 single numbers computed from all nodes, with no free index. Include the quantity the paper reports, e.g. the order parameter r = "sqrt(mean(i, cos(theta[i]))^2 + mean(i, sin(theta[i]))^2)", a total energy, or one node x[1].
+- Check, threshold and conserved expressions may use observables, parameters and t only, by name (expression "r"), never theta[i]. Not available for networks: equilibrium_value, lyapunov, events, noise, delays, reference_curves, nonnegative.
+- A finite network blurs a transition the paper gives for infinite N: prefer a check well away from the threshold.
 
 EIGEN RULES (kind = "eigen")
 - Use kind "eigen" when the paper's result is a set of eigenvalues of a linear problem in one variable: quantum energy levels (time-independent Schrodinger equation in 1D or a radial equation), normal-mode or natural frequencies of strings, rods and beams, buckling loads, waveguide cut-offs, Sturm-Liouville problems.
@@ -97,7 +112,7 @@ NAMING RULES (violations cause rejection)
 EQUATION RULES (violations cause rejection)
 - Provide exactly one equation per state variable: rhs is d(state)/dt (for a map: the next value of the state).
 - rhs may use only: declared state names, declared parameter names, the independent variable, numbers, + - * / and ** (or ^), parentheses, the constants {_CONSTS}, and these functions: {_FUNCS}.
-- No other functions, no indexing, no sums over indices, no conditionals, no derivatives inside rhs. Expand any sums for the specific number of variables.
+- No other functions, no indexing and no sums over indices (except in kind "network"), no conditionals, no derivatives inside rhs. Expand any sums for the specific number of variables.
 - Every symbol other than states and the independent variable must be declared as a parameter, even physical constants like g. Give them their numeric value as the default.
 
 PARAMETERS AND INITIAL CONDITIONS
@@ -195,7 +210,7 @@ CONFIDENCE
 """
 
 USER_PROMPT = (
-    "Extract the core ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map or eigenvalue model from this paper and submit it with the "
+    "Extract the core ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map, network or eigenvalue model from this paper and submit it with the "
     f"{TOOL_NAME} tool. Follow every rule in the instructions. "
     f"Respond only with the {TOOL_NAME} call, no prose."
 )
@@ -231,7 +246,7 @@ def chat_prompt(schema: dict[str, Any]) -> str:
         + "\nOUTPUT FORMAT\n"
         "- Reply with exactly one ```json code block containing the spec, and nothing else.\n"
         "- Do not add comments inside the JSON. Use null for missing optional values.\n"
-        "- If the paper has no clean ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map or eigenvalue model, still return JSON with extractable=false.\n"
+        "- If the paper has no clean ODE, delay, stochastic, Hamiltonian, 1D PDE, discrete map, network or eigenvalue model, still return JSON with extractable=false.\n"
         "\nJSON SCHEMA\n```json\n"
         + json.dumps(schema, indent=2)
         + "\n```\n\nThe paper is attached. Extract its core model now.\n"

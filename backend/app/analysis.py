@@ -76,6 +76,10 @@ def analyze(
         return None
     if spec.kind == "eigen":
         return None  # no dynamics: the spectrum is the result
+    if spec.kind == "network":
+        return AnalysisResult(
+            autonomous=False, state_order=[], note="Fixed-point analysis is not available for network models yet."
+        )
     if spec.kind == "pde1d":
         return AnalysisResult(
             autonomous=False,

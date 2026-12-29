@@ -1,6 +1,6 @@
 import { hasCitations, useCitations } from '../citations'
 import { fmt } from '../format'
-import type { CitationReport, ModelSpec, SpecSource, UnitReport } from '../types'
+import type { CitationReport, ModelSpec, NetworkCoupling, NodeValues, SpecSource, UnitReport } from '../types'
 import CitationBadge from './CitationBadge'
 import { unitsHeadline } from '../lib/units'
 
@@ -209,16 +209,19 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
             </>
           )}
           {spec.kind === 'eigen' && spec.eigen && <EigenSummary spec={spec} />}
-          {spec.kind !== 'eigen' && <h3>{spec.kind === 'hamiltonian' ? 'Equations of motion (derived)' : 'Equations'}</h3>}
-          <div className="equations">
-            {spec.equations.map((e) => (
-              <div key={e.state} className="eq">
-                <span className="eq-lhs">{spec.kind === 'map' ? `${e.state}[${tv}+1]` : `d${e.state}/d${tv}`}</span>
-                <span className="eq-eq">=</span>
-                <span className="eq-rhs">{e.rhs}</span>
-              </div>
-            ))}
-          </div>
+          {spec.kind === 'network' && spec.network && <NetworkSummary spec={spec} />}
+          {spec.kind !== 'eigen' && spec.kind !== 'network' && <h3>{spec.kind === 'hamiltonian' ? 'Equations of motion (derived)' : 'Equations'}</h3>}
+          {spec.equations.length > 0 && (
+            <div className="equations">
+              {spec.equations.map((e) => (
+                <div key={e.state} className="eq">
+                  <span className="eq-lhs">{spec.kind === 'map' ? `${e.state}[${tv}+1]` : `d${e.state}/d${tv}`}</span>
+                  <span className="eq-eq">=</span>
+                  <span className="eq-rhs">{e.rhs}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {spec.kind === 'dde' && (
             <>
@@ -285,7 +288,7 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
             </>
           )}
 
-          <h3>Variables</h3>
+          <h3>{spec.kind === 'network' ? 'Parameters' : 'Variables'}</h3>
           <table className="vars">
             <tbody>
               {spec.state_variables.map((s) => (
@@ -336,6 +339,100 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
       <h3>Confidence: {spec.confidence.level}</h3>
       <p className="small">{spec.confidence.note}</p>
     </div>
+  )
+}
+
+function nodeValueText(v: NodeValues): string {
+  if (v.expr) return v.expr
+  if (v.dist) return `${v.dist.type}(${v.dist.a}, ${v.dist.b}), seed ${v.dist.seed ?? 0}`
+  return `${v.values?.length ?? 0} listed values`
+}
+
+function couplingText(c: NetworkCoupling, size: number): string {
+  const side = `${c.neighbors} neighbour${c.neighbors === 1 ? '' : 's'} on each side`
+  const shape = {
+    all_to_all: 'every pair of nodes',
+    ring: `ring, ${side}`,
+    chain: `chain, ${side}`,
+    lattice2d: `${c.rows} × ${c.cols} lattice, 4 nearest neighbours${c.periodic ? ', wrapped' : ''}`,
+    matrix: `${size} × ${size} matrix from the spec`,
+    edges: `${c.edges?.length ?? 0} ${c.directed ? 'directed ' : ''}links from the spec`,
+  }[c.topology]
+  return shape + { none: '', size: ', divided by N', degree: ', divided by the degree' }[c.normalize]
+}
+
+/** The per-node equations, the coupling, and what each node starts with. */
+function NetworkSummary({ spec }: { spec: ModelSpec }) {
+  const g = spec.network!
+  const at = `[${g.index}]`
+  const ends = { periodic: 'wraps around', fixed: 'reads 0 (a wall)', free: 'repeats the end node' }[g.boundary]
+  const usesOffsets = g.equations.some((e) => /\[\s*\w+\s*[+-]\s*\d+\s*\]/.test(e.rhs))
+  return (
+    <>
+      <h3>
+        Equations for each of {g.size} nodes
+      </h3>
+      <div className="equations">
+        {g.equations.map((e) => (
+          <div key={e.state} className="eq">
+            <span className="eq-lhs">
+              d{e.state}
+              {at}/d{spec.independent_var}
+            </span>
+            <span className="eq-eq">=</span>
+            <span className="eq-rhs">{e.rhs}</span>
+          </div>
+        ))}
+      </div>
+      <p className="muted small">
+        {g.index} runs from 1 to {g.size_name} = {g.size}.{usesOffsets ? ` Past the ends, a neighbour ${ends}.` : ''}
+      </p>
+      <h3>Node values</h3>
+      <table className="vars">
+        <tbody>
+          {[
+            ...g.fields.map((f) => ({ ...f, v: f.initial, lhs: `${f.name}${at}(${spec.time_span?.t_start ?? 0})` })),
+            ...g.node_parameters.map((p) => ({ ...p, v: p.value, lhs: `${p.name}${at}` })),
+          ].map((r) => (
+            <tr key={r.name}>
+              <td className="mono">{r.name}</td>
+              <td>
+                {r.description}
+                <div className="cite-line">
+                  <span className="mono small">
+                    {r.lhs} = {nodeValueText(r.v)}
+                  </span>
+                  <CitationBadge citation={r.citation} title={`Values of ${r.name}`} />
+                </div>
+              </td>
+              <td className="muted">{r.units}</td>
+            </tr>
+          ))}
+          {g.couplings.map((c) => (
+            <tr key={c.name}>
+              <td className="mono">{c.name}</td>
+              <td>
+                Coupling: {couplingText(c, g.size)}
+                <div className="cite-line">
+                  <CitationBadge citation={c.citation} title={`Coupling ${c.name}`} />
+                </div>
+              </td>
+              <td className="muted">{c.units}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Observables</h3>
+      <div className="equations">
+        {g.observables.map((o) => (
+          <div key={o.name} className="eq" title={o.description}>
+            <span className="eq-lhs">{o.name}</span>
+            <span className="eq-eq">=</span>
+            <span className="eq-rhs">{o.expression}</span>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 

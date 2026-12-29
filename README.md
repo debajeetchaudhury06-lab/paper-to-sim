@@ -1,6 +1,6 @@
 # SpecPhys: from physics paper to simulation
 
-Upload a physics paper. Claude reads it, extracts the core model (a system of ODEs or a PDE in one space dimension), and the app turns it into a live simulation with sliders, then checks the result against numbers the paper reports.
+Upload a physics paper. Claude reads it, extracts the core model (one of 9 kinds, from ODEs to networks of coupled units and 1D PDEs), and the app turns it into a live simulation with sliders, then checks the result against numbers the paper reports.
 
 Built for the Claude Builder Club.
 
@@ -24,6 +24,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Threshold checks**: when a paper reports a critical parameter value (an epidemic threshold, a Hopf point, the onset of chaos, a firing threshold), the app finds where the measured quantity crosses its level by a coarse sweep plus bisection and compares with the paper.
 - **Events (impacts, spikes, switches)**: an ODE can carry events that fire when a condition crosses zero and reset states (v → −e·v, V → V_reset). Jumps are exact, Zeno pile-ups (a bouncing ball's infinitely many bounces) are detected and stop the run cleanly, and checks can measure event counts, rates, intervals and times.
 - **Hamiltonian systems**: Claude writes only H(q, p); the app derives the equations of motion and integrates them with a 4th-order symplectic method, so energy stays conserved over long runs. Poincaré sections for 2+ degrees of freedom, an energy-error plot, and an automatic energy check.
+- **Networks of coupled units**: oscillator networks, spring chains and lattice ODEs, written once for node i: `omega[i] + K/N*sum(j, sin(theta[j] - theta[i]))`. Coupling can be all-to-all, ring, chain, 2D lattice, a matrix or a list of links; node values can be a list, a formula or a seeded distribution. Up to 1000 nodes. Checks read observables such as the order parameter r. Heatmap and phase-circle views are not built yet.
 - **Discrete maps**: x[n+1] = f(x[n]) (logistic, Hénon, standard map, population models with non-overlapping generations). Iterates as points, the attractor, and a cobweb diagram for 1D maps. Checks include the period of the attracting cycle and the Lyapunov exponent per iteration; fixed points are classified by |λ| < 1.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
 - **Validate against the paper**: up to three independent checks, shown as a live "2/3 match paper" chip. Each check measures one quantity: a peak or its time, a value at a time, a stated equilibrium, a period or frequency, an amplitude, a growth or decay rate, a time average or RMS, the speed of a travelling front (PDEs), or the largest Lyapunov exponent (ODEs). A time window skips transients.
@@ -38,7 +39,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Lab-bench sliders**: each shows the symbol, a typed value with units, the range, a tick at the paper's value, and critical values (the paper's in brass above the track, the computed one below it once that check has run). Every changed value has its own revert button; Reset returns to the paper's values even after a default was edited. The Edit tab lists each edit with its own revert.
 - **Two themes**: "Cherenkov Observatory" (dark, default) and "Sunlit Lab Notebook" (light), shared by the app, every plot and fullscreen. Fonts are bundled, so it looks the same offline.
 - **Correct**: edit equations, ranges and checks in the browser; tick off assumptions as reviewed; export the corrected spec.
-- **Refuse honestly**: if the paper's model is outside what the app can simulate (PDEs in 2D/3D, stochastic, delay equations), it says so instead of forcing one.
+- **Refuse honestly**: if the paper's model is outside what the app can simulate (PDEs in 2D or 3D, delays that depend on the state, agent-based models, random jump processes), it says so instead of forcing one.
 - **Measure it**: an evaluation harness scores extraction against hand-checked answers.
 
 ## Results on test papers
@@ -68,6 +69,9 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 | Built-in integrate-and-fire neuron | firing rate 1/(τ ln 4) = 0.072135 /ms, first spike 13.863 ms | **2/2**, 1e-9 relative |
 | Built-in Hamiltonian pendulum (90° release) | exact period 4K(1/2) = 7.4163, amplitude π/2 | **2/2**, within 0.0001% |
 | Built-in Hénon-Heiles (Hénon and Heiles 1964) | escape energy 1/6 (energy of the saddles) | **1/1**, exact; energy error 2e-7 over t = 3000 |
+| Built-in Kuramoto model (N = 200, K = 2Kc) | order parameter r = √(1 − Kc/K) = 0.7071 | **1/1**: 0.7070 |
+| Built-in spring chain (16 masses, mode 3) | period 11.4798 s, amplitude 0.5264 m | **2/2**, energy conserved to 1e-7 |
+| Built-in FPUT chain (1955) | starting energy 0.077; recurrence after 157 periods | **1/2**: the converged recurrence is 146.5 periods. A leapfrog scheme with the report's step, dt² = 1/8, gives 156.8, so the published time most likely carries a time-step error. |
 | Built-in Fisher-KPP front | front speed 2√(Dr) = 2 | **1/1**, 2.8% (the front approaches the minimal speed slowly, as theory says); grid converged |
 
 Evaluation harness on the saved specs: 14/15 criteria (`python -m scripts.eval`). The one miss is the heat-rod spec saved before PDE support, which still says "not extractable"; re-extracting the paper live clears it.
@@ -128,6 +132,8 @@ flowchart LR
 **Stochastic: Milstein, common random numbers, honest tolerances.** All paths advance together in numpy; SymPy derives the Milstein correction ½g g′(dW² − dt), which makes the scheme strongly first order (tested path by path against the exact geometric Brownian motion rebuilt from the same random numbers). The seed fixes the noise, so moving a slider changes the curves smoothly and runs are reproducible. Ensemble checks carry sampling error (about 1 to 2% with 1000 paths: 8 seeds gave a stationary variance of 0.1240 ± 0.0019 against 0.125), so they use 5% tolerances. The non-negative check looks at every path, not the mean.
 
 **Sweeps run in worker processes, and thresholds are found, not eyeballed.** Runs at different parameter values are independent, so they are split into chunks and spread over up to 4 worker processes; each chunk rebuilds the spec from JSON (so every expression still goes through the whitelisted parser) and results stream back as newline-delimited JSON. A threshold search does a first pass of 24 to 200 runs, takes the first crossing in the requested direction, and bisects it to 1e-5 of the range; the bracket's half-width is reported as the search's own uncertainty. Near a bifurcation systems settle slowly, so a check can ask for longer runs; inside chaos, periodic windows can fake a crossing, so the onset-of-chaos check uses a dense first pass (100 samples on [3.5, 3.6]; with 24 samples on a wider range it landed in a window at 3.583). Workers are started with `spawn`, not `fork`: forked workers inherited the server's socket and kept port 8000 busy after Ctrl+C.
+
+**Network sums are never written out.** An indexed equation is parsed into a small tree of the app's own (same whitelist idea, plus `x[i+1]`, `A[i,j]` and `sum(j, ...)`) and run as NumPy array operations, with no generated code at all. A pair sum whose terms split into an i part and a j part becomes one matrix product, and sin(θj − θi) splits by the addition formula, so all-to-all Kuramoto costs O(N) per step instead of O(N²). Terms that do not split, such as tanh(xj − xi), are evaluated link by link, up to 160,000 links. The tests compare every coupling type with plain Python loops.
 
 **Events are solved exactly, and Zeno is handled.** The solver integrates up to each event (SciPy's root finding locates it), applies the reset, and restarts; the states just before and after are both stored, so a jump is vertical on the plot, not a steep line. Restarting exactly on the event surface would re-detect the same crossing, so each restart first takes a tiny step with detection off, kept to a thousandth of the last gap between events so no event can hide inside it (an earlier version used a fixed step and let the ball fall through the floor once bounces got shorter than it). When the gaps keep shrinking below 1e-7 of the run, events are accumulating at a finite time, and the run stops there with a message. Lyapunov checks are refused for models with events, and the Stability tab warns that fixed points of the flow may never be reached.
 

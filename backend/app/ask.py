@@ -111,6 +111,8 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
         if spec.kind == "map"
         else f"Hamiltonian system, H = {spec.hamiltonian.H}; the equations below were derived from H by the app"
         if spec.kind == "hamiltonian"
+        else f"network of {spec.network.size} coupled units; the states below are the observables, not single nodes"
+        if spec.kind == "network"
         else "ODE system",
         "time_span": [float(r.t[0]), float(r.t[-1])],
         "parameter_values": r.params_used,
@@ -140,6 +142,18 @@ def _summarise(spec: ModelSpec, params: dict, initial: dict, t_end: Optional[flo
         out["ensemble_std_at_end"] = {k: float(v[:, -1].std(ddof=1)) for k, v in ens.items()}
         out["ensemble_std_time_average_second_half"] = {
             k: float(v[:, v.shape[1] // 2 :].std(axis=0, ddof=1).mean()) for k, v in ens.items()
+        }
+    if spec.kind == "network":
+        g = spec.network
+        out["equations_per_node"] = {f"{e.state}[{g.index}]": e.rhs for e in g.equations}
+        out["couplings"] = [{k: v for k, v in c.model_dump(exclude={"matrix", "edges", "citation"}).items() if v is not None}
+                            for c in g.couplings]
+        out["observables"] = {o.name: o.expression for o in g.observables}
+        out["node_values_at_end"] = {
+            k: {"min": float(v[-1].min()), "mean": float(v[-1].mean()), "max": float(v[-1].max())} for k, v in r.nodes.items()
+        }
+        out["node_parameters"] = {
+            k: {"min": float(v.min()), "mean": float(v.mean()), "max": float(v.max())} for k, v in r.node_parameters.items()
         }
     if spec.kind == "dde":
         out["model_kind"] = "delay differential equations (lag(x, tau) is x at time t - tau)"
