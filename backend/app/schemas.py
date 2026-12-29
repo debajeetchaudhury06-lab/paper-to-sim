@@ -258,7 +258,9 @@ class Parameter(BaseModel):
     )
     exact: Optional[bool] = Field(
         default=None,
-        description="true if the value was chosen or defined, not measured or rounded: sigma = 10 in the Lorenz system, a power law's exponent 2, a run set up with K = 1.5. false for measured, fitted or rounded values.",
+        description="true only for a pure number set by definition or picked to run the model: sigma = 10 in the Lorenz "
+        "system, a power law's exponent. false for every property of a real thing or material (mass, area, drag "
+        "coefficient, density, rate, a constant of nature), also when the paper says 'taken to be 0.7'.",
     )
     citation: Optional[Citation] = Field(
         default=None, description="Where the paper gives the default value. " + CITATION_DESC

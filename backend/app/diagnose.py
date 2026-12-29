@@ -24,6 +24,7 @@ from .schemas import MAX_POINTS, Diagnosis, DiagnosisTest, ModelSpec
 
 MAX_RUNS = 100
 BUDGET_S = 40.0
+RUN_TIMEOUT_S = 25.0  # a more precise run may take longer than the 10 s a slider move gets
 TIGHTER = 1000.0
 TIGHTER_PDE = 100.0  # on top of the finer grid
 ASSUMED_SPREAD = 0.10
@@ -63,6 +64,19 @@ def half_unit(printed: Optional[str], value: float) -> Optional[float]:
     return h
 
 
+_NUMBER = re.compile(r"(?<![\w.])[-−+]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*[x×·]\s*10\s*\^?\s*[-−+]?\d+|[eE][-+]?\d+)?")
+
+
+def printed_text(item, value: float) -> Optional[str]:
+    """The number as printed: what Claude copied, else the same number inside the quote it gave as the source."""
+    if half_unit(item.printed_value, value):
+        return item.printed_value.strip()
+    quote = item.citation.quote_snippet if item.citation else None
+    found = [m.group().strip() for m in _NUMBER.finditer(quote or "")]
+    usable = [(half_unit(t, value), t) for t in found]
+    return min(((h, t) for h, t in usable if h), default=(0, None))[1]  # the most precise one
+
+
 @dataclass(frozen=True)
 class Knob:
     """One value to vary: `value` ± `half`."""
@@ -72,6 +86,7 @@ class Knob:
     half: float
     kind: str  # "param" or "initial"
     printed: Optional[str]  # None: assumed, not printed
+    chosen: bool = False  # marked as an exact, chosen value
 
     def at(self, u: float) -> float:
         return self.value + u * self.half
@@ -80,9 +95,12 @@ class Knob:
 def rounded_params(spec: ModelSpec) -> list[Knob]:
     out = []
     for p in spec.parameters:
-        h = None if p.exact else half_unit(p.printed_value, p.default)
-        if h:
-            out.append(Knob(p.name, p.default, h, "param", p.printed_value.strip()))
+        text = printed_text(p, p.default)
+        # "Taken to be 0.7" can be a choice or a rounded value, and the label is a judgement by Claude. So a value
+        # marked exact is still tested if it has decimals, but only after the others and with an "if" in the
+        # answer. Whole numbers marked exact (sigma = 10) stay fixed.
+        if text and not (p.exact and "." not in text):
+            out.append(Knob(p.name, p.default, half_unit(text, p.default), "param", text, bool(p.exact)))
     return out
 
 
@@ -102,10 +120,10 @@ def start_values(spec: ModelSpec) -> tuple[list[Knob], list[str]]:
     """What to vary, and the assumed values that are zero (10% of nothing is nothing)."""
     out, zero = [], []
     for s in spec.state_variables:
-        if s.printed_value:
-            h = None if s.exact else half_unit(s.printed_value, s.initial_value)
-            if h:
-                out.append(Knob(s.name, s.initial_value, h, "initial", s.printed_value.strip()))
+        text = printed_text(s, s.initial_value)
+        if text or s.printed_value:
+            if text and not s.exact:
+                out.append(Knob(s.name, s.initial_value, half_unit(text, s.initial_value), "initial", text))
         elif _is_assumed(spec, s):
             if s.initial_value == 0:
                 zero.append(s.name)
@@ -120,6 +138,7 @@ def run_one(spec_json: dict, run: dict) -> dict:
     """One simulation, measured by every check. Runs in a worker process."""
     from .analysis import analyze
     from .integrate import Override, using
+    from . import solver
     from .solver import SimulationError, simulate
     from .validation import compare_curves, validate
 
@@ -130,6 +149,8 @@ def run_one(spec_json: dict, run: dict) -> dict:
         spec = spec.model_copy(update={part: getattr(spec, part).model_copy(update={"n_grid": run["n_grid"]})})
     if run.get("scheme") and spec.kind == "hamiltonian":
         spec = spec.model_copy(update={"kind": "ode", "hamiltonian": None})  # its equations are already derived
+    usual = solver.SOLVE_TIMEOUT_S
+    solver.SOLVE_TIMEOUT_S = max(usual, RUN_TIMEOUT_S)  # this process does one run at a time
     try:
         with using(Override(run.get("tighter", 1.0), run.get("scheme"), run.get("step"))):
             r = simulate(spec, params=run.get("params"), initial=run.get("initial"), t_end=run.get("t_end"),
@@ -138,6 +159,8 @@ def run_one(spec_json: dict, run: dict) -> dict:
         checks = validate(spec, r, analyze(spec, r.params_used, r) if need else None)
     except (SimulationError, ValueError, ArithmeticError) as exc:
         return {"error": str(exc)}
+    finally:
+        solver.SOLVE_TIMEOUT_S = usual
     return {
         "computed": [c.computed if c.checkable else None for c in checks],
         "passed": [c.passed if c.checkable else None for c in checks],
@@ -314,10 +337,11 @@ def _search_test(id_: str, knobs: list[Knob], found: dict, base: dict, check: in
         all_ = {1: "this check passes", 2: "both checks pass"}.get(total, f"all {total} checks pass")
         text = f"{_join(list(values))} can explain this. At {where}, {all_}."
     elif rank == 1:
-        text = f"{_join(list(values))} can explain this. At {where}, this check passes and no passing check breaks. Another check still fails."
+        text = (f"At {where} this check passes, but another check still fails. No allowed values were found that fix every "
+                "failed check at once, so this is at most part of the reason.")
     else:
         text = f"At {where} this check passes, but a check that passed before then fails. So this cannot be the whole reason."
-    return DiagnosisTest(status="can_explain" if rank else "partly", text=text + extra, witness=values, **out)
+    return DiagnosisTest(status="can_explain" if rank == 2 else "partly", text=text + extra, witness=values, **out)
 
 
 def _single(id_: str, r: dict, base: dict, check: int, yes: str, no: str) -> DiagnosisTest:
@@ -367,14 +391,27 @@ def test_rounding(run: Runner, spec: ModelSpec, check: int, base: dict) -> Diagn
     if not knobs:
         if not any(p.printed_value or p.exact is not None for p in spec.parameters):
             return _skip("rounding", "This spec does not hold the parameters as printed. Upload the paper again to test this.")
-        return _skip("rounding", "No parameter here is a rounded number: each was chosen exactly, is not printed, or was converted.")
+        fixed = [p.name for p in spec.parameters if p.exact]
+        other = [p.name for p in spec.parameters if not p.exact]
+        why = [f"{_join(fixed)}: marked as exact values"] if fixed else []
+        why += [f"{_join(other)}: no matching printed number with rounded digits"] if other else []
+        return _skip("rounding", f"There is no rounded parameter to vary ({'; '.join(why)}).")
     limited = ""
     if len(knobs) > 12:
         limited = f" Only the 12 least precise of {len(knobs)} values were varied."
         knobs = sorted(knobs, key=lambda k: -k.half / abs(k.value))[:12]
     before = run.runs
-    found = search(run, knobs, check, base)
-    return _search_test("rounding", knobs, found, base, check, run.runs - before, limited)
+    rounded = [k for k in knobs if not k.chosen]
+    found = search(run, rounded, check, base) if rounded else None
+    if len(rounded) < len(knobs) and (found is None or found["best"] is None or found["best"][0] == 0):
+        wider = search(run, knobs, check, base)
+        if found is None or found["best"] is None or wider["best"] is not None:
+            found, rounded = wider, knobs
+        used = [k.name for k in knobs if k.chosen and found["best"] and k.name in found["best"][1]]
+        if used:
+            limited += (f" This holds only if {_join(used)} was rounded: the extraction marked "
+                        f"{'it as an exact value' if len(used) == 1 else 'them as exact values'}.")
+    return _search_test("rounding", rounded, found, base, check, run.runs - before, limited)
 
 
 def test_start(run: Runner, spec: ModelSpec, check: int, base: dict) -> DiagnosisTest:

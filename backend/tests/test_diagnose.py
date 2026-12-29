@@ -111,11 +111,63 @@ def test_nothing_explains_a_wrong_model():
     assert "None of the tested reasons" in d.summary
 
 
-def test_exact_values_are_never_varied():
+def test_exact_whole_numbers_are_never_varied():
     raw = oscillator()
-    raw["parameters"][0].update(printed_value="1.0", exact=True)
+    raw["parameters"][0].update(default=10, max=50, printed_value="10", exact=True)
     _, t = run(raw)
-    assert t["rounding"].status == "not_tested" and "chosen exactly" in t["rounding"].text
+    assert t["rounding"].status == "not_tested" and "k: marked as exact" in t["rounding"].text
+
+
+def live_skydive(**cd) -> dict:
+    """As the live extraction of 30 Dec 2026: every value marked exact, no tolerance on the top speed."""
+    raw = json.loads(json.dumps(SKYDIVE))
+    for p in raw["parameters"]:
+        p["exact"] = True
+        if p["name"] == "Cd":
+            p.update(cd)
+    raw["validation_targets"][0]["tolerance"] = None
+    return raw
+
+
+def test_value_marked_exact_is_tested_with_an_if():
+    raw = live_skydive()
+    raw["validation_targets"][0]["tolerance"] = 0.01
+    _, t = run(raw, 1)
+    assert t["rounding"].status == "can_explain" and "only if" in t["rounding"].text and "all 3 checks pass" in t["rounding"].text
+
+
+def test_two_failures_that_need_different_values_are_not_explained():
+    """Held to 0.2%, the top speed needs Cd near 0.696 and its time needs 0.67. Each alone would look like a reason."""
+    seen = []
+    for check in (0, 1):
+        d, t = run(live_skydive(), check)
+        assert t["rounding"].status == "partly" and "fix every failed check at once" in t["rounding"].text
+        assert "partial" in d.summary
+        seen.append(t["rounding"].witness["Cd"])
+    assert abs(seen[0] - seen[1]) > 0.01
+
+
+def test_printed_number_is_read_from_the_quote():
+    raw = live_skydive(printed_value=None, exact=False, citation={
+        "page_number": 1, "quote_snippet": "Cd is the coefficient of drag, taken to be 0.7 [4] throughout the dive"})
+    raw["validation_targets"][0]["tolerance"] = 0.01
+    for p in raw["parameters"]:
+        if p["name"] != "Cd":
+            p["printed_value"] = None
+    _, t = run(raw, 1)
+    assert t["rounding"].status == "can_explain" and "prints as 0.7" in t["rounding"].text and "only if" not in t["rounding"].text
+
+
+@pytest.mark.parametrize("quote,value,text", [
+    ("A value of 118kg [3] was used", 118, "118"), ("taken to be 0.18m2[4] throughout", 0.18, "0.18"),
+    ("a constant 0.029kgmol−1 [5]", 0.029, "0.029"), ("beta = 0.30 or about 0.3", 0.3, "0.30"), ("see table 4", 0.7, None),
+    ("G = 6.674 × 10^-11 in SI", 6.674e-11, "6.674 × 10^-11"),
+])
+def test_number_in_quote(quote, value, text):
+    from app.schemas import Parameter
+
+    p = Parameter(name="q", default=value, min=value, max=value, citation={"page_number": 1, "quote_snippet": quote})
+    assert dg.printed_text(p, value) == text
 
 
 def test_old_spec_says_upload_again():

@@ -25,7 +25,7 @@ Marks used below: **[tested]** means a prototype was run on real specs or exact 
 |---|---|---|
 | v3.9b | Network plots | Done |
 | v4.0 | Repair messages, 10 broken specs, benchmark script | Built. Papers for the benchmark still to be added by hand |
-| v4.1a | Failure diagnostics | Built |
+| v4.1a | Failure diagnostics | Built, tested on a live extraction |
 | v4.1b | Where each number came from | Next |
 | v4.1c | Chaos mode | After that |
 | v4.2 | Term ledger, expected behaviour, prompt update | Prompt changes measured against the v4.0 baseline |
