@@ -7,6 +7,7 @@ import pytest
 import sympy as sp
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from scipy.interpolate import CubicSpline
 
 from app.main import app
 from app.network_parser import Names, expand, parse_indexed
@@ -340,3 +341,52 @@ def test_fput_recurrence_time_is_a_time_step_effect():
     spec = EXAMPLES["fput"]
     check = validate(spec, simulate(spec))[1]
     assert not check.passed and check.computed / period == pytest.approx(146.5, abs=0.5)
+
+
+# ---- per-node frames (v3.9b) ----------------------------------------------------------------
+
+
+def test_node_window_gives_detail_without_touching_the_checks():
+    from app.main import EXAMPLES
+
+    client, spec = TestClient(app), EXAMPLES["fput"].model_dump()
+    whole = client.post("/simulate", json={"spec": spec, "t_end": 6000}).json()
+    part = client.post("/simulate", json={"spec": spec, "t_end": 6000, "node_window": [1000, 1500]}).json()
+    assert part["t"] == whole["t"] and part["states"] == whole["states"] and part["validations"] == whole["validations"]
+    g = part["network"]
+    assert g["t"][0] == 1000 and g["t"][-1] == 1500 and len(g["fields"]["x"]) == len(g["t"]) == 645
+    # Two views of one run agree where they overlap.
+    k = next(i for i, t in enumerate(whole["network"]["t"]) if 1000 < t < 1500)
+    x = CubicSpline(g["t"], g["fields"]["x"])(whole["network"]["t"][k])
+    np.testing.assert_allclose(x, whole["network"]["fields"]["x"][k], atol=1e-4)
+    assert whole["network"]["frames_per_cycle"] < 5 < g["frames_per_cycle"]  # 5 is where the UI warns
+
+
+def test_coarse_frames_are_reported():
+    from app.main import EXAMPLES
+    from app.network_solver import simulate_network
+
+    assert simulate_network(EXAMPLES["fput"]).frames_per_cycle < 5
+    assert simulate_network(EXAMPLES["spring_chain"]).frames_per_cycle > 20
+    # x_1 has 100/11.48 = 8.7 periods in the run: the count itself is right.
+    r = simulate_network(EXAMPLES["spring_chain"])
+    assert r.t_nodes.size / r.frames_per_cycle == pytest.approx(100 / 11.48, abs=0.6)
+    still = chain(8, 1)
+    still["network"]["fields"][0]["initial"] = {"expr": "0"}
+    assert simulate_network(ModelSpec(**still)).frames_per_cycle is None
+
+
+@pytest.mark.parametrize("window", [[-1, 5], [5, 5], [6, 5], [5, 1000]])
+def test_bad_node_window(window):
+    r = TestClient(app).post("/simulate", json={"spec": kuramoto(20, t_end=10), "node_window": window})
+    assert r.status_code == 422 and "node_window" in r.text
+
+
+def test_sent_phases_give_the_same_order_parameter():
+    from app.main import EXAMPLES
+
+    d = TestClient(app).post("/simulate", json={"spec": EXAMPLES["kuramoto"].model_dump()}).json()
+    th = np.array(d["network"]["fields"]["theta"])
+    assert th.min() >= 0 and th.max() <= 2 * np.pi + 1e-5  # one turn, although the fastest node makes hundreds
+    r = np.abs(np.exp(1j * th).mean(axis=1))
+    np.testing.assert_allclose(r, np.interp(d["network"]["t"], d["t"], d["states"]["r"]), atol=1e-5)

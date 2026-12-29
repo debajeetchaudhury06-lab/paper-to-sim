@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelSpec, SimulateResponse, Theme } from '../types'
+import { isPhase, networkTabs } from '../lib/network'
 import { plotSeries } from '../lib/series'
 import AnalysisPanel from './AnalysisPanel'
 import CobwebPlot from './CobwebPlot'
 import { EnergyPlot, PoincarePlot } from './HamiltonianPlots'
+import { DetailBar, NodeHeatmap, NodeProfile, PhaseCircle } from './NetworkPlots'
 import PaperOverlay from './PaperOverlay'
 import PhasePlot from './PhasePlot'
 import SweepPanel from './SweepPanel'
@@ -19,14 +21,23 @@ interface Props {
   params: Record<string, number>
   initial: Record<string, number>
   tEnd: number
+  nodeWindow: [number, number] | null
+  onNodeWindow: (w: [number, number] | null) => void
 }
 
-type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper' | 'sweep'
+type Tab = 'time' | 'phase' | 'cobweb' | 'poincare' | 'energy' | 'analysis' | 'paper' | 'sweep' | 'nodes' | 'circle' | 'shape'
 
-export default function PlotArea({ spec, result, theme, simulating, status, simError, params, initial, tEnd }: Props) {
+export default function PlotArea({ spec, result, theme, simulating, status, simError, params, initial, tEnd, nodeWindow, onNodeWindow }: Props) {
   const names = plotSeries(spec).map((s) => s.name)
   const isNet = spec.kind === 'network'
   const hasPhase = names.length >= 2 && !isNet
+  const net = isNet ? (result?.network ?? null) : null
+  const nodeTabs = networkTabs(spec)
+  const nodeFields = spec.network?.fields ?? []
+  const nodeParams = (spec.network?.node_parameters ?? []).map((p) => p.name)
+  const [nodeField, setNodeField] = useState('')
+  const [sortBy, setSortBy] = useState('')
+  const [colorBy, setColorBy] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('time')
   const [separate, setSeparate] = useState(false)
   const [logY, setLogY] = useState(false)
@@ -52,10 +63,13 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
 
   // New model: reset the phase-space axes to its first three variables.
   useEffect(() => {
+    setNodeField('')
+    setSortBy('')
+    setColorBy(null)
     setPx(names[0])
     setPy(names[1] ?? names[0])
     setPz(names[2] ?? '')
-    setTab((t) => ((t === 'phase' && !hasPhase) || (t === 'analysis' && isNet) || t === 'paper' || t === 'cobweb' || t === 'poincare' || t === 'energy' ? 'time' : t))
+    setTab((t) => ((t === 'phase' && !hasPhase) || (t === 'analysis' && isNet) || t === 'nodes' || t === 'circle' || t === 'shape' || t === 'paper' || t === 'cobweb' || t === 'poincare' || t === 'energy' ? 'time' : t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.title])
 
@@ -69,6 +83,25 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
     if (document.fullscreenElement) document.exitFullscreen()
     else hostRef.current?.requestFullscreen?.()
   }
+
+  const isNodeTab = tab === 'nodes' || tab === 'circle' || tab === 'shape'
+  // The circle shows phases only, the shape everything else; the heatmap takes any field.
+  const choices = nodeFields.filter((f) => tab === 'nodes' || isPhase(f.units) === (tab === 'circle')).map((f) => f.name)
+  const shown = choices.includes(nodeField) ? nodeField : (choices[0] ?? '')
+  const dotColor = colorBy ?? nodeParams[0] ?? ''
+  const list = (label: string, value: string, set: (v: string) => void, options: string[], none?: string) => (
+    <label>
+      {label}{' '}
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        {none !== undefined && <option value="">{none}</option>}
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 
   const pick = (value: string, set: (v: string) => void, allowNone = false) => (
     <select value={value} onChange={(e) => set(e.target.value)}>
@@ -88,6 +121,21 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
           <button role="tab" className={tab === 'time' ? 'tab active' : 'tab'} onClick={() => setTab('time')}>
             {isMap ? 'Iterates' : isNet ? 'Observables' : 'Time series'}
           </button>
+          {isNet && (
+            <button role="tab" className={tab === 'nodes' ? 'tab active' : 'tab'} onClick={() => setTab('nodes')}>
+              Nodes
+            </button>
+          )}
+          {isNet && nodeTabs.phase && (
+            <button role="tab" className={tab === 'circle' ? 'tab active' : 'tab'} onClick={() => setTab('circle')}>
+              Phase circle ▶
+            </button>
+          )}
+          {isNet && nodeTabs.profile && (
+            <button role="tab" className={tab === 'shape' ? 'tab active' : 'tab'} onClick={() => setTab('shape')}>
+              Profile ▶
+            </button>
+          )}
           {hasCobweb && (
             <button role="tab" className={tab === 'cobweb' ? 'tab active' : 'tab'} onClick={() => setTab('cobweb')}>
               Cobweb
@@ -127,7 +175,13 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
         </div>
 
         <div className="tab-tools">
-          {tab === 'analysis' || tab === 'paper' || tab === 'poincare' || tab === 'energy' || tab === 'sweep' ? null : tab === 'cobweb' ? (
+          {tab === 'analysis' || tab === 'paper' || tab === 'poincare' || tab === 'energy' || tab === 'sweep' ? null : isNodeTab ? (
+            <>
+              {choices.length > 1 && list('field', shown, setNodeField, choices)}
+              {tab === 'nodes' && nodeParams.length > 0 && list('sort by', sortBy, setSortBy, nodeParams, 'node number')}
+              {tab === 'circle' && nodeParams.length > 0 && list('color by', dotColor, setColorBy, nodeParams, 'none')}
+            </>
+          ) : tab === 'cobweb' ? (
             <>
               <label>
                 <select value={cobPart} onChange={(e) => setCobPart(e.target.value as 'first' | 'last')}>
@@ -171,6 +225,17 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
       </div>
 
       {simError && <pre className="sim-error">{simError}</pre>}
+      {net && isNodeTab && (
+        <DetailBar
+          net={net}
+          window={nodeWindow}
+          onWindow={onNodeWindow}
+          tStart={spec.time_span?.t_start ?? 0}
+          tEnd={tEnd}
+          label={spec.independent_var}
+          busy={simulating}
+        />
+      )}
 
       {sweepOpened && (
         <div className="plot-host" style={{ display: tab === 'sweep' ? undefined : 'none' }}>
@@ -182,6 +247,12 @@ export default function PlotArea({ spec, result, theme, simulating, status, simE
           <div className="plot-placeholder">
             <span className="dot pulse" /> Solving...
           </div>
+        ) : net && tab === 'nodes' ? (
+          <NodeHeatmap spec={spec} net={net} theme={theme} field={shown} sortBy={sortBy} />
+        ) : net && tab === 'circle' && shown ? (
+          <PhaseCircle spec={spec} net={net} theme={theme} field={shown} colorBy={dotColor} />
+        ) : net && tab === 'shape' && shown ? (
+          <NodeProfile spec={spec} net={net} theme={theme} field={shown} />
         ) : tab === 'paper' && hasCurves ? (
           <PaperOverlay spec={spec} result={result} theme={theme} />
         ) : tab === 'poincare' && hasPoincare ? (

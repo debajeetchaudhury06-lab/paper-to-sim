@@ -58,6 +58,10 @@ export interface PlotPalette {
   sequential: [number, string][]
   /** Negative, zero, positive for signed fields. */
   diverging: [number, string][]
+  /** For phases: starts and ends on the same color, because 0 and 2π are the same angle. */
+  cyclic: [number, string][]
+  /** Low to high for single dots: no step comes close to the background. */
+  dots: [number, string][]
 }
 
 export const PALETTES: Record<Theme, PlotPalette> = {
@@ -80,6 +84,8 @@ export const PALETTES: Record<Theme, PlotPalette> = {
     time: [[0, '#2f6ba6'], [0.35, '#2fa3d6'], [0.7, '#6fdcf8'], [1, '#effbff']],
     sequential: [[0, '#0c1524'], [0.25, '#14406b'], [0.5, '#1f7fb5'], [0.75, '#4fd0f5'], [1, '#f1fbff']],
     diverging: [[0, '#6fdcf8'], [0.25, '#2077a8'], [0.5, '#16233a'], [0.75, '#a4524d'], [1, '#ffb3a8']],
+    cyclic: [[0, '#16233a'], [0.25, '#2a8fc7'], [0.5, '#eef6fd'], [0.75, '#c65f55'], [1, '#16233a']],
+    dots: [[0, '#3f8cff'], [0.5, '#d9e4ef'], [1, '#f27d72']],
   },
   // "Sunlit Lab Notebook"
   light: {
@@ -100,6 +106,8 @@ export const PALETTES: Record<Theme, PlotPalette> = {
     time: [[0, '#9db6d6'], [0.35, '#5a89c0'], [0.7, '#1b4f94'], [1, '#0d2442']],
     sequential: [[0, '#fbf7ec'], [0.25, '#c3d3e4'], [0.5, '#739cc9'], [0.75, '#2a62a8'], [1, '#0d2442']],
     diverging: [[0, '#1b4f94'], [0.25, '#86a8d0'], [0.5, '#fbf7ec'], [0.75, '#dd9a8c'], [1, '#a8322a']],
+    cyclic: [[0, '#fbf7ec'], [0.25, '#5a89c0'], [0.5, '#1c2836'], [0.75, '#b85a4c'], [1, '#fbf7ec']],
+    dots: [[0, '#1b4f94'], [0.5, '#8a8f96'], [1, '#a8322a']],
   },
 }
 

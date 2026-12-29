@@ -35,6 +35,7 @@ class NetworkResult:
     t_nodes: np.ndarray  # thinned times for the per-node arrays
     nodes: dict[str, np.ndarray]  # field -> (times, N)
     node_parameters: dict[str, np.ndarray]  # name -> (N,)
+    frames_per_cycle: Optional[float] = None  # how well t_nodes resolves the motion; None if nothing oscillates
     events: dict[str, list[float]] = field(default_factory=dict)
     ensemble: dict[str, np.ndarray] = field(default_factory=dict)
 
@@ -180,6 +181,24 @@ def jac_pattern(model: CompiledNetwork, spec: ModelSpec) -> Optional[sps.csr_arr
     return sps.csr_array(sps.kron(np.ones((m, m)), pat != 0))
 
 
+def is_phase(units: str) -> bool:
+    return units.strip().lower() in ("rad", "radian", "radians")
+
+
+def cycles(t: np.ndarray, y: np.ndarray, phase: bool) -> float:
+    """Oscillations over the samples for a fast (90th percentile) node. y: (N, times).
+
+    A phase counts turns of 2 pi; anything else counts turning points, two per oscillation.
+    """
+    if phase:
+        per_node = np.abs(np.diff(y, axis=1)).sum(axis=1) / (2 * np.pi)
+    else:
+        d = np.diff(y, axis=1)
+        moving = np.ptp(y, axis=1) > 1e-9 * (1 + np.abs(y).max())
+        per_node = ((d[:, 1:] * d[:, :-1] < 0).sum(axis=1) / 2) * moving
+    return float(np.percentile(per_node, 90))
+
+
 def check_network(spec: ModelSpec) -> None:
     """Parse everything and evaluate the right-hand side once at the defaults. Used by spec validation."""
     p = {q.name: q.default for q in spec.parameters}
@@ -196,8 +215,10 @@ def check_network(spec: ModelSpec) -> None:
 
 def simulate_network(
     spec: ModelSpec, params: Optional[dict[str, float]] = None, initial: Optional[dict[str, float]] = None,
-    t_end: Optional[float] = None, n_points: Optional[int] = None,
+    t_end: Optional[float] = None, n_points: Optional[int] = None, node_window: Optional[list[float]] = None,
 ) -> NetworkResult:
+    """`node_window` [a, b] spends the whole budget of per-node frames on that part of the run. Observables,
+    and so every check, always cover the whole run at the same times."""
     if initial:
         raise SimulationError("network models set initial values per node in the spec, not one by one")
     p = base._merge_overrides({q.name: q.default for q in spec.parameters}, params or {}, "parameter")
@@ -208,6 +229,15 @@ def simulate_network(
     if t1 <= t0:
         raise SimulationError(f"t_end ({t1}) must be greater than t_start ({t0})")
     t_eval = np.linspace(t0, t1, n_points or spec.time_span.n_points)
+    frames = max(2, MAX_CELLS // y0.size)
+    if node_window is not None:
+        a, b = node_window
+        if not (t0 <= a < b <= t1 * (1 + 1e-12)):
+            raise SimulationError(f"node_window [{a:g}, {b:g}] must lie inside the run [{t0:g}, {t1:g}]")
+        t_nodes = np.linspace(a, min(b, t1), min(frames, 1000))
+    else:
+        t_nodes = t_eval[np.unique(np.linspace(0, t_eval.size - 1, min(t_eval.size, frames)).round().astype(int))]
+    t_all = np.union1d(t_eval, t_nodes)  # asking for more output times does not change the solver's steps
 
     # Stiff and sparse: BDF with the known pattern needs a handful of RHS calls per Jacobian instead of N.
     method, opts = spec.solver_hints.method or "DOP853", {}
@@ -226,7 +256,7 @@ def simulate_network(
 
     with np.errstate(all="ignore"):
         try:
-            sol = solve_ivp(guarded, (t0, t1), y0, method=method, t_eval=t_eval, rtol=1e-8, atol=1e-10, **opts)
+            sol = solve_ivp(guarded, (t0, t1), y0, method=method, t_eval=t_all, rtol=1e-8, atol=1e-10, **opts)
         except base._Timeout:
             raise SimulationError(
                 f"solver stopped after {base.SOLVE_TIMEOUT_S:g} s with {method}. Use fewer nodes, a shorter run, or "
@@ -240,25 +270,31 @@ def simulate_network(
         raise SimulationError("solution contains NaN or infinity (the system probably blew up)")
 
     n, tvar = spec.network.size, spec.independent_var
-    y = sol.y.reshape(len(model.fields), n, -1)
-    nt = sol.t.size
+    y_all = sol.y.reshape(len(model.fields), n, -1)
+    y = y_all[:, :, np.searchsorted(t_all, t_eval)]
+    y_nodes = y_all[:, :, np.searchsorted(t_all, t_nodes)]
+    nt = t_eval.size
     states = {k: np.empty(nt) for k in model.observables}
     step = max(1, WORK_CELLS // max(n, max((c.matrix.nnz for c in model.couplings.values() if c.matrix is not None), default=n)))
     with np.errstate(all="ignore"):
         for a in range(0, nt, step):
             s = slice(a, a + step)
-            env = Env({**p, tvar: sol.t[s]}, {**fixed, **{q: y[k][:, s] for k, q in enumerate(model.fields)}})
+            env = Env({**p, tvar: t_eval[s]}, {**fixed, **{q: y[k][:, s] for k, q in enumerate(model.fields)}})
             for name, fn in model.observables.items():
                 states[name][s] = np.asarray(fn(env, {})).reshape(-1)
     for name, v in states.items():
         if not np.all(np.isfinite(v)):
             raise SimulationError(f"observable '{name}' is NaN or infinite somewhere in the run")
 
-    thin = np.unique(np.linspace(0, nt - 1, min(nt, max(2, MAX_CELLS // y0.size))).round().astype(int))
+    # Count oscillations on the finest samples there are, so a coarse frame grid cannot hide them.
+    inside = (t_all >= t_nodes[0]) & (t_all <= t_nodes[-1])
+    turns = max(cycles(t_all[inside], y_all[k][:, inside], is_phase(q.units)) for k, q in enumerate(
+        next(f for f in spec.network.fields if f.name == name) for name in model.fields))
     return NetworkResult(
         success=True,
         message=f"solved {y0.size} equations with {method}, {sol.nfev} RHS evaluations",
-        t=sol.t, states=states, params_used=p, initial_used={},
-        t_nodes=sol.t[thin], nodes={q: y[k][:, thin].T for k, q in enumerate(model.fields)},
+        t=t_eval, states=states, params_used=p, initial_used={},
+        t_nodes=t_nodes, nodes={q: y_nodes[k].T for k, q in enumerate(model.fields)},
         node_parameters={k: v[:, 0] for k, v in fixed.items()},
+        frames_per_cycle=t_nodes.size / turns if turns >= 1 else None,
     )

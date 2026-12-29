@@ -133,6 +133,8 @@ export default function App() {
   const [params, setParams] = useState<Record<string, number>>({})
   const [initial, setInitial] = useState<Record<string, number>>({})
   const [tEnd, setTEnd] = useState(10)
+  // Networks: the time range whose per-node values are sent in full detail (null = the whole run, thinned).
+  const [nodeWindow, setNodeWindow] = useState<[number, number] | null>(null)
 
   const [result, setResult] = useState<SimulateResponse | null>(null)
   const [simError, setSimError] = useState<string | null>(null)
@@ -186,6 +188,7 @@ export default function App() {
     setParams(d.params)
     setInitial(d.initial)
     setTEnd(d.tEnd)
+    setNodeWindow(null)
     setResult(null)
     setSimError(null)
     setLoadError(null)
@@ -292,6 +295,9 @@ export default function App() {
     ? modelJson({ ...spec, assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
     : ''
 
+  // A shorter run can end before the chosen range: then show the whole run again.
+  const activeWindow = nodeWindow && nodeWindow[1] <= tEnd ? nodeWindow : null
+
   useEffect(() => {
     if (!spec || !spec.extractable) return
 
@@ -301,7 +307,7 @@ export default function App() {
       inflight.current = ctrl
       setSimulating(true)
       try {
-        const res = await simulate({ spec, params, initial, t_end: tEnd }, ctrl.signal)
+        const res = await simulate({ spec, params, initial, t_end: tEnd, node_window: activeWindow }, ctrl.signal)
         if (!ctrl.signal.aborted) {
           setResult(res)
           setSimError(null)
@@ -321,7 +327,7 @@ export default function App() {
 
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simKey, params, initial, tEnd])
+  }, [simKey, params, initial, tEnd, activeWindow])
 
   // The refinement result belongs to one exact run: any change to the model or values invalidates it.
   const runKey = `${simKey}|${JSON.stringify(params)}|${JSON.stringify(initial)}|${tEnd}`
@@ -598,6 +604,8 @@ export default function App() {
               params={params}
               initial={initial}
               tEnd={tEnd}
+              nodeWindow={activeWindow}
+              onNodeWindow={setNodeWindow}
             />
           )}
         </main>

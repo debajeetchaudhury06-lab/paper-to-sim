@@ -1295,6 +1295,9 @@ class SimulateRequest(BaseModel):
     refine_check: bool = Field(
         default=False, description="PDE only: also re-solve on a finer grid and report how much the answer changes"
     )
+    node_window: Optional[tuple[float, float]] = Field(
+        default=None, description="Networks only: send per-node values for this time range only, in full detail"
+    )
 
 
 class ValidationResult(BaseModel):
@@ -1492,6 +1495,9 @@ class NetworkOutput(BaseModel):
     t: list[float]
     fields: dict[str, list[list[float]]] = Field(description="Field -> one row per time, one column per node")
     node_parameters: dict[str, list[float]] = Field(default_factory=dict, description="Name -> value per node")
+    frames_per_cycle: Optional[float] = Field(
+        default=None, description="Frames per oscillation of a fast node. Below about 5 the motion on screen can mislead"
+    )
 
 
 class SimulateResponse(BaseModel):

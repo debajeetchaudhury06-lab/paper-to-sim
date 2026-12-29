@@ -46,6 +46,7 @@ from .schemas import (  # noqa: E402
 )
 from .solver import SimulationError, cobweb, simulate  # noqa: E402
 from .analysis import analyze  # noqa: E402
+from .network_solver import is_phase, simulate_network  # noqa: E402
 from .ask import ask  # noqa: E402
 from .sanity import run_sanity  # noqa: E402
 from . import sweep as sweep_mod  # noqa: E402
@@ -107,7 +108,10 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
     # it never stops the solve.
     units = check_units(spec)
     try:
-        result = simulate(spec, params=req.params, initial=req.initial, t_end=req.t_end, n_points=req.n_points)
+        if spec.kind == "network" and spec.extractable:
+            result = simulate_network(spec, req.params, req.initial, req.t_end, req.n_points, req.node_window)
+        else:
+            result = simulate(spec, params=req.params, initial=req.initial, t_end=req.t_end, n_points=req.n_points)
     except (ParseError, SimulationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -139,18 +143,25 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         events={k: v[:MAX_EVENT_TIMES] for k, v in getattr(result, "events", {}).items()},
         **_ensemble_summary(result),
         eigen=_eigen_output(result) if spec.kind == "eigen" else None,
-        network=_network_output(result) if spec.kind == "network" else None,
+        network=_network_output(spec, result) if spec.kind == "network" else None,
         units=units,
     )
 
 
-def _network_output(result) -> dict:
-    """Per-node values, rounded to 6 significant digits: enough for a plot, half the bytes."""
+def _network_output(spec, result) -> dict:
+    """Per-node values, rounded to 6 significant digits: enough for a plot, half the bytes.
+
+    Phases are sent within one turn, [0, 2 pi). A fast oscillator's phase runs into the thousands,
+    and 6 digits of that would lose its position on the circle.
+    """
+    phases = {f.name for f in spec.network.fields if is_phase(f.units)}
+    nodes = {k: np.mod(v, 2 * np.pi) if k in phases else v for k, v in result.nodes.items()}
     return {
         "size": next(iter(result.nodes.values())).shape[1],
         "t": result.t_nodes.tolist(),
-        "fields": {k: [[float(f"{x:.6g}") for x in row] for row in v.tolist()] for k, v in result.nodes.items()},
+        "fields": {k: [[float(f"{x:.6g}") for x in row] for row in v.tolist()] for k, v in nodes.items()},
         "node_parameters": {k: v.tolist() for k, v in result.node_parameters.items()},
+        "frames_per_cycle": result.frames_per_cycle,
     }
 
 

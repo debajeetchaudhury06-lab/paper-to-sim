@@ -245,6 +245,8 @@ export interface NetworkOutput {
   t: number[]
   fields: Record<string, number[][]>
   node_parameters: Record<string, number[]>
+  /** Frames per oscillation of a fast node; null if nothing oscillates. */
+  frames_per_cycle?: number | null
 }
 
 export interface EigenSpec {
@@ -383,6 +385,8 @@ export interface SimulateRequest {
   t_end?: number
   n_points?: number
   refine_check?: boolean
+  /** Networks: send per-node values for this time range only, in full detail. */
+  node_window?: [number, number] | null
 }
 
 export interface SimulateResponse {
