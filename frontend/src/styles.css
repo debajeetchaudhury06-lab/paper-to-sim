@@ -1836,3 +1836,9 @@ button.cite.cite-edited {
     font-size: 0.82rem;
   }
 }
+
+/* The app is exactly one window high, so the demo list has to scroll inside it. */
+.stage:has(> .empty) {
+  min-height: 0;
+  overflow-y: auto;
+}
