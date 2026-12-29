@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, askAboutModel, extractFromPdf, getExample, runThresholds, simulate, verifyCitations } from './api'
+import { ApiError, askAboutModel, extractFromPdf, getExample, diagnoseCheck, runThresholds, simulate, verifyCitations } from './api'
 import { CitationContext, hasCitations, type CiteTarget } from './citations'
 import AccessDialog from './components/AccessDialog'
 import ControlRail from './components/ControlRail'
@@ -21,6 +21,7 @@ import type {
   SanityResult,
   SimulateResponse,
   SpecSource,
+  DiagnosisState,
   ThresholdResult,
 } from './types'
 
@@ -397,6 +398,25 @@ export default function App() {
     }
   }
 
+  // Why did a check fail? One entry per check, tied to the exact run.
+  const [diagnoses, setDiagnoses] = useState<{ key: string; byCheck: Record<number, DiagnosisState> } | null>(null)
+  const diagnosesFor = diagnoses && diagnoses.key === runKey ? diagnoses.byCheck : {}
+
+  const runDiagnosis = async (check: number) => {
+    if (!spec) return
+    const key = runKey
+    const put = (state: DiagnosisState, start = false) =>
+      setDiagnoses((d) =>
+        d?.key === key ? { key, byCheck: { ...d.byCheck, [check]: state } } : start ? { key, byCheck: { [check]: state } } : d,
+      )
+    put({ running: true, result: null, error: null }, true)
+    try {
+      put({ running: false, result: await diagnoseCheck(spec, check, params, initial, tEnd), error: null })
+    } catch (err) {
+      put({ running: false, result: null, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const runRefine = async () => {
     if (!spec) return
     const key = runKey
@@ -644,6 +664,8 @@ export default function App() {
           sanity={result?.sanity ?? []}
           refine={refineFor}
           onRefine={runRefine}
+          diagnoses={diagnosesFor}
+          onDiagnose={runDiagnosis}
           thresholds={thresholdsFor}
           onThresholds={runThresholdChecks}
           edited={edited}

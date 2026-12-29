@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   CitationReport,
   CurveComparison,
+  DiagnosisState,
   ModelSpec,
   SanityResult,
   SpecSource,
@@ -34,6 +35,9 @@ interface Props {
   sanity: SanityResult[]
   refine: { running: boolean; result: SanityResult | null; error: string | null } | null
   onRefine: () => void
+  /** Per check index: possible reasons for a failure, once asked for. */
+  diagnoses: Record<number, DiagnosisState>
+  onDiagnose: (check: number) => void
   thresholds: { running: boolean; results: ThresholdResult[] | null; error: string | null } | null
   onThresholds: () => void
   edited: boolean
@@ -140,6 +144,8 @@ export default function DetailsDrawer(props: Props) {
                     <ValidationRow
                       key={i}
                       result={r}
+                      diagnosis={props.diagnoses[i] ?? null}
+                      onDiagnose={() => props.onDiagnose(i)}
                       citation={spec.validation_targets[i]?.citation ?? null}
                       paperValue={changed(
                         original?.validation_targets[i]?.expected_value,

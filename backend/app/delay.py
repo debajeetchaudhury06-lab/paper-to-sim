@@ -18,7 +18,7 @@ from typing import Optional
 
 import numpy as np
 import sympy as sp
-from scipy.integrate import solve_ivp
+from .integrate import solve_ivp
 
 from .parser import make_symbols, parse_equation
 from .schemas import ModelSpec

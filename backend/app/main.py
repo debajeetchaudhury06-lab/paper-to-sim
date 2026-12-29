@@ -29,9 +29,12 @@ from .citations import verify_citations  # noqa: E402
 from .rescale import rescale  # noqa: E402
 from .units import check_units  # noqa: E402
 from .parser import ParseError  # noqa: E402
+from .diagnose import diagnose  # noqa: E402
 from .schemas import (  # noqa: E402
     AskRequest,
     AskResponse,
+    DiagnoseRequest,
+    Diagnosis,
     ExampleInfo,
     ExtractResponse,
     ModelSpec,
@@ -259,6 +262,14 @@ def run_thresholds(req: ThresholdRequest) -> list[ThresholdResult]:
             out.append(ThresholdResult(quantity=tc.quantity, parameter=tc.parameter, expected=tc.expected_value,
                                        found=False, note=f"search failed: {exc}"))
     return out
+
+
+@app.post("/diagnose", response_model=Diagnosis)
+def run_diagnosis(req: DiagnoseRequest) -> Diagnosis:
+    """Test possible reasons for one failed check. Up to 100 runs or 40 s; the check's result never changes."""
+    if not req.spec.extractable or req.check >= len(req.spec.validation_targets):
+        raise HTTPException(status_code=422, detail="there is no such check")
+    return diagnose(req.spec, req.check, req.params, req.initial, req.t_end)
 
 
 @app.post("/extract", response_model=ExtractResponse, dependencies=[Depends(paper_guard)])

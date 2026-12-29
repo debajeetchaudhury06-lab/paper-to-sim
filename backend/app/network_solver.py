@@ -11,7 +11,7 @@ from typing import Optional
 
 import numpy as np
 import scipy.sparse as sps
-from scipy.integrate import solve_ivp
+from .integrate import solve_ivp
 from scipy.special import ndtri
 
 from . import solver as base

@@ -28,6 +28,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Discrete maps**: x[n+1] = f(x[n]) (logistic, Hénon, standard map, population models with non-overlapping generations). Iterates as points, the attractor, and a cobweb diagram for 1D maps. Checks include the period of the attracting cycle and the Lyapunov exponent per iteration; fixed points are classified by |λ| < 1.
 - **Explore**: one slider per parameter; re-solves about 150 ms after you stop dragging.
 - **Validate against the paper**: up to three independent checks, shown as a live "2/3 match paper" chip. Each check measures one quantity: a peak or its time, a value at a time, a stated equilibrium, a period or frequency, an amplitude, a growth or decay rate, a time average or RMS, the speed of a travelling front (PDEs), or the largest Lyapunov exponent (ODEs). A time window skips transients.
+- **Why did it fail?** A button under each failed check runs the model again to test five possible reasons: sliders you moved, the app's own solver, rounding of the printed parameters, the starting values, and the paper's own time-step method. It can say "Rounding of Cd can explain this. At Cd = 0.67 (prints as 0.7), all 3 checks pass." The check still counts as failed.
 - **Tables from the paper**: a printed table of values is compared row by row and counted as a pass/fail check.
 - **Fair tolerances**: the number of digits the paper printed sets a minimum tolerance, so "0.37" is not held to 0.1%.
 - **Sanity checks with no paper value needed**: quantities the equations conserve (S + I + R, energy, total heat) must stay constant, and populations or concentrations must stay non-negative. These catch sign errors and missing terms even when the paper's number still matches. For PDEs, a grid-refinement check re-solves on a finer grid on request.
@@ -87,7 +88,7 @@ Byrne, Lewis, Dangerfield and Walton, Journal of Physics Special Topics (Univers
 | Peak Mach number | 1.5 | 1.504 | matches (0.28%) |
 | Time of maximum speed | 60 s | 58.7 s | differs (2.2%, tolerance 1.7%) |
 
-The failed check is left failing. An independent solution also gives 58.7 s. The paper describes "an iterative simulation in R" without a time step; a fixed 1 s loop gives 59 s, and counting steps from 1, as R does, would give 60. Rounding is a second candidate: the paper prints the drag coefficient as 0.7, and at 0.67, which also rounds to 0.7, all three checks pass. Neither explanation is proven.
+The failed check is left failing. An independent solution also gives 58.7 s. The paper describes "an iterative simulation in R" without a time step; a fixed 1 s loop gives 59 s, and counting steps from 1, as R does, would give 60. Rounding is a second candidate: the paper prints the drag coefficient as 0.7, and at 0.67, which also rounds to 0.7, all three checks pass (the "Why did it fail?" button finds this in 18 runs). Neither explanation is proven.
 
 This run also exposed four problems, all fixed in v3.8a.1: exports kept a "verified" quote on values changed with a slider, a quote could be green without containing its number, tolerances set by the paper's own rounding were called loose, and physical constants written as bare numbers raised misleading unit mismatches.
 
@@ -166,6 +167,10 @@ flowchart LR
 
 **The browser never evaluates equations.** Every slider move sends the spec plus overrides to `/simulate`. Requests are debounced and older in-flight requests are cancelled, so a fast drag never shows stale results.
 
+**A diagnosis is not an excuse.** It says "can explain", never "caused by", because finding values that would work does not show that the paper used them. The check stays failed, the sentences are templates filled with computed numbers (Claude is not asked), and a value that fixes one check by breaking another is marked "only partly". The rounding test needs the number exactly as printed, since 0.7 allows 0.65 to 0.75 and 0.70 allows far less, so the spec stores it as text. Whole numbers below 10 and values marked exact are never varied: reading l = 2 as 2 ± 0.5 would explain almost anything.
+
+**How rounding is searched.** Each value is moved to both ends of its interval, which gives the slope of every check. A linear program then finds the smallest change that puts all checks inside their tolerances, and the true model is run at that point to confirm it. The limit is 100 runs or 40 seconds.
+
 **A stuck solve can't hang the server.** Each solve has a wall-clock limit (`SOLVE_TIMEOUT_S`, default 10 s) checked inside the right-hand-side function, with a hint to mark the system as stiff.
 
 ## Limitations
@@ -177,6 +182,7 @@ flowchart LR
 - Citation checks need a text layer. Scanned PDFs get a banner and every badge stays unverified; quotes copied from typeset equations, figure labels or garbled tables are usually reported as not found even when they are right. A found quote shows where a value is stated, not that it was transcribed correctly, so the value itself still needs a look. Built-in demos carry no citations.
 - A few matching numbers do not prove the whole extraction is right, which is why assumptions are listed for review and sanity checks run on every solve.
 - Lyapunov exponents are computed from a single trajectory over the run; short runs give rough values, so give them a looser tolerance.
+- "Why did it fail?" covers single printed numbers, not tables, curves or thresholds. The rounding search assumes the checks respond smoothly, so in a chaotic model it can miss an explanation. Specs extracted before v4.1a do not hold the printed digits, and the test says so.
 - Chaotic systems can only be validated on early-time or statistical quantities.
 - Extraction quality depends on the paper. Papers that never state a concrete parameter set get medium or low confidence and more assumptions.
 
@@ -275,6 +281,8 @@ backend/
     parser.py       AST-whitelist equation parser (no eval)
     solver.py       lambdify + solve_ivp, map iteration, cobweb curve, overrides, timeout
     validation.py   checks vs paper values, peak refinement, printed-digit tolerance, curve and table scoring
+    diagnose.py     possible reasons for a failed check
+    integrate.py    solve_ivp with tighter tolerances or fixed-step schemes, for the diagnosis
     metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent, map cycle period
     eigen.py        eigenvalue problems, Chebyshev collocation, refinement and node checks
     delay.py        delay equations, method of steps

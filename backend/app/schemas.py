@@ -225,6 +225,15 @@ class StateVariable(BaseModel):
     description: str = ""
     units: str = ""
     initial_value: float
+    printed_value: Optional[str] = Field(
+        default=None,
+        description="The initial value exactly as printed in the paper, digits unchanged, in this spec's units (e.g. '0.7', "
+        "'9.80', '6.674e-11'). Null if the paper does not print it or you converted its units.",
+    )
+    exact: Optional[bool] = Field(
+        default=None,
+        description="true if the start was chosen for the run (x(0) = 1), false if it was measured, fitted or rounded.",
+    )
     citation: Optional[Citation] = Field(
         default=None, description="Where the paper states the initial value. " + CITATION_DESC
     )
@@ -242,6 +251,15 @@ class Parameter(BaseModel):
     default: float
     min: float
     max: float
+    printed_value: Optional[str] = Field(
+        default=None,
+        description="The default exactly as printed in the paper, digits unchanged, in this spec's units (e.g. '0.7', "
+        "'9.80', '6.674e-11'). Null if the paper does not print it or you converted its units.",
+    )
+    exact: Optional[bool] = Field(
+        default=None,
+        description="true if the value was chosen or defined, not measured or rounded: sigma = 10 in the Lorenz system, a power law's exponent 2, a run set up with K = 1.5. false for measured, fitted or rounded values.",
+    )
     citation: Optional[Citation] = Field(
         default=None, description="Where the paper gives the default value. " + CITATION_DESC
     )
@@ -455,6 +473,18 @@ class SolverHints(BaseModel):
         if v is not None and v not in allowed:
             raise ValueError(f"method must be one of {sorted(allowed)}")
         return v
+
+
+class PaperMethod(BaseModel):
+    """How the paper itself solved the model. Used only to find out why a check fails."""
+
+    scheme: Literal["euler", "symplectic_euler", "leapfrog", "midpoint", "heun", "rk4"] = Field(
+        description="euler (forward), symplectic_euler (semi-implicit, Euler-Cromer), leapfrog (also Verlet, Stormer, or "
+        "the central difference x[n+1] - 2x[n] + x[n-1]), midpoint (RK2), heun (improved Euler), rk4"
+    )
+    step: float = Field(gt=0, allow_inf_nan=False, description="The fixed time step, in the spec's time units")
+    note: str = Field(default="", max_length=300, description="Anything not stated outright, e.g. a scheme inferred from an equation")
+    citation: Optional[Citation] = Field(default=None, description="Where the paper states the step. " + CITATION_DESC)
 
 
 class Assumption(BaseModel):
@@ -980,6 +1010,11 @@ class ModelSpec(BaseModel):
     equations: list[Equation] = Field(default_factory=list)
     time_span: Optional[TimeSpan] = None
     solver_hints: SolverHints = Field(default_factory=SolverHints)
+    paper_method: Optional[PaperMethod] = Field(
+        default=None,
+        description="kind 'ode', 'hamiltonian' or 'network': the paper's own fixed-step scheme and its time step. Only if the paper "
+        "gives both; otherwise null. The app still solves accurately and uses this only to explain a failed check.",
+    )
     assumptions: list[Assumption] = Field(default_factory=list)
     validation_targets: list[ValidationTarget] = Field(
         default_factory=list,
@@ -1507,6 +1542,39 @@ class ThresholdResult(BaseModel):
     passed: Optional[bool] = None
     note: str = ""
     coarse: list[list[Optional[float]]] = Field(default_factory=list, description="[parameter, measure] of the first pass")
+
+
+class DiagnoseRequest(BaseModel):
+    spec: ModelSpec
+    check: int = Field(ge=0, description="Index of the failed check in validation_targets")
+    params: dict[str, float] = Field(default_factory=dict)
+    initial: dict[str, float] = Field(default_factory=dict)
+    t_end: Optional[float] = None
+
+
+class DiagnosisTest(BaseModel):
+    id: Literal["sliders", "solver", "rounding", "start", "method"]
+    title: str
+    status: Literal["can_explain", "partly", "not_enough", "not_tested"]
+    text: str
+    low: Optional[float] = Field(default=None, description="Smallest value of the check seen in this test")
+    high: Optional[float] = None
+    witness: dict[str, float] = Field(default_factory=dict, description="Values at which the check passes")
+    runs: int = 0
+
+
+class Diagnosis(BaseModel):
+    """Possible reasons for one failed check. It never changes the check's result."""
+
+    check: int
+    quantity: str
+    expected: Optional[float] = None
+    computed: Optional[float] = None
+    failed: bool = True
+    summary: str
+    tests: list[DiagnosisTest] = Field(default_factory=list)
+    runs: int = 0
+    seconds: float = 0.0
 
 
 class EigenOutput(BaseModel):

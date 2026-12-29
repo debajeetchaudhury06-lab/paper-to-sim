@@ -118,6 +118,9 @@ EQUATION RULES (violations cause rejection)
 PARAMETERS AND INITIAL CONDITIONS
 - Use the values the paper actually uses for its main result or figure. Prefer the configuration that the validation target refers to.
 - Slider ranges (min, max) should bracket the default and cover the physically interesting regime, typically 0.2x to 5x the default, or a range the paper explores. min <= default <= max is required.
+- printed_value (each parameter and initial value): copy the number exactly as printed, digits unchanged ("0.7", not "0.70"). The app uses the digits to work out which values would round to the same number. Leave it null if the paper does not print the number, or if you converted its units.
+- exact: true for a number that was chosen or defined, false for one that was measured, fitted or rounded.
+- If the paper gives both the fixed-step scheme and the time step it used to solve the model, fill paper_method. Do not guess either one. Do not change the model or the solver hints because of it.
 - If the paper nondimensionalises the model, use the dimensionless form it simulates and say so in assumptions.
 - Keep units consistent across all parameters and states. Write units as short strings ("1/day", "m/s", "dimensionless").
 

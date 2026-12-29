@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 import numpy as np
 import sympy as sp
-from scipy.integrate import solve_ivp
+from .integrate import solve_ivp
 from scipy.sparse import lil_matrix
 
 from . import solver as ode_solver

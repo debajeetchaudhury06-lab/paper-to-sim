@@ -1,5 +1,6 @@
-import type { Citation, ValidationResult } from '../types'
+import type { Citation, DiagnosisState, ValidationResult } from '../types'
 import CitationBadge from './CitationBadge'
+import DiagnosisPanel from './DiagnosisPanel'
 import { fmt } from '../format'
 
 const METRIC_LABEL: Record<string, string> = {
@@ -46,10 +47,12 @@ interface Props {
   /** Source of the paper's value. Undefined (not null) means "do not show a badge". */
   citation?: Citation | null
   paperValue?: string | null
+  diagnosis?: DiagnosisState | null
+  onDiagnose?: () => void
 }
 
 /** One paper-vs-simulation comparison. */
-export default function ValidationRow({ result: r, compact = false, citation, paperValue }: Props) {
+export default function ValidationRow({ result: r, compact = false, citation, paperValue, diagnosis, onDiagnose }: Props) {
   const cite =
     citation !== undefined ? (
       <div className="cite-line">
@@ -121,6 +124,7 @@ export default function ValidationRow({ result: r, compact = false, citation, pa
             <div className="warning small">Loose tolerance. Reason given: {r.tolerance_reason}</div>
           )}
           {r.note && <div className="muted small">{r.note}</div>}
+          {r.passed === false && onDiagnose && <DiagnosisPanel state={diagnosis ?? null} onRun={onDiagnose} />}
         </>
       )}
     </div>

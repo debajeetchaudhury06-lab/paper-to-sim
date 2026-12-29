@@ -32,6 +32,8 @@ export interface StateVariable {
   description: string
   units: string
   initial_value: number
+  printed_value?: string | null
+  exact?: boolean | null
   citation?: Citation | null
 }
 
@@ -42,6 +44,8 @@ export interface Parameter {
   default: number
   min: number
   max: number
+  printed_value?: string | null
+  exact?: boolean | null
   citation?: Citation | null
 }
 
@@ -324,6 +328,36 @@ export interface ThresholdCheck {
   tolerance_reason: string | null
   location_in_paper: string
   citation?: Citation | null
+}
+
+export interface DiagnosisTest {
+  id: 'sliders' | 'solver' | 'rounding' | 'start' | 'method'
+  title: string
+  status: 'can_explain' | 'partly' | 'not_enough' | 'not_tested'
+  text: string
+  low: number | null
+  high: number | null
+  witness: Record<string, number>
+  runs: number
+}
+
+/** Possible reasons for one failed check. Never changes the check's result. */
+export interface Diagnosis {
+  check: number
+  quantity: string
+  expected: number | null
+  computed: number | null
+  failed: boolean
+  summary: string
+  tests: DiagnosisTest[]
+  runs: number
+  seconds: number
+}
+
+export interface DiagnosisState {
+  running: boolean
+  result: Diagnosis | null
+  error: string | null
 }
 
 export interface ThresholdResult {

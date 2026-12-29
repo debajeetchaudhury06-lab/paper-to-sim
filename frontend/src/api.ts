@@ -9,6 +9,7 @@ import type {
   SimulateResponse,
   SweepMessage,
   SweepRequest,
+  Diagnosis,
   ThresholdResult,
   VerifyCitationsResponse,
 } from './types'
@@ -165,6 +166,21 @@ export async function askAboutModel(body: {
   })
 }
 
+
+/** Test possible reasons for one failed check (many runs; can take up to about 40 seconds). */
+export function diagnoseCheck(
+  spec: ModelSpec,
+  check: number,
+  params: Record<string, number>,
+  initial: Record<string, number>,
+  t_end: number,
+): Promise<Diagnosis> {
+  return request<Diagnosis>('/diagnose', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spec, check, params, initial, t_end }),
+  })
+}
 
 /** Run every threshold check of the spec (a coarse sweep plus bisection each; can take several seconds). */
 export function runThresholds(
