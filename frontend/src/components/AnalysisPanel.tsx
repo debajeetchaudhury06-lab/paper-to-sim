@@ -48,7 +48,7 @@ function PointCard({ fp, order, index }: { fp: FixedPoint; order: string[]; inde
       </div>
       <div className="small">
         <span className="muted">eigenvalues: </span>
-        <span className="mono">{eigList(fp.eigenvalues).join(',  ')}</span>
+        <span className="mono">{eigList(fp.eigenvalues).join(',  ') || 'not computed'}</span>
       </div>
     </div>
   )

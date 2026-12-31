@@ -69,6 +69,30 @@ def _classify_map(eig: np.ndarray) -> tuple[str, str, bool]:
     return "saddle", "unstable", True
 
 
+def _slopes(F, x: np.ndarray) -> np.ndarray:
+    """Jacobian of F at x by finite differences. NaN where the slope does not exist (for example sqrt(|x|) at 0).
+
+    For formulas that are 0/0 at a point where the slope is fine: SymPy writes d(x*y)**2/dx as 2*(x*y)**2/x.
+    """
+    n = len(x)
+    out = np.full((n, n), np.nan)
+    f0 = F(x)
+    for j in range(n):
+        got = []
+        for h in (1e-5, 1e-7):
+            for sign in (1.0, -1.0):
+                step = sign * h * (1.0 + abs(x[j]))
+                y = x.copy()
+                y[j] += step
+                got.append((F(y) - f0) / step)
+        g = np.array(got)
+        mid = (g[0] + g[1]) / 2
+        # Both sides and both step sizes must agree, or there is no slope to report.
+        ok = np.all(np.isfinite(g), axis=0) & (np.ptp(g, axis=0) <= 1e-3 * (1.0 + np.abs(mid)))
+        out[ok, j] = mid[ok]
+    return out
+
+
 def analyze(
     spec: ModelSpec, params: dict[str, float], result: Optional[SimulationResult] = None
 ) -> Optional[AnalysisResult]:
@@ -133,7 +157,12 @@ def analyze(
 
     def J(x: np.ndarray) -> np.ndarray:
         """Jacobian of f (the map itself, or the ODE right-hand side)."""
-        return np.asarray(j_num(*x), dtype=float).reshape(len(xs), len(xs))
+        with np.errstate(all="ignore"):
+            m = np.array(j_num(*x), dtype=float).reshape(len(xs), len(xs))
+            bad = ~np.isfinite(m)
+            if np.any(bad):
+                m[bad] = _slopes(F, np.asarray(x, dtype=float))[bad]
+        return m
 
     def JF(x: np.ndarray) -> np.ndarray:
         """Jacobian of the function whose roots are the fixed points."""
@@ -183,8 +212,13 @@ def analyze(
 
     points: list[FixedPoint] = []
     for x in sorted(found, key=lambda v: float(np.linalg.norm(v))):
-        eig = np.linalg.eigvals(J(x))
-        cls, stab, hyp = _classify_map(eig) if discrete else _classify(eig)
+        jac_here = J(x)
+        if np.all(np.isfinite(jac_here)):
+            eig = np.linalg.eigvals(jac_here)
+            cls, stab, hyp = _classify_map(eig) if discrete else _classify(eig)
+        else:
+            eig = np.array([])
+            cls, stab, hyp = "equilibrium (the equations have no slope here, so stability is not computed)", "unknown", False
         points.append(
             FixedPoint(
                 coords={n: float(v) for n, v in zip(state_names, x)},
@@ -200,6 +234,8 @@ def analyze(
     # A zero eigenvalue is the signature of a continuum; other non-hyperbolic points (centers,
     # saddle-centers) are isolated and are kept.
     def has_zero_eig(p: FixedPoint) -> bool:
+        if not p.eigenvalues:
+            return False
         lam = np.array([complex(a, b) for a, b in p.eigenvalues])
         return bool(np.any(np.abs(lam) <= 1e-7 * (1.0 + float(np.max(np.abs(lam))))))
 

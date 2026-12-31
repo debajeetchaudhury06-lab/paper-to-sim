@@ -274,6 +274,7 @@ Open `backend/tests/fixtures/units_demo.spec.json` with **Open file**. It is the
 ```bash
 python -m scripts.eval                                   # score saved specs in papers/ (free)
 python -m scripts.eval --live --model claude-sonnet-5-5   # extract every PDF live, then score
+python -m scripts.eval --rescore                         # score the saved live runs again, free
 python -m scripts.eval --live --repeat 3                  # stability of extraction across runs
 ```
 

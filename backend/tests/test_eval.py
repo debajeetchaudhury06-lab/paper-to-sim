@@ -106,7 +106,7 @@ def test_rates_count_what_they_say(tmp_path, monkeypatch):
                [lorenz, broken, kermack, NEGATIVE, lorenz, NEGATIVE],
                [good, {"extractable": True, "kind": "map"}, {"extractable": True}, {"extractable": False}, {"extractable": False}])
     for row in ("| Valid on the first try | 4/5 | 80% |", "| Valid within three tries | 5/5 |", "| Right kind of model | 1/2 |",
-                "| Parameter values found (read by hand) | 2/3 |", "| Printed numbers picked up as checks | 1/2 |",
+                "| Expected parameter values found | 2/3 |", "| Printed numbers picked up as checks | 1/2 |",
                 "| Checks against the paper passed | 4/5 |",  # Lorenz 3 of 3, Kermack 1 of 2
                 "| Good papers wrongly refused | 1/3 |", "| Unusable papers wrongly accepted | 1/2 |"):
         assert row in md, row + "\n" + md
@@ -134,7 +134,7 @@ def test_check_reports_what_is_missing(tmp_path, monkeypatch, capsys):
         {"id": "b", "pdf": "b.pdf", "url": "https://x.org/b", "expect": {"extractable": False}}]}))
     assert ev.main(["--check", "--cases", str(tmp_path / "c.json")]) == 1
     out = capsys.readouterr().out
-    assert "not the version" in out and "no number read by hand" in out and "https://x.org/b" in out and "1 that should be refused" in out
+    assert "not the version" in out and "no expected number listed" in out and "https://x.org/b" in out and "1 that should be refused" in out
 
 
 def test_add_case_asks_and_saves(tmp_path, monkeypatch):
@@ -187,3 +187,38 @@ def test_fetch_papers_skips_what_is_not_a_pdf(tmp_path, monkeypatch, capsys):
     assert fp.main(get=lambda u: b"%PDF-1.4" if u == "good" else b"<html>") == 1
     assert (tmp_path / "papers/good.pdf").exists() and not (tmp_path / "papers/html.pdf").exists()
     assert (tmp_path / "papers/have.pdf").read_bytes() == b"mine" and "Download it in the browser" in capsys.readouterr().out
+
+
+def test_a_crash_is_one_failed_paper_and_can_be_scored_again(tmp_path, monkeypatch):
+    lorenz = EXAMPLES["lorenz1963"].model_dump(mode="json")
+    real, calls = ev.analyze, []
+
+    def crash_once(*a):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return real(*a)
+
+    monkeypatch.setattr(ev, "analyze", crash_once)
+    exp = {"extractable": True, "kind": "ode"}
+    md = bench(tmp_path, monkeypatch, [lorenz, lorenz, {"x": 1}, {"x": 1}, {"x": 1}], [exp, exp, exp])
+    assert "the app crashed: RuntimeError: boom" in md and "| p1 | 1 | 2/2 | all correct |" in md
+
+    # Scored again without a client: the crash is gone, the failed extraction still counts, tokens are kept.
+    assert ev.main(["--rescore", "--cases", str(tmp_path / "cases.json"), "--out", str(tmp_path / "out")]) == 1
+    md = next((tmp_path / "out").glob("*-rescore.md")).read_text()
+    assert "| p0 | 1 | 2/2 | all correct |" in md and "| p2 | 1 | 0/0 | error |" in md
+    assert "| Valid within three tries | 2/3 |" in md and "Average tokens per paper" in md
+
+
+def test_rescore_reads_runs_from_before_the_meta_files(tmp_path, capsys):
+    out = tmp_path / "out"
+    spec = EXAMPLES["lorenz1963"].model_dump_json()
+    for stamp in ("20260101-000000", "20270101-000000"):
+        (out / f"{stamp}-specs").mkdir(parents=True)
+        (out / f"{stamp}-specs/a.run1.spec.json").write_text(spec)
+    (tmp_path / "cases.json").write_text(json.dumps({"cases": [
+        {"id": n, "pdf": f"{n}.pdf", "expect": {"extractable": True}} for n in ("a", "b")]}))
+    assert ev.main(["--rescore", "--cases", str(tmp_path / "cases.json"), "--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "a: run of 20270101-000000 (1 older, not counted)" in text and "Not run yet: b" in text

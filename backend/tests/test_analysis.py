@@ -161,3 +161,18 @@ def test_no_equilibrium_at_infinity_for_inverse_square_fall():
     assert abs(r.t[-1] - 1262.63) < 0.1  # the paper prints 1263 s
     a = analyze(spec, r.params_used, r)
     assert a.fixed_points == [] and not a.continuum
+
+
+@pytest.mark.parametrize("power", ["2", "2.0", "q"])
+def test_slope_that_is_zero_over_zero_on_a_line_of_rest_states(power):
+    """Modified Lorenz (arXiv 1508.06840): d(x*y)**2/dx is written 2*(x*y)**2/x, which is 0/0 on the line x = z = 0, where it can rest."""
+    eqs = {"x": "a*(y*z - x)", "y": "b*x - x*z", "z": f"(x*y)**{power} - c*z"}
+    a = run(model(eqs, {"a": 12, "b": 8, "c": 4, "q": 2}, {"x": 1, "y": 1, "z": 1}))
+    line = [p for p in a.fixed_points if abs(p.coords["x"]) < 1e-6 and abs(p.coords["z"]) < 1e-6]
+    assert line and all(sorted(round(e[0], 4) for e in p.eigenvalues) == [-12, -4, 0] for p in line)
+    assert any(abs(p.coords["z"] - 8) < 1e-6 and abs(abs(p.coords["x"]) - 6.727) < 1e-2 for p in a.fixed_points)
+
+
+def test_no_slope_means_stability_unknown():
+    a = run(model({"x": "-sqrt(Abs(x))*x/Abs(x)*0 - sqrt(Abs(x))"}, {}, {"x": 0.5}, t_end=1))
+    assert all(p.stability == "unknown" and p.eigenvalues == [] for p in a.fixed_points if abs(p.coords["x"]) < 1e-9)

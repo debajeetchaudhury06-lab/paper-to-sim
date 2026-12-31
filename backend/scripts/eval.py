@@ -24,9 +24,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import statistics
 import sys
 import time
+import traceback
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -203,7 +205,7 @@ def rates(results: list[CaseResult], live: bool) -> list[tuple[str, int, int]]:
     cited = [r for r in results if r.cites_total]
     out += [
         ("Right kind of model", *flags("kind_ok")),
-        ("Parameter values found (read by hand)", *pairs("params")),
+        ("Expected parameter values found", *pairs("params")),
         ("Printed numbers picked up as checks", *pairs("numbers")),
         ("Checks against the paper passed", *pairs("checks")),
         ("Units consistent", *flags("units_ok")),
@@ -225,7 +227,7 @@ def check_cases(cases: list[dict]) -> list[str]:
         elif c.get("sha256") and hashlib.sha256(pdf.read_bytes()).hexdigest() != c["sha256"]:
             out.append(f"{c['id']}: the PDF is not the version the facts were read from")
         if e.get("extractable") and not (e.get("printed_numbers") or e.get("param_values")):
-            out.append(f"{c['id']}: no number read by hand, so only the structure is scored")
+            out.append(f"{c['id']}: no expected number listed, so only the structure is scored")
     return out
 
 
@@ -253,6 +255,10 @@ def run_saved(case: dict, specs_dir: Path) -> CaseResult:
     if not path.exists():
         res.error = f"no saved spec at {path}"
         return res
+    return guarded(res, lambda: _score_file(res, case, path))
+
+
+def _score_file(res: CaseResult, case: dict, path: Path) -> CaseResult:
     try:
         spec = ModelSpec.model_validate_json(path.read_text())
     except Exception as exc:
@@ -276,11 +282,12 @@ def run_live(case: dict, run: int, model: Optional[str], out_dir: Path, client=N
     try:
         ex = extract_spec(pdf.read_bytes(), client=client, model=model, cache_instructions=True)
     except (ValueError, ClaudeAPIError) as exc:
-        res.error = str(exc)
+        res.error = str(exc)  # says nothing about the paper, so it is not kept for --rescore
         return res
     except ExtractionError as exc:
         res.error = f"{exc}: {'; '.join(e.splitlines()[0] for e in exc.errors)}"
         res.seconds, res.valid_on = time.monotonic() - start, 0
+        save_meta(res, out_dir, model or os.getenv("CLAUDE_MODEL"))
         return res
     res.seconds = time.monotonic() - start
     res.valid_on = ex.valid_on
@@ -289,12 +296,78 @@ def run_live(case: dict, run: int, model: Optional[str], out_dir: Path, client=N
     res.n_assumptions = len(ex.spec.assumptions)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{case['id']}.run{run}.spec.json").write_text(ex.spec.model_dump_json(indent=2))
-    res.criteria = score_spec(ex.spec, case["expect"])
-    model_facts(res, ex.spec, case["expect"])
+    save_meta(res, out_dir, model or os.getenv("CLAUDE_MODEL"))
+
+    def score() -> CaseResult:
+        res.criteria = score_spec(ex.spec, case["expect"])
+        model_facts(res, ex.spec, case["expect"])
+        return res
+
+    guarded(res, score)
     if ex.citations is not None:
         res.cites_found = ex.citations.verified + ex.citations.page_corrected
         res.cites_total = ex.citations.total
     return res
+
+
+META = ("error", "attempts", "input_tokens", "output_tokens", "seconds", "valid_on")
+
+
+def save_meta(res: CaseResult, out_dir: Path, model: Optional[str]) -> None:
+    """Written right after each paper, so a crash or Ctrl+C later loses nothing that was paid for."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = {k: getattr(res, k) for k in META} | {"model": model}
+    (out_dir / f"{res.id}.run{res.run}.meta.json").write_text(json.dumps(data, indent=2))
+
+
+def saved_runs(case_id: str, out: Path) -> dict[str, dict[int, dict]]:
+    """{stamp: {run: facts}} of every saved live run of one paper, failed extractions included."""
+    runs: dict[str, dict[int, dict]] = {}
+
+    def slot(stamp: str, run: int) -> dict:
+        return runs.setdefault(stamp, {}).setdefault(run, {})
+
+    for f in out.glob("*-live.json"):  # reports of finished runs, also from before the meta files existed
+        for r in json.loads(f.read_text()):
+            if r["id"] == case_id and (r.get("valid_on") == 0 or r.get("input_tokens")):
+                slot(f.name.removesuffix("-live.json"), r["run"]).update({k: r.get(k) for k in META if k != "error"})
+                if r.get("valid_on") == 0:
+                    slot(f.name.removesuffix("-live.json"), r["run"])["error"] = r["error"]
+    for f in out.glob(f"*-specs/{case_id}.run*.json"):
+        run, what = f.name.removeprefix(f"{case_id}.run").split(".")[:2]
+        here = slot(f.parent.name.removesuffix("-specs"), int(run))
+        here.update(json.loads(f.read_text()) if what == "meta" else {"spec": f})
+    return runs
+
+
+def rescore(case: dict, out: Path) -> tuple[list[CaseResult], str, int]:
+    """Score the newest live run of a paper again, without the API. Also its stamp and how many older runs there are."""
+    runs = saved_runs(case["id"], out)
+    if not runs:
+        return [], "", 0
+    stamp = max(runs)
+    results = []
+    for run, facts in sorted(runs[stamp].items()):
+        res = CaseResult(id=case["id"], run=run, should_work=case["expect"].get("extractable"), kind=case["expect"].get("kind"))
+        if "spec" in facts:
+            res = guarded(res, lambda: _score_file(res, case, facts["spec"]))
+        for k in META:
+            if k != "error" and facts.get(k) is not None:
+                setattr(res, k, facts[k])
+        if "spec" not in facts:
+            res.error = facts.get("error") or "no model was saved"
+        results.append(res)
+    return results, stamp, sum(len(r) for s, r in runs.items() if s != stamp)
+
+
+def guarded(res: CaseResult, work) -> CaseResult:
+    """A crash in the app is a failure of this paper, not the end of the whole run."""
+    try:
+        return work()
+    except Exception as exc:
+        traceback.print_exc()
+        res.error = f"the app crashed: {type(exc).__name__}: {exc}"
+        return res
 
 
 def report(results: list[CaseResult], label: str, live: bool) -> str:
@@ -379,6 +452,7 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
     ap.add_argument("--only", nargs="*", help="case ids to run")
     ap.add_argument("--out", type=Path, default=BACKEND / "eval" / "results")
     ap.add_argument("--all", action="store_true", help="with --live: count papers without a PDF as errors")
+    ap.add_argument("--rescore", action="store_true", help="score the newest saved live run of each paper again (free, no API)")
     ap.add_argument("--check", action="store_true", help="only report what is missing in the cases")
     args = ap.parse_args(argv)
 
@@ -395,10 +469,24 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
         print(f"\n{len(cases)} papers: {good} that should work, {len(cases) - good} that should be refused.")
         return 1 if missing else 0
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    import os
-
     label = f"live {args.model or os.getenv('CLAUDE_MODEL', '?')}" if args.live else f"saved specs in {args.specs.name}/"
     results: list[CaseResult] = []
+    notes: list[str] = []
+    if args.rescore:
+        args.live, label = True, "saved live runs, scored again"
+        never = []
+        for case in cases:
+            got, when, older = rescore(case, args.out)
+            for r in got:
+                r.read_by_ai = "Claude" in case.get("read_by", "")
+            results += got
+            if not got:
+                never.append(case["id"])
+            else:
+                notes.append(f"- {case['id']}: run of {when}" + (f" ({older} older, not counted)" if older else ""))
+        if never:
+            notes.append(f"- Not run yet: {', '.join(never)}")
+        cases = []
     for case in cases:
         for run in range(1, (args.repeat if args.live else 1) + 1):
             print(f"{case['id']} run {run} ...", flush=True)
@@ -413,9 +501,11 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
             results.append(r)
 
     md = report(results, label, args.live)
+    if notes:
+        md += "\n## Which runs\n\n" + "\n".join(notes) + "\n"
     print("\n" + md)
     args.out.mkdir(parents=True, exist_ok=True)
-    slug = "live" if args.live else "saved"
+    slug = "rescore" if args.rescore else "live" if args.live else "saved"
     (args.out / f"{stamp}-{slug}.md").write_text(md)
     (args.out / f"{stamp}-{slug}.json").write_text(
         json.dumps([asdict(r) | {"score": r.score} for r in results], indent=2)
