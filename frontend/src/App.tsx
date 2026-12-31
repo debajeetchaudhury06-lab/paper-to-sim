@@ -329,13 +329,22 @@ export default function App() {
       inflight.current = ctrl
       setSimulating(true)
       try {
-        const res = await simulate({ spec: { ...spec, paper: null }, params, initial, t_end: tEnd, node_window: activeWindow }, ctrl.signal)
+        const body = { spec: { ...spec, paper: null }, params, initial, t_end: tEnd, node_window: activeWindow }
+        const res = await simulate(body, ctrl.signal)
         if (!ctrl.signal.aborted) {
           setResult(res)
           setSimError(null)
           // Show the equations the backend derived from H (they change when H is edited).
           if (spec.kind === 'hamiltonian' && JSON.stringify(res.derived_equations) !== JSON.stringify(spec.equations)) {
             setSpec((cur) => (cur && cur.kind === 'hamiltonian' ? { ...cur, equations: res.derived_equations } : cur))
+          }
+          // The test for chaos solves twice more, so it follows the plot once the sliders have been still for a moment.
+          if (res.chaos_possible) {
+            setSimulating(false)
+            await new Promise((r) => setTimeout(r, 500))
+            if (ctrl.signal.aborted) return
+            const full = await simulate({ ...body, chaos_check: true }, ctrl.signal).catch(() => null)
+            if (full?.chaos && !ctrl.signal.aborted) setResult(full)
           }
         }
       } catch (err) {
@@ -664,6 +673,7 @@ export default function App() {
           validations={result?.validations ?? []}
           curves={result?.curves ?? []}
           sanity={result?.sanity ?? []}
+          chaos={result?.chaos ?? null}
           refine={refineFor}
           onRefine={runRefine}
           diagnoses={diagnosesFor}

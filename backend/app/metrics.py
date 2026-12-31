@@ -63,6 +63,43 @@ def period(t: np.ndarray, y: np.ndarray, level: Optional[float] = None) -> float
     return float(np.mean(np.diff(times)))
 
 
+def spectral_peak(t: np.ndarray, y: np.ndarray) -> float:
+    """Frequency (cycles per time unit) of the highest peak of the power spectrum (Welch's method).
+
+    For motion that repeats only roughly, where a period from zero crossings jumps about. Raises if no peak
+    stands out, because the highest point of a flat spectrum is an accident.
+    """
+    from scipy.signal import welch
+
+    n = len(y)
+    if n < 64:
+        raise ValueError(f"a spectrum needs at least 64 points, and the window holds {n}")
+    dt = float(t[-1] - t[0]) / (n - 1)
+    if float(np.ptp(y)) <= 1e-12 * (1 + float(np.max(np.abs(y)))):
+        raise ValueError("the quantity is constant, so it has no frequency")
+    seg = max(64, n // 3)
+    f, p = welch(y, fs=1 / dt, nperseg=seg, nfft=8 * seg, detrend="linear")
+    lowest = 2.0 / (seg * dt)  # fewer than two cycles per segment is drift, not a frequency
+    ok = f >= lowest
+    if not ok.any():
+        raise ValueError("the window is too short to resolve a frequency")
+    k = int(np.flatnonzero(ok)[np.argmax(p[ok])])
+    width = 2.0 / (seg * dt)
+    share = float(p[np.abs(f - f[k]) <= width].sum() / p.sum())
+    edge = f[k] < 1.5 * lowest and p[k] <= p[max(k - 1, 0)]
+    if share < 0.25 or edge:
+        raise ValueError(f"no frequency stands out: the highest peak holds only {share:.0%} of the power")
+    return _parabola(f, p, k)
+
+
+def _parabola(x: np.ndarray, y: np.ndarray, k: int) -> float:
+    if not 0 < k < len(y) - 1:
+        return float(x[k])
+    a, b, c = y[k - 1], y[k], y[k + 1]
+    d = a - 2 * b + c
+    return float(x[k] + (0.5 * (a - c) / d if d else 0.0) * (x[1] - x[0]))
+
+
 def amplitude(y: np.ndarray) -> float:
     return float((np.max(y) - np.min(y)) / 2)
 
@@ -142,6 +179,26 @@ def lyapunov(
     window: Optional[list[float]],
     timeout_check,
 ) -> float:
+    """Largest Lyapunov exponent of a flow: mean stretching rate of a tangent vector over the window."""
+    a, b = (window if window is not None else (t0 + 0.1 * (t1 - t0), t1))
+    if not (t0 <= a < b <= t1):
+        raise ValueError(f"t_window [{a}, {b}] must lie inside the simulated span [{t0}, {t1}]")
+    acc = stretching(rhs_exprs, x_syms, t_sym, param_subs, x0, t0, t1, [a, b], timeout_check)
+    return float((acc[1] - acc[0]) / (b - a))
+
+
+def stretching(
+    rhs_exprs: list[sp.Expr],
+    x_syms: list[sp.Symbol],
+    t_sym: sp.Symbol,
+    param_subs: dict[sp.Symbol, float],
+    x0: np.ndarray,
+    t0: float,
+    t1: float,
+    marks: list[float],
+    timeout_check,
+) -> np.ndarray:
+    """Log of how much a small difference has grown, at each time in `marks`."""
     n = len(x_syms)
     exprs = [e.subs(param_subs) for e in rhs_exprs]
     jac = sp.Matrix(exprs).jacobian(x_syms)
@@ -161,15 +218,11 @@ def lyapunov(
         return np.concatenate([fx, Jd - r * d, [r]])
 
     d0 = np.ones(n) / np.sqrt(n)
-    a, b = (window if window is not None else (t0 + 0.1 * (t1 - t0), t1))
-    if not (t0 <= a < b <= t1):
-        raise ValueError(f"t_window [{a}, {b}] must lie inside the simulated span [{t0}, {t1}]")
     with np.errstate(all="ignore"):
-        sol = solve_ivp(rhs, (t0, t1), np.concatenate([x0, d0, [0.0]]), method="DOP853", rtol=1e-9, atol=1e-11, t_eval=[a, b], dense_output=False)
+        sol = solve_ivp(rhs, (t0, t1), np.concatenate([x0, d0, [0.0]]), method="DOP853", rtol=1e-9, atol=1e-11, t_eval=marks, dense_output=False)
     if not sol.success or not np.all(np.isfinite(sol.y)):
         raise ValueError(f"tangent-space integration failed: {sol.message}")
-    acc = sol.y[-1]
-    return float((acc[1] - acc[0]) / (b - a))
+    return sol.y[-1]
 
 
 # ---------- discrete maps ----------

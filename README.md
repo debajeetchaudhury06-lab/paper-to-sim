@@ -30,6 +30,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Validate against the paper**: up to three independent checks, shown as a live "2/3 match paper" chip. Each check measures one quantity: a peak or its time, a value at a time, a stated equilibrium, a period or frequency, an amplitude, a growth or decay rate, a time average or RMS, the speed of a travelling front (PDEs), or the largest Lyapunov exponent (ODEs). A time window skips transients.
 - **Why did it fail?** A button under each failed check runs the model again to test five possible reasons: sliders you moved, the app's own solver, rounding of the printed parameters, the starting values, and the paper's own time-step method. It can say "Rounding of Cd can explain this. At Cd = 0.67 (prints as 0.7), all 3 checks pass." The check still counts as failed.
 - **Where each number came from**: every checked number is labelled "in the text", "check the number" (quote found without it, or the number on the page without the quote), "scanned page", "from a figure" or "not found". Figure readings are compared with a range, and they and unsourced numbers never count in the score.
+- **Chaos mode**: if the motion is chaotic, the plot marks the time after which nothing can be compared with the paper, later values are "not comparable" (no pass, no fail), and the Checks tab lists what still can be compared: the Lyapunov exponent, the highest and lowest values, and the main frequency.
 - **Tables from the paper**: a printed table of values is compared row by row and counted as a pass/fail check.
 - **Fair tolerances**: the number of digits the paper printed sets a minimum tolerance, so "0.37" is not held to 0.1%.
 - **Sanity checks with no paper value needed**: quantities the equations conserve (S + I + R, energy, total heat) must stay constant, and populations or concentrations must stay non-negative. These catch sign errors and missing terms even when the paper's number still matches. For PDEs, a grid-refinement check re-solves on a finer grid on request.
@@ -176,6 +177,10 @@ flowchart LR
 
 **Freedom weakens an explanation.** The rounding search moves as few values as possible. If it needs two or more, and at least as many as there are failed checks, it says "weak evidence": with that much freedom almost anything fits.
 
+**"Not comparable" cannot hide a failure.** A late value is set aside only if a second run, started about one input rounding away, parts from the first for good, *and* the largest Lyapunov exponent is positive on both halves of the run, *and* the motion does not simply blow up or come to rest. A late value that happens to match is set aside too. The time is measured from the two runs, not taken from the formula ln(gap/start)/exponent, because growth is uneven: for Lorenz the formula gives 15 and the runs part at 22.6.
+
+**Sliders stay quick.** The test needs a second run and an exponent (about 1 to 4 seconds for Lorenz), so the plot is drawn first and the test follows once the sliders are still.
+
 **A stuck solve can't hang the server.** Each solve has a wall-clock limit (`SOLVE_TIMEOUT_S`, default 10 s) checked inside the right-hand-side function, with a hint to mark the system as stiff.
 
 ## Limitations
@@ -189,6 +194,7 @@ flowchart LR
 - Lyapunov exponents are computed from a single trajectory over the run; short runs give rough values, so give them a looser tolerance.
 - "Why did it fail?" covers single printed numbers, not tables, curves or thresholds. The rounding search assumes the checks respond smoothly, so in a chaotic model it can miss an explanation. Specs extracted before v4.1a do not hold the printed digits, and the test says so.
 - The number labels cover single printed values and thresholds, not whole tables or curves. Claude itself says whether a number was read off a figure. Two uploads can still pick different checks, so scores can differ even with fixed strictness.
+- Chaos mode covers ODEs without events, maps and Hamiltonian models, not delay, noise, network or PDE models. A run too short to show chaos counts as regular. Input precision is taken as at worst 1 part in 1000: coarser inputs change the model itself, which is what the rounding test is for.
 - Chaotic systems can only be validated on early-time or statistical quantities.
 - Extraction quality depends on the paper. Papers that never state a concrete parameter set get medium or low confidence and more assumptions.
 
@@ -290,6 +296,7 @@ backend/
     diagnose.py     possible reasons for a failed check
     integrate.py    solve_ivp with tighter tolerances or fixed-step schemes, for the diagnosis
     provenance.py   where a checked number came from, what counts, tolerance from printed digits
+    chaos.py        is the motion chaotic, and up to when can it be compared
     metrics.py      period, amplitude, growth rate, averages, front speed, Lyapunov exponent, map cycle period
     eigen.py        eigenvalue problems, Chebyshev collocation, refinement and node checks
     delay.py        delay equations, method of steps

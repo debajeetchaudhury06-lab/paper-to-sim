@@ -86,6 +86,7 @@ export const VALIDATION_METRICS = [
   'period',
   'frequency',
   'angular_frequency',
+  'spectral_peak',
   'amplitude',
   'oscillation_count',
   'growth_rate',
@@ -150,6 +151,8 @@ export interface ValidationResult {
   /** Figure values: the range compared with, and whether the simulation is inside it. */
   band: [number, number] | null
   in_band: boolean | null
+  /** False: a late value of a chaotic run. No pass, no fail. */
+  comparable: boolean
   tolerance: number | null
   loose_tolerance: boolean
   tolerance_reason: string | null
@@ -460,6 +463,16 @@ export interface SimulateRequest {
   refine_check?: boolean
   /** Networks: send per-node values for this time range only, in full detail. */
   node_window?: [number, number] | null
+  chaos_check?: boolean
+}
+
+export interface ChaosInfo {
+  exponent: number
+  halves: [number, number]
+  fair_until: number | null
+  start_gap: number
+  text: string
+  measures: { label: string; metric: string; expression: string | null; value: number; halves: number[] }[]
 }
 
 export interface SimulateResponse {
@@ -475,6 +488,9 @@ export interface SimulateResponse {
   x: number[]
   fields: Record<string, number[][]>
   sanity: SanityResult[]
+  /** Set only if the motion is chaotic at the current values. */
+  chaos?: ChaosInfo | null
+  chaos_possible?: boolean
   cobweb: { x: number[]; fx: number[] } | null
   energy: number[]
   poincare: PoincareData | null

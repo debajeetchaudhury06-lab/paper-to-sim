@@ -11,7 +11,7 @@ on how coarse the output grid is. Without that, a time-of-peak check on a
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import sympy as sp
@@ -21,6 +21,9 @@ from .parser import ParseError, make_symbols, parse_equation
 from . import metrics
 from .schemas import EVENT_METRICS, STEADY_METRICS, AnalysisResult, CurveComparison, LOOSE_TOLERANCE, ModelSpec, ValidationMetric, ValidationResult, ValidationTarget
 from .solver import SimulationResult
+
+if TYPE_CHECKING:
+    from .chaos import Chaos
 
 DEFAULT_TOLERANCE = 0.05
 
@@ -155,6 +158,8 @@ def _measure(vt: ValidationTarget, t: np.ndarray, y: np.ndarray, discrete: bool 
             return 1.0 / metrics.period(tw, yw, vt.level)
         if metric == M.angular_frequency:
             return 2 * np.pi / metrics.period(tw, yw, vt.level)
+        if metric == M.spectral_peak:
+            return metrics.spectral_peak(tw, yw)
         if metric == M.amplitude:
             return metrics.amplitude(yw)
         if metric == M.oscillation_count:
@@ -220,15 +225,54 @@ def printed_tolerance(printed: Optional[str], expected: float) -> Optional[float
 
 
 def validate(
-    spec: ModelSpec, result: SimulationResult, analysis: Optional[AnalysisResult] = None
+    spec: ModelSpec, result: SimulationResult, analysis: Optional[AnalysisResult] = None, chaos: Optional["Chaos"] = None
 ) -> list[ValidationResult]:
-    """One result per validation target (empty list if the spec has none)."""
+    """One result per validation target (empty list if the spec has none). With `chaos` (from chaos.assess),
+    late values of a chaotic run are marked as not comparable."""
     needs_fp = any(vt.metric == ValidationMetric.equilibrium_value for vt in spec.validation_targets)
     if needs_fp and analysis is None:
         from .analysis import analyze  # local import: analysis imports solver, solver is light
 
         analysis = analyze(spec, result.params_used, result)
-    return [validate_target(spec, vt, result, analysis) for vt in spec.validation_targets]
+    out = [validate_target(spec, vt, result, analysis) for vt in spec.validation_targets]
+    if chaos is not None:
+        for vt, r in zip(spec.validation_targets, out):
+            _judge_chaos(spec, vt, r, result, chaos)
+    return out
+
+
+def _judge_chaos(spec: ModelSpec, vt: ValidationTarget, r: ValidationResult, result: SimulationResult, chaos: "Chaos") -> None:
+    from .chaos import STEADY, late_reason
+
+    if not r.checkable or r.computed is None:
+        return
+    first = None
+    if vt.metric == ValidationMetric.first_local_max:
+        first = _measure(vt.model_copy(update={"metric": ValidationMetric.time_of_first_local_max}), result.t,
+                         _evaluate_expression(spec, result, vt.expression), discrete=spec.kind == "map")
+    # The gap is a fraction of the state's range, the tolerance a fraction of the value: the same order of size.
+    tol = r.tolerance if r.tolerance is not None else DEFAULT_TOLERANCE
+    why = late_reason(chaos, vt, r.computed, tol, float(result.t[-1]), first)
+    if why:
+        r.comparable, r.counted, r.passed, r.in_band, r.band = False, False, None, None, None
+        r.note = why
+        return
+    halves: list[float] = []
+    if vt.metric == ValidationMetric.lyapunov and vt.t_window is None:
+        halves = list(chaos.halves)
+    elif vt.metric in STEADY and vt.expression:
+        a, b = vt.t_window or (float(result.t[0]), float(result.t[-1]))
+        if vt.t_window is None and vt.metric.value in STEADY_METRICS:
+            a += metrics.DEFAULT_SKIP * (b - a)
+        y, m = _evaluate_expression(spec, result, vt.expression), 0.5 * (a + b)
+        try:
+            halves = [_measure(vt.model_copy(update={"t_window": w}), result.t, y, spec.kind == "map") for w in ([a, m], [m, b])]
+        except ValueError:
+            return
+    if halves and abs(halves[0] - halves[1]) > tol * (abs(vt.expected_value) or 1.0):
+        warn = (f"Not settled: the two halves of the run give {halves[0]:.4g} and {halves[1]:.4g}, further apart than this check "
+                "allows. Use a longer run.")
+        r.note = f"{r.note} {warn}".strip()
 
 
 def _equilibrium_value(
@@ -429,7 +473,9 @@ def _eigen_check(spec: ModelSpec, vt: ValidationTarget, result, base: dict) -> V
     return _compare(vt, computed, base)
 
 
-def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveComparison]:
+def compare_curves(
+    spec: ModelSpec, result: SimulationResult, chaos: Optional["Chaos"] = None
+) -> list[CurveComparison]:
     """Overlay each reference curve on the simulation and score the match.
 
     Score = RMS difference at the paper's points divided by the range of the
@@ -456,6 +502,12 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
             continue
         a0, a1 = float(axis[0]), float(axis[-1])
         inside = (pts[:, 0] >= a0) & (pts[:, 0] <= a1)
+        fair = None
+        if chaos is not None:
+            fair = chaos.fair_until(c.tolerance if c.kind == "table" and c.tolerance else TABLE_TOLERANCE)
+        too_late = int(np.sum(inside & (pts[:, 0] > fair))) if fair is not None else 0
+        if too_late:
+            inside &= pts[:, 0] <= fair
         common = {
             "paper_t": pts[:, 0].tolist(),
             "paper_y": pts[:, 1].tolist(),
@@ -465,11 +517,14 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
         }
         if inside.sum() < 2:
             what = "domain" if profile else "simulated time span"
+            where = f"The paper's points lie outside the {what} [{a0:g}, {a1:g}]."
+            if too_late:
+                where = f"Not comparable: the motion is chaotic, and the paper's points lie after about t = {fair:.3g}, where runs differ anyway."
             out.append(
                 CurveComparison(
                     checkable=False,
                     is_check=c.kind == "table",
-                    note=f"The paper's points lie outside the {what} [{a0:g}, {a1:g}].",
+                    note=where,
                     **base,
                     **common,
                 )
@@ -489,7 +544,11 @@ def compare_curves(spec: ModelSpec, result: SimulationResult) -> list[CurveCompa
                 "tolerance": tol,
                 "max_error": float(np.max(np.abs(sim_at - ref_y)) / span),
             }
-        note = "" if inside.all() else f"{int((~inside).sum())} point(s) outside the simulated range were ignored."
+        outside = int((~inside).sum()) - too_late
+        note = f"{outside} point(s) outside the simulated range were ignored." if outside else ""
+        if too_late:
+            note += f" {too_late} point(s) after about t = {fair:.3g} were left out: the motion is chaotic, so they cannot be compared."
+            note = note.strip()
         if c.kind == "digitized":
             note = (note + " " if note else "") + "Points were read off a figure, so expect a few percent of reading error."
         out.append(

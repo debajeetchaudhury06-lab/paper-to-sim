@@ -519,6 +519,7 @@ class ValidationMetric(str, Enum):
     period = "period"
     frequency = "frequency"
     angular_frequency = "angular_frequency"
+    spectral_peak = "spectral_peak"
     amplitude = "amplitude"
     growth_rate = "growth_rate"
     decay_rate = "decay_rate"
@@ -541,7 +542,7 @@ EVENT_METRICS = {"event_count", "event_rate", "mean_event_interval", "first_even
 
 # Metrics that describe sustained behaviour: by default they skip the first
 # 25% of the run as transient, unless t_window says otherwise.
-STEADY_METRICS = {"period", "frequency", "angular_frequency", "amplitude", "oscillation_count"}
+STEADY_METRICS = {"period", "frequency", "angular_frequency", "spectral_peak", "amplitude", "oscillation_count"}
 
 
 class ValidationTarget(BaseModel):
@@ -1454,6 +1455,7 @@ class SimulateRequest(BaseModel):
     refine_check: bool = Field(
         default=False, description="PDE only: also re-solve on a finer grid and report how much the answer changes"
     )
+    chaos_check: bool = Field(default=False, description="Also test for chaos (a second run and a Lyapunov exponent)")
     node_window: Optional[tuple[float, float]] = Field(
         default=None, description="Networks only: send per-node values for this time range only, in full detail"
     )
@@ -1486,6 +1488,26 @@ class ValidationResult(BaseModel):
     counted: bool = Field(default=True, description="Does this check count in the score?")
     band: Optional[list[float]] = Field(default=None, description="Figure values: the range compared with")
     in_band: Optional[bool] = None
+    comparable: bool = Field(default=True, description="False: a late value of a chaotic run, which nothing can reproduce")
+
+
+class ChaosMeasure(BaseModel):
+    label: str
+    metric: str
+    expression: Optional[str] = None
+    value: float
+    halves: list[float] = Field(description="The same measure on the first and the second half of the settled run")
+
+
+class ChaosInfo(BaseModel):
+    """Only present if the motion was found to be chaotic at the current values."""
+
+    exponent: float
+    halves: list[float]
+    fair_until: Optional[float] = Field(default=None, description="Time after which runs differ by 1% of the range")
+    start_gap: float = Field(description="Relative difference in the starts of the test run")
+    text: str
+    measures: list[ChaosMeasure] = Field(default_factory=list, description="What does not depend on the exact start")
 
 
 class FixedPoint(BaseModel):
@@ -1717,6 +1739,8 @@ class SimulateResponse(BaseModel):
         default_factory=dict, description="PDE models: field values, one row per saved time, one column per x"
     )
     sanity: list[SanityResult] = Field(default_factory=list)
+    chaos: Optional[ChaosInfo] = Field(default=None, description="Set only if the motion is chaotic")
+    chaos_possible: bool = Field(default=False, description="Not tested, but this kind of model can be chaotic: ask again with chaos_check")
     cobweb: Optional[Cobweb] = Field(default=None, description="1D maps: f(x) sampled over the orbit's range")
     energy: list[float] = Field(default_factory=list, description="Hamiltonian models: H along the saved times")
     poincare: Optional[Poincare] = None

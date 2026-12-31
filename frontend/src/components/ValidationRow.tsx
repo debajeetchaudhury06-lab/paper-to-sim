@@ -17,6 +17,7 @@ const METRIC_LABEL: Record<string, string> = {
   period: 'period of',
   frequency: 'frequency of',
   angular_frequency: 'angular frequency of',
+  spectral_peak: 'main frequency of',
   amplitude: 'amplitude of',
   oscillation_count: 'number of cycles of',
   growth_rate: 'growth rate of',
@@ -90,13 +91,13 @@ export default function ValidationRow({ result: r, compact = false, citation, pa
     r.error_kind === 'absolute' ? `off by ${fmt(r.error ?? 0)}` : `${pct(r.error ?? 0)} off`
   const tol = r.error_kind === 'absolute' ? fmt(r.tolerance ?? 0) : pct(r.tolerance ?? 0)
 
-  const verdict = r.band ? (r.in_band ? 'inside the range' : 'outside the range') : r.passed ? '✓ matches' : '✗ differs'
+  const verdict = !r.comparable ? '~ not comparable' : r.band ? (r.in_band ? 'inside the range' : 'outside the range') : r.passed ? '✓ matches' : '✗ differs'
 
   return (
     <div className={`vrow ${!r.counted ? 'vrow-none' : r.passed ? 'vrow-pass' : 'vrow-fail'}`}>
       <div className="vrow-head">
         <span className="verdict">{verdict}</span>
-        <span className="muted small">{r.band ? `range ${fmt(r.band[0])} to ${fmt(r.band[1])}` : `${err} · tol ${tol}`}</span>
+        <span className="muted small">{!r.comparable ? 'not counted' : r.band ? `range ${fmt(r.band[0])} to ${fmt(r.band[1])}` : `${err} · tol ${tol}`}</span>
       </div>
       <div className="vrow-q">{r.quantity}</div>
       {cite}

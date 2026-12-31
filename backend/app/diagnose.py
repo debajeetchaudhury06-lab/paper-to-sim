@@ -140,6 +140,7 @@ def run_one(spec_json: dict, run: dict) -> dict:
     from .analysis import analyze
     from .integrate import Override, using
     from . import solver
+    from .chaos import assess
     from .solver import SimulationError, simulate
     from .validation import compare_curves, validate
 
@@ -157,12 +158,15 @@ def run_one(spec_json: dict, run: dict) -> dict:
             r = simulate(spec, params=run.get("params"), initial=run.get("initial"), t_end=run.get("t_end"),
                          n_points=run.get("n_points"))
         need = any(t.metric == "equilibrium_value" for t in spec.validation_targets)
-        checks = validate(spec, r, analyze(spec, r.params_used, r) if need else None)
+        checks = validate(spec, r, analyze(spec, r.params_used, r) if need else None, assess(spec, r) if run.get("chaos") else None)
     except (SimulationError, ValueError, ArithmeticError) as exc:
         return {"error": str(exc)}
     finally:
         solver.SOLVE_TIMEOUT_S = usual
+    for i in run.get("skip", []):
+        checks[i].counted = False
     return {
+        "late": [i for i, c in enumerate(checks) if not c.comparable],
         # A check that does not count (a figure value, a number without a source) must not steer the search.
         "computed": [c.computed if c.checkable and c.counted else None for c in checks],
         "passed": [c.passed if c.checkable and c.counted else None for c in checks],
@@ -181,6 +185,7 @@ class Runner:
         self.spec_json = spec.model_dump()
         self.deadline = time.monotonic() + BUDGET_S
         self.runs = 0
+        self.skip: list[int] = []  # late values of a chaotic run: found once, then left out of every run
 
     def __call__(self, runs: list[dict]) -> list[dict]:
         from .sweep import pool
@@ -188,7 +193,7 @@ class Runner:
         if self.runs + len(runs) > MAX_RUNS:
             raise _Stop(f"stopped at the limit of {MAX_RUNS} runs")
         self.runs += len(runs)
-        futs = [pool().submit(run_one, self.spec_json, r) for r in runs]
+        futs = [pool().submit(run_one, self.spec_json, {"skip": self.skip, **r}) for r in runs]
         try:
             return [f.result(timeout=max(0.01, self.deadline - time.monotonic())) for f in futs]
         except FutureTimeout:
@@ -490,13 +495,14 @@ def diagnose(spec: ModelSpec, check: int, params: dict, initial: dict, t_end: Op
     if t_end is not None and spec.time_span is not None and t_end != spec.time_span.t_end:
         moved.append("t end")
     try:
-        jobs = [{}] + ([{"params": params, "initial": initial, "t_end": t_end}] if moved else [])
+        jobs = [{"chaos": True}] + ([{"params": params, "initial": initial, "t_end": t_end}] if moved else [])
         got = run(jobs)
     except _Stop as exc:
         return done(f"This model is too slow to test: {exc}.")
     base = got[0]
     if base.get("error"):
         return done(f"The model does not run at the paper's values: {base['error']}")
+    run.skip = base["late"]
     now = got[-1]
     d.computed = None if now.get("error") else now["computed"][check]
     if base["passed"][check] is None:

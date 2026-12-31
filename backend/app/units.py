@@ -645,7 +645,7 @@ _VALUE_METRICS = {"max", "min", "first_local_max", "final_value", "value_at", "e
                   "time_average", "rms"}
 _TIME_METRICS = {"time_of_max", "time_of_min", "time_of_first_local_max", "period", "mean_event_interval",
                  "first_event_time", "last_event_time"}
-_RATE_METRICS = {"frequency", "angular_frequency", "growth_rate", "decay_rate", "event_rate", "lyapunov"}
+_RATE_METRICS = {"frequency", "angular_frequency", "spectral_peak", "growth_rate", "decay_rate", "event_rate", "lyapunov"}
 _COUNT_METRICS = {"oscillation_count", "event_count", "orbit_period"}
 
 

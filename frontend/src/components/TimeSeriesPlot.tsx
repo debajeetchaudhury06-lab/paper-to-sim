@@ -50,6 +50,20 @@ export default function TimeSeriesPlot({ spec, result, theme, separate, logY }: 
     }))
   }
 
+  // Chaotic motion: past this line, two runs with nearly the same start have parted.
+  const fair = result.chaos?.fair_until
+  if (fair != null) {
+    const end = result.t[result.t.length - 1]
+    layout.shapes = [
+      ...((layout.shapes as unknown[]) ?? []),
+      { type: 'rect', xref: 'x', yref: 'paper', x0: fair, x1: end, y0: 0, y1: 1, fillcolor: withAlpha(base.palette.grid, 0.35), line: { width: 0 }, layer: 'below' },
+      { type: 'line', xref: 'x', yref: 'paper', x0: fair, x1: fair, y0: 0, y1: 1, line: { color: base.palette.text, width: 1.2, dash: 'dash' } },
+    ]
+    layout.annotations = [
+      { x: fair, xref: 'x', y: 1, yref: 'paper', xanchor: 'left', yanchor: 'top', xshift: 4, showarrow: false, text: 'too chaotic to compare', font: { size: 11, color: base.palette.text } },
+    ]
+  }
+
   if (separate && n > 1) {
     layout.grid = { rows: n, columns: 1, pattern: 'coupled', roworder: 'top to bottom' }
     names.forEach((name, i) => {

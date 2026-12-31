@@ -151,7 +151,7 @@ VALIDATION TARGETS
   - metric, one of:
     - peaks and timing: max, min, time_of_max, time_of_min, first_local_max, time_of_first_local_max
     - values: final_value, value_at (give at_time), equilibrium_value
-    - oscillations: period, frequency (cycles per time unit), angular_frequency (radians per time unit), amplitude (half of peak-to-trough), oscillation_count (number of full cycles in the window)
+    - oscillations: period, frequency (cycles per time unit), angular_frequency (radians per time unit), spectral_peak (cycles per time unit of the strongest peak in the power spectrum: use it when the paper reads a frequency off a spectrum, or the motion is irregular), amplitude (half of peak-to-trough), oscillation_count (number of full cycles in the window)
     - growth: growth_rate, decay_rate (the rate r in e^(r t) or e^(-r t); for an oscillating signal the app fits the envelope of the peaks)
     - averages: time_average, rms
     - front_speed (pde1d only): speed of the point where the expression crosses level (e.g. level 0.5 for a front going from 1 to 0). Requires level.
@@ -162,7 +162,7 @@ VALIDATION TARGETS
   - level (optional): the crossing level for front_speed, and for period if the oscillation is not centred on its mean.
   - equilibrium_value checks a reported fixed point / steady state: the app finds the model's fixed points and evaluates the expression at the one closest to expected_value (e.g. "Z" with expected 27 for a stated steady state Z = 27). Use it when the paper states an equilibrium value; it does not depend on the transient or on chaos.
 - Make sure the time span covers the event (e.g. t_end beyond the peak).
-- Prefer early-time or robust quantities for chaotic systems; long-time trajectory values are not reproducible.
+- Chaotic systems: the app marks late trajectory values as not comparable, so they are wasted checks. Prefer, if the paper prints them: the Lyapunov exponent, the highest and lowest values of the attractor (max or min with a late t_window), a main frequency (spectral_peak), equilibrium values, and early-time values.
 - Prefer numbers printed in the text or a table. Use a value read off a plot only if the paper prints no usable number.
 - source: "text", "table" or "figure". Say "figure" for every number you read off a plot, and give axis_range [low, high] of the axis you read it on. The app compares such a value with a range and never counts it as a pass.
 - Give expected_value as a number, its units, and location_in_paper (section, equation, table or figure).

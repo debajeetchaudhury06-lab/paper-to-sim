@@ -27,7 +27,7 @@ Marks used below: **[tested]** means a prototype was run on real specs or exact 
 | v4.0 | Repair messages, 10 broken specs, benchmark script | Built. Papers for the benchmark still to be added by hand |
 | v4.1a | Failure diagnostics | Built, tested on a live extraction |
 | v4.1b | Where each number came from | Built (without OCR for scans) |
-| v4.1c | Chaos mode | Next |
+| v4.1c | Chaos mode | Built |
 | v4.2 | Term ledger, expected behaviour, prompt update | Prompt changes measured against the v4.0 baseline |
 | v4.3 | Saved sessions and .specphys.json | Independent; can move earlier for a demo |
 | v4.4 | 3rd and 4th order derivatives in 1D | Small solver step, KdV demo |

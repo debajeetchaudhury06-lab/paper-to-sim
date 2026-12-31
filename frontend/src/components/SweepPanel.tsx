@@ -24,6 +24,7 @@ const METRIC_NAMES: Partial<Record<ValidationMetric, string>> = {
   amplitude: 'amplitude',
   period: 'period',
   frequency: 'frequency',
+  spectral_peak: 'main frequency',
   time_average: 'time average',
   rms: 'RMS',
   growth_rate: 'growth rate',

@@ -41,6 +41,7 @@ from app.analysis import analyze  # noqa: E402
 from app.citations import verify_citations  # noqa: E402
 from app.extractor import ClaudeAPIError, ExtractionError, extract_spec  # noqa: E402
 from app.schemas import ModelSpec  # noqa: E402
+from app.chaos import assess  # noqa: E402
 from app.sanity import run_sanity  # noqa: E402
 from app.solver import SimulationError, simulate  # noqa: E402
 from app.units import check_units  # noqa: E402
@@ -132,7 +133,7 @@ def score_spec(spec: ModelSpec, expect: dict[str, Any]) -> list[Criterion]:
         need = expect["min_checks_passed"]
         try:
             r = simulate(spec)
-            results = validate(spec, r, analyze(spec, r.params_used, r))
+            results = validate(spec, r, analyze(spec, r.params_used, r), assess(spec, r))
             passed = sum(1 for v in results if v.passed)
             out.append(
                 Criterion(f">= {need} paper check(s) pass", passed >= need, f"{passed}/{len(results)} passed")
@@ -162,7 +163,7 @@ def model_facts(res: CaseResult, spec: ModelSpec, expect: dict[str, Any]) -> Non
     res.units_ok = not any(i.severity in ("mismatch", "conversion") for i in check_units(spec).issues)
     try:
         r = simulate(spec)
-        done = [v for v in validate(spec, r, analyze(spec, r.params_used, r)) if v.checkable and v.counted]
+        done = [v for v in validate(spec, r, analyze(spec, r.params_used, r), assess(spec, r)) if v.checkable and v.counted]
         res.checks = sum(bool(v.passed) for v in done), len(done)
         sane = [s for s in run_sanity(spec, r, {}, None, False) if s.passed is not None]
         res.sanity = sum(bool(s.passed) for s in sane), len(sane)

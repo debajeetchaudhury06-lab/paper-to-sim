@@ -55,7 +55,7 @@ const NEW_TARGET: ValidationTarget = {
 
 // Metrics that measure a steady oscillation: a time window (or the default
 // transient skip) matters most for these.
-const WINDOWED = new Set(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time', 'period', 'frequency', 'angular_frequency', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
+const WINDOWED = new Set(['event_count', 'event_rate', 'mean_event_interval', 'first_event_time', 'last_event_time', 'period', 'frequency', 'angular_frequency', 'spectral_peak', 'amplitude', 'oscillation_count', 'growth_rate', 'decay_rate', 'time_average', 'rms', 'front_speed'])
 const USES_LEVEL = new Set(['front_speed', 'period', 'frequency', 'angular_frequency'])
 
 export default function SpecEditor({ spec, edited, original, onChange, onRevert, onExport }: Props) {

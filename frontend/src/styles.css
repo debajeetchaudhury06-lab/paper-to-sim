@@ -967,6 +967,41 @@ table.vars td:first-child {
   font-size: 1.05rem;
 }
 
+/* chaotic motion */
+.chaos-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.chaos-card h3 {
+  margin: 0 0 0.3rem;
+}
+.chaos-card p {
+  margin: 0.3rem 0;
+}
+.chaos-lead {
+  font-weight: 600;
+}
+.chaos-card summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+.chaos-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.chaos-card th,
+.chaos-card td {
+  text-align: left;
+  padding: 0.25rem 0.4rem 0.25rem 0;
+  border-top: 1px solid var(--border);
+}
+.unsettled {
+  color: var(--partial);
+}
+
 /* where a checked number came from */
 .level-line {
   display: flex;

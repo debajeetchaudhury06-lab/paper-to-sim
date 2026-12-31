@@ -29,6 +29,7 @@ from .citations import verify_citations  # noqa: E402
 from .rescale import rescale  # noqa: E402
 from .units import check_units  # noqa: E402
 from .parser import ParseError  # noqa: E402
+from .chaos import assess, describe, possible  # noqa: E402
 from .diagnose import diagnose  # noqa: E402
 from .schemas import (  # noqa: E402
     AskRequest,
@@ -137,6 +138,13 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         analysis = None
         print(f"analysis failed: {exc!r}")
 
+    try:
+        chaos = assess(spec, result) if req.chaos_check else None
+        chaos_info = describe(spec, result, chaos)
+    except Exception as exc:  # as above: without it, checks simply count as usual
+        chaos = chaos_info = None
+        print(f"chaos test failed: {exc!r}")
+
     return SimulateResponse(
         success=result.success,
         message=result.message,
@@ -146,9 +154,11 @@ def run_simulation(req: SimulateRequest) -> SimulateResponse:
         initial_used=result.initial_used,
         x=[] if spec.kind == "eigen" else getattr(result, "x", np.array([])).tolist(),
         fields={k: v.tolist() for k, v in getattr(result, "fields", {}).items()},
-        validations=validate(spec, result, analysis),
+        validations=validate(spec, result, analysis, chaos),
+        chaos=chaos_info,
+        chaos_possible=not req.chaos_check and possible(spec),
         analysis=analysis,
-        curves=compare_curves(spec, result),
+        curves=compare_curves(spec, result, chaos),
         sanity=run_sanity(spec, result, req.params, req.t_end, req.refine_check),
         cobweb=_cobweb(spec, result),
         energy=getattr(result, "energy", np.array([])).tolist(),

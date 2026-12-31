@@ -1,9 +1,11 @@
+import ChaosCard from './ChaosCard'
 import { useEffect } from 'react'
 import { useCitations } from '../citations'
 import { fmt } from '../format'
 import type {
   ChatMessage,
   CitationReport,
+  ChaosInfo,
   CurveComparison,
   DiagnosisState,
   ModelSpec,
@@ -33,6 +35,7 @@ interface Props {
   validations: ValidationResult[]
   curves: CurveComparison[]
   sanity: SanityResult[]
+  chaos: ChaosInfo | null
   refine: { running: boolean; result: SanityResult | null; error: string | null } | null
   onRefine: () => void
   /** Per check index: possible reasons for a failure, once asked for. */
@@ -130,6 +133,7 @@ export default function DetailsDrawer(props: Props) {
 
           {tab === 'checks' && (
             <div className="drawer-section">
+              {props.chaos && <ChaosCard chaos={props.chaos} variable={spec.independent_var} />}
               <h3>Against the paper</h3>
               {props.validations.length === 0 && tables.length === 0 && spec.threshold_checks.length === 0 ? (
                 <p className="muted">No value from the paper to compare against. Add one in the Edit tab.</p>
