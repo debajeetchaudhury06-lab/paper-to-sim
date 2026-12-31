@@ -51,6 +51,7 @@ def ask_case(pdf: Path, ask: Callable[[str], str] = input) -> dict[str, Any]:
     url = ask("Link where the PDF can be downloaded (Enter to skip): ").strip()
     if url:
         case["url"] = url
+    case["read_by"] = "a person"
     works = repeat("Should SpecPhys be able to simulate this paper? (y/n): ", one_of(["y", "n"])) == "y"
     if not works:
         case["expect"] = {"extractable": False}

@@ -1,0 +1,243 @@
+{
+  "_readme": "Facts read by Claude (AI) on 1 January 2027 from the text of each paper, not from the page images, and before the app extracted them. Claude also does the extraction, so an error it makes the same way twice is not caught here. The report counts these papers separately from the ones a person read. If a person reads one of them, add it with scripts.add_case: that entry then replaces the one here.",
+  "cases": [
+    {
+      "id": "supersonic_man",
+      "pdf": "papers/supersonic_man.pdf",
+      "url": "https://journals.le.ac.uk/index.php/pst/article/download/2509/2331/4116",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 2,
+        "param_values": [
+          118,
+          0.7,
+          0.18,
+          0.029,
+          101325,
+          1.2,
+          1.4
+        ],
+        "printed_numbers": [
+          {
+            "what": "maximum velocity",
+            "value": 444.8,
+            "where": "Results"
+          },
+          {
+            "what": "time of maximum velocity",
+            "value": 60,
+            "where": "Results"
+          },
+          {
+            "what": "peak Mach number",
+            "value": 1.5,
+            "where": "Results"
+          }
+        ]
+      },
+      "why": "Starting velocity, G, and the Earth's mass and radius are not printed. The abstract and the results differ by 1 s for the Mach peak."
+    },
+    {
+      "id": "falling_astronaut",
+      "pdf": "papers/falling_astronaut.pdf",
+      "url": "https://arxiv.org/pdf/2505.03099",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 2,
+        "param_values": [
+          5.97219e+24,
+          6371000.0,
+          6.6743e-11
+        ],
+        "initial_values": [
+          10000000.0,
+          0
+        ],
+        "printed_numbers": [
+          {
+            "what": "fall time",
+            "value": 1263,
+            "where": "Eq. 36"
+          }
+        ]
+      },
+      "why": ""
+    },
+    {
+      "id": "skaro_euler",
+      "pdf": "papers/skaro_euler.pdf",
+      "url": "https://journals.le.ac.uk/index.php/pst/article/download/4518/3845/15058",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 2,
+        "param_values": [
+          1.293,
+          1.0,
+          0.45,
+          50,
+          2.2
+        ],
+        "printed_numbers": [
+          {
+            "what": "fall time",
+            "value": 2.34,
+            "where": "Results"
+          }
+        ]
+      },
+      "why": "g = 2.2 was fitted by the authors to a fall of 6.10 m in 2.34 s, so depth and time can each serve as the check. Starting velocity not printed."
+    },
+    {
+      "id": "covid_seir",
+      "pdf": "papers/covid_seir.pdf",
+      "url": "https://arxiv.org/pdf/2004.03575",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "param_values": [
+          0.006,
+          0.75,
+          0.125,
+          0.33333
+        ],
+        "printed_numbers": [
+          {
+            "what": "day of the peak in deaths",
+            "value": 30,
+            "where": "Sec. 4, Fig. 2b"
+          }
+        ]
+      },
+      "why": "First example of Sec. 4. The natural death rate is not printed for it. The number of states is not scored: the deaths equation is optional."
+    },
+    {
+      "id": "one_stable_equilibrium",
+      "pdf": "papers/one_stable_equilibrium.pdf",
+      "url": "https://www.arxiv.org/pdf/1101.4067v2",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 3,
+        "param_values": [
+          0.006
+        ],
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "printed_numbers": [
+          {
+            "what": "z at the equilibrium",
+            "value": -0.096,
+            "where": "Table II"
+          }
+        ]
+      },
+      "why": "The paper prints two values for the largest Lyapunov exponent at a = 0.006: 0.0489 in the text and 0.0510 in Table III. Neither is scored."
+    },
+    {
+      "id": "line_of_equilibria",
+      "pdf": "papers/line_of_equilibria.pdf",
+      "url": "https://sprott.physics.wisc.edu/pubs/paper508.pdf",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 3,
+        "param_values": [
+          289
+        ],
+        "initial_values": [
+          32,
+          0.1,
+          0
+        ],
+        "printed_numbers": [
+          {
+            "what": "largest Lyapunov exponent",
+            "value": 0.0633,
+            "where": "Sec. 2"
+          }
+        ]
+      },
+      "why": ""
+    },
+    {
+      "id": "modified_lorenz",
+      "pdf": "papers/modified_lorenz.pdf",
+      "url": "https://arxiv.org/pdf/1508.06840",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "ode",
+        "n_states": 3,
+        "param_values": [
+          12,
+          8,
+          4
+        ],
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "printed_numbers": [
+          {
+            "what": "x at the equilibrium",
+            "value": 6.73,
+            "where": "Eq. 10"
+          },
+          {
+            "what": "largest Lyapunov exponent",
+            "value": 5.4162,
+            "where": "Sec. 2.4"
+          }
+        ]
+      },
+      "why": "The printed exponents have no zero, which a flow should have, and a separate run here came to rest. Expect the exponent check to fail."
+    },
+    {
+      "id": "fpu_paradox",
+      "pdf": "papers/fpu_paradox.pdf",
+      "url": "https://arxiv.org/pdf/nlin/0501053",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": true,
+        "kind": "network",
+        "param_values": [
+          0.25
+        ]
+      },
+      "why": "The recurrence time is printed as 157 periods and may be converted to time units, so it is not scored."
+    },
+    {
+      "id": "feats_of_power",
+      "pdf": "papers/feats_of_power.pdf",
+      "url": "https://core.ac.uk/download/267013346.pdf",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": false
+      },
+      "why": "Four algebraic estimates, nothing that evolves in time."
+    },
+    {
+      "id": "problem_solving_survey",
+      "pdf": "papers/problem_solving_survey.pdf",
+      "url": "https://arxiv.org/pdf/1608.08548v1",
+      "read_by": "Claude (AI)",
+      "expect": {
+        "extractable": false
+      },
+      "why": "A student survey. Judged from the abstract only."
+    }
+  ]
+}

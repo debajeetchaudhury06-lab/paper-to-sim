@@ -12,6 +12,7 @@ Usage (from backend/, venv active):
     python -m scripts.eval --check             # are the cases complete, and is every PDF there? (free)
     python -m scripts.eval --live              # extract every PDF, then score (costs tokens)
     python -m scripts.eval --live --repeat 3   # how stable extraction is
+    python -m scripts.fetch_papers             # download the PDFs that have a link
     python -m scripts.add_case ../papers/x.pdf # add a paper: asks for the facts you read in it
 
 Results are printed and saved to eval/results/<time>-<label>.{md,json}.
@@ -63,6 +64,7 @@ class CaseResult:
     run: int
     criteria: list[Criterion] = field(default_factory=list)
     error: Optional[str] = None
+    read_by_ai: bool = False
     attempts: Optional[int] = None
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
@@ -229,6 +231,11 @@ def check_cases(cases: list[dict]) -> list[str]:
 
 def load_cases(path: Path, only: Optional[list[str]]) -> list[dict]:
     cases = json.loads(path.read_text())["cases"]
+    other = path.with_name("cases_ai.json")
+    if path.name == "cases.json" and other.exists():
+        # A person's reading always replaces Claude's reading of the same paper.
+        known = {c["id"] for c in cases}
+        cases += [c for c in json.loads(other.read_text())["cases"] if c["id"] not in known]
     return [c for c in cases if not only or c["id"] in only]
 
 
@@ -332,7 +339,12 @@ def report(results: list[CaseResult], label: str, live: bool) -> str:
     for r in results:
         k = "should be refused" if r.should_work is False else (r.kind or "kind not given")
         kinds[k] = kinds.get(k, 0) + (r.run == 1)
-    lines += ["", "Papers: " + ", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) + ".", "",
+    ai = sum(r.read_by_ai and r.run == 1 for r in results)
+    lines += ["", "Papers: " + ", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) + "."]
+    if ai:
+        lines += ["", f"For {ai} of these {len({r.id for r in results})} papers the expected values were read by Claude (AI), not by a person. "
+                  "Claude also does the extraction, so a mistake it makes both times is not caught."]
+    lines += ["",
               "Values from one paper are not independent, so the intervals for values and quotes are too narrow."]
     if live:
         lines += ["", "## Cost", ""]
@@ -366,10 +378,16 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
     ap.add_argument("--specs", type=Path, default=ROOT / "papers", help="folder of saved <id>.spec.json")
     ap.add_argument("--only", nargs="*", help="case ids to run")
     ap.add_argument("--out", type=Path, default=BACKEND / "eval" / "results")
+    ap.add_argument("--all", action="store_true", help="with --live: count papers without a PDF as errors")
     ap.add_argument("--check", action="store_true", help="only report what is missing in the cases")
     args = ap.parse_args(argv)
 
     cases = load_cases(args.cases, args.only)
+    if args.live and not args.all:
+        gone = [c["id"] for c in cases if not (ROOT / c["pdf"]).exists()]
+        if gone:
+            print(f"Skipped, no PDF: {', '.join(gone)}")
+        cases = [c for c in cases if c["id"] not in gone]
     if args.check:
         missing = check_cases(cases)
         good = sum(bool(c["expect"].get("extractable")) for c in cases)
@@ -389,6 +407,7 @@ def main(argv: Optional[list[str]] = None, client=None) -> int:
                 if args.live
                 else run_saved(case, args.specs)
             )
+            r.read_by_ai = "Claude" in case.get("read_by", "")
             got, total = r.score
             print(f"  {'ERROR ' + r.error if r.error else f'{got}/{total}'}")
             results.append(r)

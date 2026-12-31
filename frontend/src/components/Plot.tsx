@@ -5,7 +5,8 @@ import createPlotlyComponent from 'react-plotly.js/factory'
 import Plotly from 'plotly.js-dist-min'
 
 const PlotlyComponent = createPlotlyComponent(Plotly)
-const CONFIG = { responsive: false, displaylogo: false }
+// Plotly's "Share chart" button uploads the data to Plotly's own cloud. Nothing here should leave the site that way.
+const CONFIG = { responsive: false, displaylogo: false, modeBarButtonsToRemove: ['sendChartToCloud'], plotlyServerURL: '' }
 
 interface Props {
   data: Record<string, unknown>[]

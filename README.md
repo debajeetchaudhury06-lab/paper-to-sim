@@ -284,6 +284,8 @@ python -m scripts.eval --check                            # what is missing befo
 
 The report gives a rate and a 95% interval (Wilson) for: valid on the first try and within three, right kind of model, parameter values and printed numbers found, checks passed, units, conservation, quotes found, good papers wrongly refused and unusable papers wrongly accepted. With few papers the intervals are wide, and the report shows it.
 
+`eval/cases_ai.json` holds 10 papers whose facts were read by Claude, not a person. The report counts them apart and says so: Claude also does the extraction, so a mistake it makes both times is not caught. `python -m scripts.fetch_papers` downloads their PDFs. To install a new version from Windows Downloads and deploy it: `./update.sh`.
+
 Expectations live in `backend/eval/cases.json`: only facts checked by hand in each paper (state count, parameter values, initial conditions, how many checks must pass, or that the paper must be refused). Reports go to `backend/eval/results/` as Markdown and JSON, with attempts, tokens and time per paper, and how many citations were found in the PDF text (reported next to the score, not part of it).
 
 ### CLI

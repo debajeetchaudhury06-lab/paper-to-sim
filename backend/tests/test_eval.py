@@ -156,3 +156,34 @@ def test_add_case_asks_and_saves(tmp_path, monkeypatch):
     pdf2.write_bytes(b"%PDF-1.4 y")
     add_case.main([str(pdf2), "--cases", str(cases)], ask=lambda _: next(answers))
     assert json.loads(cases.read_text())["cases"][1]["expect"] == {"extractable": False}
+
+
+def test_papers_read_by_claude_are_counted_apart(tmp_path):
+    person = {"id": "a", "pdf": "papers/a.pdf", "read_by": "a person", "expect": {"extractable": True}}
+    (tmp_path / "cases.json").write_text(json.dumps({"cases": [person]}))
+    ai = [{**person, "read_by": "Claude (AI)"}, {**person, "id": "b", "read_by": "Claude (AI)"}]
+    (tmp_path / "cases_ai.json").write_text(json.dumps({"cases": ai}))
+    got = ev.load_cases(tmp_path / "cases.json", None)
+    assert [(c["id"], c["read_by"]) for c in got] == [("a", "a person"), ("b", "Claude (AI)")]
+    rows = [ev.CaseResult(id=c["id"], run=1, read_by_ai="Claude" in c["read_by"]) for c in got]
+    assert "For 1 of these 2 papers the expected values were read by Claude (AI)" in ev.report(rows, "x", True)
+
+
+def test_shipped_ai_cases_are_marked_and_complete():
+    ai = json.loads((ev.BACKEND / "eval" / "cases_ai.json").read_text())["cases"]
+    assert len(ai) == 10 and all(c["read_by"] == "Claude (AI)" and c["url"].startswith("https://") for c in ai)
+    assert sum(not c["expect"]["extractable"] for c in ai) == 2
+
+
+def test_fetch_papers_skips_what_is_not_a_pdf(tmp_path, monkeypatch, capsys):
+    from scripts import fetch_papers as fp
+
+    cases = [{"id": n, "pdf": f"papers/{n}.pdf", "url": n, "expect": {}} for n in ("good", "html", "have")]
+    monkeypatch.setattr(fp, "ROOT", tmp_path)
+    monkeypatch.setattr(fp, "load_cases", lambda *_: cases)
+    monkeypatch.setattr(fp.time, "sleep", lambda _: None)
+    (tmp_path / "papers").mkdir()
+    (tmp_path / "papers/have.pdf").write_bytes(b"mine")
+    assert fp.main(get=lambda u: b"%PDF-1.4" if u == "good" else b"<html>") == 1
+    assert (tmp_path / "papers/good.pdf").exists() and not (tmp_path / "papers/html.pdf").exists()
+    assert (tmp_path / "papers/have.pdf").read_bytes() == b"mine" and "Download it in the browser" in capsys.readouterr().out
