@@ -3,6 +3,8 @@ import type {
   ChatMessage,
   ExampleInfo,
   ExtractResponse,
+  LibraryInfo,
+  LibraryPaper,
   ModelSpec,
   RescaleResponse,
   SimulateRequest,
@@ -148,6 +150,14 @@ export function listExamples(): Promise<ExampleInfo[]> {
 
 export function getExample(id: string): Promise<ModelSpec> {
   return request(`/examples/${encodeURIComponent(id)}`, { method: 'GET' })
+}
+
+export function listLibrary(): Promise<LibraryInfo[]> {
+  return request('/library', { method: 'GET' })
+}
+
+export function getLibraryPaper(id: string): Promise<LibraryPaper> {
+  return request(`/library/${encodeURIComponent(id)}`, { method: 'GET' })
 }
 
 export async function askAboutModel(body: {

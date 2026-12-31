@@ -34,6 +34,7 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Saved sessions**: work is saved in the browser as you go and survives a refresh. The home page lists the last 20; click the logo to get there.
 - **Pins**: named slider positions, one click to return to each.
 - **Save file**: one `.specphys.json` with the model, sliders, pins and results. Anyone can open it with **Open file**, without an access code or credits.
+- **Checked papers**: a small library on the home page. A person compared each model with its paper. Opening one needs no access code and costs nothing.
 - **Tables from the paper**: a printed table of values is compared row by row and counted as a pass/fail check.
 - **Fair tolerances**: the number of digits the paper printed sets a minimum tolerance, so "0.37" is not held to 0.1%.
 - **Sanity checks with no paper value needed**: quantities the equations conserve (S + I + R, energy, total heat) must stay constant, and populations or concentrations must stay non-negative. These catch sign errors and missing terms even when the paper's number still matches. For PDEs, a grid-refinement check re-solves on a finer grid on request.
@@ -187,6 +188,8 @@ flowchart LR
 **A shared file proves nothing by itself.** Anyone can edit JSON, so the server validates the model again, saved scores are shown as "saved, not rerun" until the simulation has run, and every "quote found in the PDF" is dropped until the PDF is attached. The PDF is not in the file, because most papers are copyrighted; its SHA-256 is, so attaching a different version gives a warning.
 
 **Sessions stay in the browser (IndexedDB).** That needs no accounts or database, and papers stay on the user's computer. The price: no sync between devices, and clearing the browser's site data deletes them. Above 20 sessions, demos and opened files are dropped before papers, because an extraction costs credits.
+
+**The library is files in git, not uploads.** `python -m scripts.add_library FILE.specphys.json ../papers/x.pdf --url LINK` checks the quotes against the PDF, runs the model, prints every equation and number, and asks a person to confirm each group. One "no" and nothing is written. Failing checks are allowed and shown, with a note saying why. A test reruns every entry and compares its score, so a solver change cannot silently make the page wrong. Entries hold short quotes, a link and the PDF's hash, never the PDF.
 
 **A stuck solve can't hang the server.** Each solve has a wall-clock limit (`SOLVE_TIMEOUT_S`, default 10 s) checked inside the right-hand-side function, with a hint to mark the system as stiff.
 

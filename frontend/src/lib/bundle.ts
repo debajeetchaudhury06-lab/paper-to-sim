@@ -71,7 +71,7 @@ export function makeBundle(b: {
     app_version: APP_VERSION,
     saved_at: new Date().toISOString(),
     paper: b.paper && { file_name: b.paper.fileName, sha256: b.paper.sha256 },
-    extraction: { model: source?.kind === 'pdf' ? source.meta.model : source?.kind === 'json' ? (source.model ?? null) : null },
+    extraction: { model: source?.kind === 'pdf' ? source.meta.model : source?.kind === 'json' || source?.kind === 'library' ? (source.model ?? null) : null },
     spec: b.spec,
     original: b.original,
     state: b.values,

@@ -9,7 +9,7 @@ function ago(ms: number): string {
   return new Date(ms).toLocaleDateString()
 }
 
-const FROM = { pdf: 'paper', json: 'file', example: 'demo' }
+const FROM = { pdf: 'paper', json: 'file', example: 'demo', library: 'checked paper' }
 
 /** Home page: what was open before, newest first. Empty when nothing is saved or storage is blocked. */
 export default function RecentList({ onOpen }: { onOpen: (id: string) => void }) {

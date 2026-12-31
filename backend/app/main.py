@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse  # noqa: E402
 import json  # noqa: E402
 
 from .access import access_code, is_allowed, paper_guard, question_guard, WRONG_CODE_DELAY_S  # noqa: E402
+from .library import LibraryInfo, LibraryPaper, info as library_info, load_library  # noqa: E402
 from .extractor import (  # noqa: E402
     MAX_PDF_BYTES,
     ClaudeAPIError,
@@ -73,6 +74,7 @@ def _load_examples() -> dict[str, ModelSpec]:
 
 EXAMPLES = _load_examples()
 PENDULUM = EXAMPLES["pendulum"]
+LIBRARY = load_library()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -114,6 +116,18 @@ def get_example(example_id: str) -> ModelSpec:
     if example_id not in EXAMPLES:
         raise HTTPException(status_code=404, detail=f"no example '{example_id}'")
     return EXAMPLES[example_id]
+
+
+@app.get("/library", response_model=list[LibraryInfo])
+def list_library() -> list[LibraryInfo]:
+    return [library_info(k, p) for k, p in LIBRARY.items()]
+
+
+@app.get("/library/{paper_id}", response_model=LibraryPaper)
+def get_library_paper(paper_id: str) -> LibraryPaper:
+    if paper_id not in LIBRARY:
+        raise HTTPException(status_code=404, detail=f"no paper '{paper_id}' in the library")
+    return LIBRARY[paper_id]
 
 
 # Plain `def` (not async) so FastAPI runs the CPU-bound solve in a threadpool

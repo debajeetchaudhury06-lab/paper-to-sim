@@ -72,6 +72,8 @@ function sourceLabel(source: SpecSource): string {
       return `Extracted from ${source.fileName}`
     case 'json':
       return `Loaded from ${source.fileName}${source.paper ? `, read from ${source.paper}` : ''}${source.model ? ` by ${source.model}` : ''}`
+    case 'library':
+      return `Model compared with the paper by ${source.checkedBy} on ${source.checkedOn}${source.model ? `, read by ${source.model}` : ''}`
     case 'example':
       return 'Saved demo model'
   }
@@ -94,6 +96,15 @@ export default function ModelSummary({ spec, source, citeReport, units, onShowUn
         {source.kind === 'pdf' &&
           ` · ${source.meta.model} · ${source.meta.attempts} attempt${source.meta.attempts > 1 ? 's' : ''} · ${source.meta.usage.input_tokens.toLocaleString()} in / ${source.meta.usage.output_tokens.toLocaleString()} out tokens`}
       </p>
+
+      {source.kind === 'library' && (
+        <p className="small">
+          <a href={source.url} target="_blank" rel="noreferrer">
+            Read the paper
+          </a>
+          {source.note && ` · ${source.note}`}
+        </p>
+      )}
 
       {source.kind === 'pdf' && source.meta.attempt_errors.length > 0 && (
         <details className="repairs" open>

@@ -30,7 +30,7 @@ Marks used below: **[tested]** means a prototype was run on real specs or exact 
 | v4.1c | Chaos mode | Built |
 | v4.2 | Term ledger, expected behaviour, prompt update | Prompt changes measured against the v4.0 baseline |
 | v4.3a | Saved sessions, pins, .specphys.json | Built |
-| v4.3b | Library of checked papers on the home page | Next |
+| v4.3b | Library of checked papers on the home page | Built, still empty: papers are added by hand |
 | v4.4 | 3rd and 4th order derivatives in 1D | Small solver step, KdV demo |
 | v4.5 | 2D heat and wave | Largest change |
 

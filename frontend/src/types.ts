@@ -623,11 +623,37 @@ export interface ExampleInfo {
   extractable: boolean
 }
 
+/** A paper someone compared with its model by hand. */
+export interface LibraryInfo {
+  id: string
+  title: string
+  byline: string
+  kind: string
+  extractable: boolean
+  passed: number
+  total: number
+  checked_by: string
+  note: string
+}
+
+export interface LibraryPaper {
+  spec: ModelSpec
+  original: ModelSpec | null
+  pins: { name: string; params: Record<string, number>; initial: Record<string, number>; tEnd: number }[]
+  url: string
+  paper_sha256: string
+  checked_by: string
+  checked_on: string
+  note: string
+  model: string | null
+}
+
 /** Where the currently loaded spec came from. */
 export type SpecSource =
   | { kind: 'pdf'; fileName: string; meta: ExtractResponse }
   | { kind: 'json'; fileName: string; paper?: string | null; model?: string | null }
   | { kind: 'example'; fileName: string }
+  | { kind: 'library'; fileName: string; url: string; checkedBy: string; checkedOn: string; note: string; model: string | null }
 
 export type Theme = 'dark' | 'light'
 

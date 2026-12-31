@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, askAboutModel, checkSpec, extractFromPdf, getExample, diagnoseCheck, runThresholds, simulate, verifyCitations } from './api'
+import { ApiError, askAboutModel, checkSpec, extractFromPdf, getExample, getLibraryPaper, diagnoseCheck, runThresholds, simulate, verifyCitations } from './api'
 import { CitationContext, hasCitations, type CiteTarget } from './citations'
 import AccessDialog from './components/AccessDialog'
 import ControlRail from './components/ControlRail'
@@ -7,6 +7,7 @@ import type { CriticalValue } from './components/ParamSliders'
 import DetailsDrawer from './components/DetailsDrawer'
 import EmptyState from './components/EmptyState'
 import ExtractProgress from './components/ExtractProgress'
+import LibraryList from './components/LibraryList'
 import PdePlotArea from './components/PdePlotArea'
 import EigenPlotArea from './components/EigenPlotArea'
 import PaperPane from './components/PaperPane'
@@ -109,6 +110,7 @@ export default function App() {
   // Saved sessions: this browser only.
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [pins, setPins] = useState<Pin[]>([])
+  const [shipped, setShipped] = useState({ pins: '[]', spec: '' }) // what a library paper comes with is not the user's work
   const [saved, setSaved] = useState<SavedResults | null>(null) // results from before, until a run replaces them
   const [paperFile, setPaperFile] = useState<PaperFile | null>(null)
   const [saveState, setSaveState] = useState<'none' | 'saved' | 'failed'>('none')
@@ -155,6 +157,7 @@ export default function App() {
     setResult(null)
     setSessionId(more?.id ?? newId())
     setPins(more?.pins ?? [])
+    setShipped({ pins: '[]', spec: '' })
     setSaved(more?.results ?? null)
     setPaperFile(more?.paper ?? null)
     setSaveState('none')
@@ -292,6 +295,23 @@ export default function App() {
     setLoadError(null)
     try {
       loadSpec(await getExample(id), { kind: 'example', fileName: id })
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleLibrary = async (id: string) => {
+    setLoadError(null)
+    try {
+      const p = await getLibraryPaper(id)
+      loadSpec(
+        p.spec,
+        { kind: 'library', fileName: id, url: p.url, checkedBy: p.checked_by, checkedOn: p.checked_on, note: p.note, model: p.model },
+        undefined,
+        p.original && normalizeSpec(p.original as RawSpec),
+        { pins: p.pins, paper: { fileName: 'the PDF in the library', sha256: p.paper_sha256 } },
+      )
+      setShipped({ pins: JSON.stringify(p.pins), spec: modelJson(normalizeSpec(p.spec as RawSpec)) })
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     }
@@ -539,11 +559,13 @@ export default function App() {
     )
   const edited = spec !== null && strip(spec) !== strip(originalSpec)
 
+  const loaded = defaultsOf(source?.kind === 'library' ? (spec ?? EMPTY) : (originalSpec ?? spec ?? EMPTY))
   // An untouched demo is one click away anyway, so it does not fill the list.
   const worthSaving =
     spec !== null && source !== null && sessionId !== null &&
-    (source.kind !== 'example' || edited || pins.length > 0 || chat.length > 0 ||
-      JSON.stringify([params, initial, tEnd]) !== JSON.stringify([paper.params, paper.initial, paper.tEnd]))
+    ((source.kind !== 'example' && source.kind !== 'library') ||
+      (source.kind === 'example' ? edited : modelJson(spec) !== shipped.spec) || JSON.stringify(pins) !== shipped.pins || chat.length > 0 || pdf !== null ||
+      JSON.stringify([params, initial, tEnd]) !== JSON.stringify([loaded.params, loaded.initial, loaded.tEnd]))
 
   useEffect(() => {
     if (!worthSaving || !spec || !source || !sessionId) return
@@ -681,7 +703,7 @@ export default function App() {
 
         <main className="stage">
           {!spec && !extracting && (
-            <EmptyState onExample={handleExample} onUpload={() => pdfInput.current?.click()} recent={<RecentList onOpen={openSession} />} />
+            <EmptyState onExample={handleExample} onUpload={() => pdfInput.current?.click()} recent={<><RecentList onOpen={openSession} /><LibraryList onOpen={handleLibrary} /></>} />
           )}
 
           {spec && !spec.extractable && (
