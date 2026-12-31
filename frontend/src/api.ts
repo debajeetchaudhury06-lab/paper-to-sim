@@ -167,6 +167,15 @@ export async function askAboutModel(body: {
 }
 
 
+/** Have the server check a model that came from a file, before anything here uses it. */
+export function checkSpec(spec: ModelSpec, original: ModelSpec | null): Promise<{ spec: ModelSpec; original: ModelSpec | null }> {
+  return request('/spec/check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ spec, original }),
+  })
+}
+
 /** Test possible reasons for one failed check (many runs; can take up to about 40 seconds). */
 export function diagnoseCheck(
   spec: ModelSpec,

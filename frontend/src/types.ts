@@ -626,7 +626,7 @@ export interface ExampleInfo {
 /** Where the currently loaded spec came from. */
 export type SpecSource =
   | { kind: 'pdf'; fileName: string; meta: ExtractResponse }
-  | { kind: 'json'; fileName: string }
+  | { kind: 'json'; fileName: string; paper?: string | null; model?: string | null }
   | { kind: 'example'; fileName: string }
 
 export type Theme = 'dark' | 'light'

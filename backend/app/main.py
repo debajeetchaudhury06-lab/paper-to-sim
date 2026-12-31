@@ -6,9 +6,11 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 from dotenv import load_dotenv
+from pydantic import BaseModel
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -272,6 +274,17 @@ def run_thresholds(req: ThresholdRequest) -> list[ThresholdResult]:
             out.append(ThresholdResult(quantity=tc.quantity, parameter=tc.parameter, expected=tc.expected_value,
                                        found=False, note=f"search failed: {exc}"))
     return out
+
+
+class SpecFile(BaseModel):
+    spec: ModelSpec
+    original: Optional[ModelSpec] = None
+
+
+@app.post("/spec/check", response_model=SpecFile)
+def check_spec(req: SpecFile) -> SpecFile:
+    """A model from a file, which anyone may have edited: same validation as an extraction, missing fields filled in."""
+    return req
 
 
 @app.post("/diagnose", response_model=Diagnosis)

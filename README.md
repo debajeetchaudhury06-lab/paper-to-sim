@@ -31,6 +31,9 @@ This app does the rebuild in about a minute and, more importantly, shows its wor
 - **Why did it fail?** A button under each failed check runs the model again to test five possible reasons: sliders you moved, the app's own solver, rounding of the printed parameters, the starting values, and the paper's own time-step method. It can say "Rounding of Cd can explain this. At Cd = 0.67 (prints as 0.7), all 3 checks pass." The check still counts as failed.
 - **Where each number came from**: every checked number is labelled "in the text", "check the number" (quote found without it, or the number on the page without the quote), "scanned page", "from a figure" or "not found". Figure readings are compared with a range, and they and unsourced numbers never count in the score.
 - **Chaos mode**: if the motion is chaotic, the plot marks the time after which nothing can be compared with the paper, later values are "not comparable" (no pass, no fail), and the Checks tab lists what still can be compared: the Lyapunov exponent, the highest and lowest values, and the main frequency.
+- **Saved sessions**: work is saved in the browser as you go and survives a refresh. The home page lists the last 20; click the logo to get there.
+- **Pins**: named slider positions, one click to return to each.
+- **Save file**: one `.specphys.json` with the model, sliders, pins and results. Anyone can open it with **Open file**, without an access code or credits.
 - **Tables from the paper**: a printed table of values is compared row by row and counted as a pass/fail check.
 - **Fair tolerances**: the number of digits the paper printed sets a minimum tolerance, so "0.37" is not held to 0.1%.
 - **Sanity checks with no paper value needed**: quantities the equations conserve (S + I + R, energy, total heat) must stay constant, and populations or concentrations must stay non-negative. These catch sign errors and missing terms even when the paper's number still matches. For PDEs, a grid-refinement check re-solves on a finer grid on request.
@@ -181,6 +184,10 @@ flowchart LR
 
 **Sliders stay quick.** The test needs a second run and an exponent (about 1 to 4 seconds for Lorenz), so the plot is drawn first and the test follows once the sliders are still.
 
+**A shared file proves nothing by itself.** Anyone can edit JSON, so the server validates the model again, saved scores are shown as "saved, not rerun" until the simulation has run, and every "quote found in the PDF" is dropped until the PDF is attached. The PDF is not in the file, because most papers are copyrighted; its SHA-256 is, so attaching a different version gives a warning.
+
+**Sessions stay in the browser (IndexedDB).** That needs no accounts or database, and papers stay on the user's computer. The price: no sync between devices, and clearing the browser's site data deletes them. Above 20 sessions, demos and opened files are dropped before papers, because an extraction costs credits.
+
 **A stuck solve can't hang the server.** Each solve has a wall-clock limit (`SOLVE_TIMEOUT_S`, default 10 s) checked inside the right-hand-side function, with a hint to mark the system as stiff.
 
 ## Limitations
@@ -253,11 +260,11 @@ and open it in the app with **Load spec (.json)**. The same validation runs eith
 
 ### Citation demo
 
-`backend/tests/fixtures/` has a three-page toy paper written for this project (`cite_demo.pdf`) and a spec extracted from it (`cite_demo.spec.json`). Open the spec with **Open spec**, open **Details**, click **Attach the paper PDF** and pick the PDF. Seven badges turn green, one amber (the spec cites p.1, the quote is on p.2) and one grey (a paraphrased quote). The PDF is built to test the matcher: printed page numbers 347 to 349, two columns, a hyphenated line break and a ligature. `paper_demo.spec.json` is the same model with a paper summary, for the Paper tab. Regenerate the PDF with `python -m tests.fixtures.make_cite_demo` (needs `pip install reportlab`).
+`backend/tests/fixtures/` has a three-page toy paper written for this project (`cite_demo.pdf`) and a spec extracted from it (`cite_demo.spec.json`). Open the spec with **Open file**, open **Details**, click **Attach the paper PDF** and pick the PDF. Seven badges turn green, one amber (the spec cites p.1, the quote is on p.2) and one grey (a paraphrased quote). The PDF is built to test the matcher: printed page numbers 347 to 349, two columns, a hyphenated line break and a ligature. `paper_demo.spec.json` is the same model with a paper summary, for the Paper tab. Regenerate the PDF with `python -m tests.fixtures.make_cite_demo` (needs `pip install reportlab`).
 
 ### Unit-check demo
 
-Open `backend/tests/fixtures/units_demo.spec.json` with **Open spec**. It is the citation-demo SIR model with one planted error: gamma is given per hour while beta is per day, and the peak time is in hours. The simulation still runs and matches 0 of 3 checks; **Details → Checks → Units** shows three missing conversions (a factor of 24 twice, and "the paper's 38.4 h is 1.6 day"). **Suggest dimensionless form** gives R0 = beta/gamma = 3 with the units converted.
+Open `backend/tests/fixtures/units_demo.spec.json` with **Open file**. It is the citation-demo SIR model with one planted error: gamma is given per hour while beta is per day, and the peak time is in hours. The simulation still runs and matches 0 of 3 checks; **Details → Checks → Units** shows three missing conversions (a factor of 24 twice, and "the paper's 38.4 h is 1.6 day"). **Suggest dimensionless form** gives R0 = beta/gamma = 3 with the units converted.
 
 ### Benchmark
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, askAboutModel, extractFromPdf, getExample, diagnoseCheck, runThresholds, simulate, verifyCitations } from './api'
+import { ApiError, askAboutModel, checkSpec, extractFromPdf, getExample, diagnoseCheck, runThresholds, simulate, verifyCitations } from './api'
 import { CitationContext, hasCitations, type CiteTarget } from './citations'
 import AccessDialog from './components/AccessDialog'
 import ControlRail from './components/ControlRail'
@@ -11,11 +11,15 @@ import PdePlotArea from './components/PdePlotArea'
 import EigenPlotArea from './components/EigenPlotArea'
 import PaperPane from './components/PaperPane'
 import PlotArea from './components/PlotArea'
+import RecentList from './components/RecentList'
 import TopBar, { type DrawerTab } from './components/TopBar'
+import { fitValues, makeBundle, MAX_FILE_BYTES, parseFile, type PaperFile, type Pin, type SavedResults, type Values } from './lib/bundle'
+import { scoreOf } from './lib/score'
+import { loadSession, saveSession, sha256, type Session } from './lib/sessions'
+import { exportable, modelJson, normalizeSpec, slug, type RawSpec } from './lib/specFile'
 import { useTheme } from './theme'
 import type {
   ChatMessage,
-  Citation,
   CitationReport,
   ModelSpec,
   SanityResult,
@@ -26,6 +30,30 @@ import type {
 } from './types'
 
 const DEBOUNCE_MS = 150
+const AUTOSAVE_MS = 1000
+/** The session open in this tab, so a refresh comes back to it. */
+const CURRENT_KEY = 'specphys-current-session'
+
+function rememberCurrent(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(CURRENT_KEY, id)
+    else sessionStorage.removeItem(CURRENT_KEY)
+  } catch {
+    /* storage blocked: a refresh then starts on the home page */
+  }
+}
+
+// crypto.randomUUID needs https or localhost.
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
+function download(name: string, content: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 const EMPTY = { parameters: [], state_variables: [], time_span: null }
 
@@ -35,115 +63,6 @@ function defaultsOf(spec: Pick<ModelSpec, 'parameters' | 'state_variables' | 'ti
     initial: Object.fromEntries(spec.state_variables.map((s) => [s.name, s.initial_value])),
     tEnd: spec.time_span?.t_end ?? 10,
   }
-}
-
-type RawSpec = ModelSpec & {
-  validation_target?: ModelSpec['validation_targets'][number] | null
-  /** Written by our own export when something was changed: the spec as it came from the paper. */
-  original?: RawSpec | null
-}
-
-/** Fill in fields that older saved specs do not have. */
-function normalizeSpec(raw: RawSpec): ModelSpec {
-  const { validation_target, original: _original, ...s } = raw
-  const targets = s.validation_targets ?? (validation_target ? [validation_target] : [])
-  return {
-    ...s,
-    kind: s.kind ?? 'ode',
-    pde: s.pde ?? null,
-    hamiltonian: s.hamiltonian ?? null,
-    events: s.events ?? [],
-    threshold_checks: s.threshold_checks ?? [],
-    history: s.history ?? [],
-    noise: s.noise ?? [],
-    ensemble: s.ensemble ?? null,
-    eigen: s.eigen ?? null,
-    network: s.network ?? null,
-    paper: s.paper
-      ? {
-          ...s.paper,
-          title: s.paper.title ?? null,
-          year: s.paper.year ?? null,
-          venue: s.paper.venue ?? null,
-          question: s.paper.question ?? null,
-          conclusion: s.paper.conclusion ?? null,
-          authors: s.paper.authors ?? [],
-          background: s.paper.background ?? [],
-          method: s.paper.method ?? [],
-          results: s.paper.results ?? [],
-          figures: s.paper.figures ?? [],
-          limitations: s.paper.limitations ?? [],
-          covered: s.paper.covered ?? [],
-          not_covered: s.paper.not_covered ?? [],
-        }
-      : null,
-    assumptions: (s.assumptions ?? []).map((a) => ({ ...a, reviewed: a.reviewed ?? false })),
-    reference_curves: s.reference_curves ?? [],
-    conserved: s.conserved ?? [],
-    nonnegative: s.nonnegative ?? [],
-    validation_targets: targets.map((t) => ({
-      ...t,
-      expression: t.expression ?? null,
-      metric: t.metric ?? null,
-      at_time: t.at_time ?? null,
-      tolerance_reason: t.tolerance_reason ?? null,
-      at_x: t.at_x ?? null,
-      t_window: t.t_window ?? null,
-      level: t.level ?? null,
-      printed_value: t.printed_value ?? null,
-      event: t.event ?? null,
-      statistic: t.statistic ?? null,
-      mode: t.mode ?? null,
-      source: t.source ?? null,
-      axis_range: t.axis_range ?? null,
-    })),
-  }
-}
-
-/** Accept a spec file that still has a ```json fence around it. */
-function parseSpecText(text: string): { spec: ModelSpec; original: ModelSpec | null } {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/)
-  const obj = JSON.parse(fenced ? fenced[1] : text)
-  if (!obj || typeof obj !== 'object' || !('title' in obj) || !('confidence' in obj)) {
-    throw new Error('This JSON does not look like a model spec (missing title or confidence).')
-  }
-  const raw = obj as RawSpec
-  return { spec: normalizeSpec(raw), original: raw.original ? normalizeSpec(raw.original) : null }
-}
-
-/** JSON of the spec without citations: they never change the simulation. */
-const modelJson = (s: object) => JSON.stringify(s, (k, v) => (k === 'citation' ? undefined : v))
-
-/**
- * What goes in the exported file. Slider positions become the defaults, so a changed value must not
- * keep a "verified" quote that states a different number: its check result is dropped. The paper's
- * own spec travels along, so the file still knows (and can restore) every original value.
- */
-function exportable(current: ModelSpec, original: ModelSpec | null): RawSpec {
-  if (!original || modelJson(current) === modelJson(original)) return current
-  const clean = <T extends { citation?: Citation | null }>(items: T[], from: T[], id: keyof T, value: keyof T) =>
-    items.map((x) => {
-      const was = from.find((y) => y[id] === x[id])
-      return x.citation && was && was[value] !== x[value] ? { ...x, citation: { ...x.citation, check: null } } : x
-    })
-  return {
-    ...current,
-    state_variables: clean(current.state_variables, original.state_variables, 'name', 'initial_value'),
-    parameters: clean(current.parameters, original.parameters, 'name', 'default'),
-    validation_targets: clean(current.validation_targets, original.validation_targets, 'quantity', 'expected_value'),
-    threshold_checks: clean(current.threshold_checks, original.threshold_checks, 'quantity', 'expected_value'),
-    original,
-  }
-}
-
-function slug(title: string): string {
-  return (
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 50) || 'model'
-  )
 }
 
 export default function App() {
@@ -166,6 +85,7 @@ export default function App() {
 
   const [extracting, setExtracting] = useState<{ fileName: string; startedAt: number } | null>(null)
   const extractCtrl = useRef<AbortController | null>(null)
+  const inflight = useRef<AbortController | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [railCollapsed, setRailCollapsed] = useState(false)
@@ -186,6 +106,23 @@ export default function App() {
   const [citeTarget, setCiteTarget] = useState<CiteTarget | null>(null)
   const [attaching, setAttaching] = useState(false)
 
+  // Saved sessions: this browser only.
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [pins, setPins] = useState<Pin[]>([])
+  const [saved, setSaved] = useState<SavedResults | null>(null) // results from before, until a run replaces them
+  const [paperFile, setPaperFile] = useState<PaperFile | null>(null)
+  const [saveState, setSaveState] = useState<'none' | 'saved' | 'failed'>('none')
+  const [resultKey, setResultKey] = useState('') // which exact run `result` belongs to
+  const pending = useRef<(() => Promise<void>) | null>(null)
+  const storedPdf = useRef<File | null>(null)
+
+  /** Write a change that is still waiting for the autosave timer. */
+  const flush = useCallback(() => {
+    const write = pending.current
+    pending.current = null
+    return write?.() ?? Promise.resolve()
+  }, [])
+
   const replacePdf = useCallback((file: File | null) => {
     setPdf((old) => {
       if (old) URL.revokeObjectURL(old.url)
@@ -198,7 +135,11 @@ export default function App() {
     src: SpecSource,
     paper?: { file: File; report: CitationReport | null },
     original?: ModelSpec | null,
+    /** Everything else a saved session or a shared file brings along. */
+    more?: Partial<Pick<Session, 'id' | 'pins' | 'chat' | 'results' | 'paper'>> & { values?: Values | null },
   ) => {
+    void flush()
+    inflight.current?.abort()
     const s = normalizeSpec(raw as RawSpec)
     const d = defaultsOf(s)
     setSpec(s)
@@ -207,21 +148,27 @@ export default function App() {
     replacePdf(paper?.file ?? null)
     setCiteReport(paper?.report ?? null)
     setCiteTarget(null)
-    setParams(d.params)
-    setInitial(d.initial)
-    setTEnd(d.tEnd)
+    setParams(more?.values?.params ?? d.params)
+    setInitial(more?.values?.initial ?? d.initial)
+    setTEnd(more?.values?.tEnd ?? d.tEnd)
     setNodeWindow(null)
     setResult(null)
+    setSessionId(more?.id ?? newId())
+    setPins(more?.pins ?? [])
+    setSaved(more?.results ?? null)
+    setPaperFile(more?.paper ?? null)
+    setSaveState('none')
+    storedPdf.current = more?.id ? (paper?.file ?? null) : null
     setSimError(null)
     setLoadError(null)
-    setChat([]) // a conversation belongs to one model
+    setChat(more?.chat ?? []) // a conversation belongs to one model
     setChatError(null)
     // A refused paper has nothing to plot: open the explanation straight away.
     if (!s.extractable) {
       setDrawerTab('overview')
       setDrawerOpen(true)
     }
-  }, [replacePdf])
+  }, [replacePdf, flush])
 
   // ---------- loading ----------
 
@@ -247,17 +194,68 @@ export default function App() {
   const handleJson = async (file: File) => {
     setLoadError(null)
     try {
-      const { spec: s, original } = parseSpecText(await file.text())
-      loadSpec(s, { kind: 'json', fileName: file.name }, undefined, original)
+      if (file.size > MAX_FILE_BYTES) throw new Error(`the file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB.`)
+      const f = parseFile(await file.text())
+      const { spec: s, original } = await checkSpec(f.spec, f.original)
+      loadSpec(s, { kind: 'json', fileName: file.name, paper: f.paper?.fileName, model: f.model }, undefined, original && normalizeSpec(original as RawSpec), {
+        values: f.values && fitValues(s, f.values),
+        pins: f.pins,
+        results: f.results,
+        paper: f.paper,
+      })
     } catch (err) {
       setLoadError(`Could not read ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
+  }
+
+  const openSession = useCallback(async (id: string) => {
+    setLoadError(null)
+    try {
+      const found = await loadSession(id)
+      if (!found) {
+        rememberCurrent(null)
+        return
+      }
+      const { session: s, pdf: file } = found
+      loadSpec(s.spec, s.source, file ? { file, report: s.citeReport } : undefined, s.original, s)
+    } catch (err) {
+      setLoadError(`Could not open the saved session: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }, [loadSpec])
+
+  // A refresh comes back to what was open in this tab.
+  useEffect(() => {
+    let id: string | null = null
+    try {
+      id = sessionStorage.getItem(CURRENT_KEY)
+    } catch {
+      /* storage blocked */
+    }
+    if (id) void openSession(id)
+  }, [openSession])
+
+  const goHome = async () => {
+    await flush().catch(() => {})
+    inflight.current?.abort()
+    rememberCurrent(null)
+    setSpec(null)
+    setOriginalSpec(null)
+    setSource(null)
+    setResult(null)
+    setSimError(null)
+    setLoadError(null)
+    setSessionId(null)
+    setCiteTarget(null)
+    setDrawerOpen(false)
+    replacePdf(null)
   }
 
   /** Attach the paper to a spec loaded from JSON: check its citations and enable the viewer. */
   const handleAttach = async (file: File) => {
     if (!spec) return
     setLoadError(null)
+    const hash = await sha256(file)
+    const other = paperFile?.sha256 && hash && paperFile.sha256 !== hash
     if (!hasCitations(spec)) {
       replacePdf(file)
       setCiteReport(null)
@@ -282,6 +280,7 @@ export default function App() {
       replacePdf(file)
       setCiteReport(res.citations)
       setCiteTarget(null)
+      if (other) setLoadError(`${file.name} is not the same file this model was read from (${paperFile.fileName}). It may be another version, so some quotes may not be found.`)
     } catch (err) {
       setLoadError(`Could not check citations against ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
@@ -307,7 +306,6 @@ export default function App() {
 
   // ---------- simulation (debounced, latest request wins) ----------
 
-  const inflight = useRef<AbortController | null>(null)
   // Ticking an assumption as reviewed changes the spec object but not the model,
   // so key the effect on the model content only.
   // For a Hamiltonian model the equations are derived from H by the backend, so they are not
@@ -316,6 +314,8 @@ export default function App() {
   const simKey = spec
     ? modelJson({ ...spec, sourceChecks: spec.validation_targets.map((t) => t.citation?.check ?? !!t.citation), assumptions: [], equations: spec.kind === 'hamiltonian' ? [] : spec.equations })
     : ''
+
+  const runKey = `${simKey}|${JSON.stringify(params)}|${JSON.stringify(initial)}|${tEnd}`
 
   // A shorter run can end before the chosen range: then show the whole run again.
   const activeWindow = nodeWindow && nodeWindow[1] <= tEnd ? nodeWindow : null
@@ -333,6 +333,8 @@ export default function App() {
         const res = await simulate(body, ctrl.signal)
         if (!ctrl.signal.aborted) {
           setResult(res)
+          setResultKey(runKey)
+          setSaved(null)
           setSimError(null)
           // Show the equations the backend derived from H (they change when H is edited).
           if (spec.kind === 'hamiltonian' && JSON.stringify(res.derived_equations) !== JSON.stringify(spec.equations)) {
@@ -361,7 +363,6 @@ export default function App() {
   }, [simKey, params, initial, tEnd, activeWindow])
 
   // The refinement result belongs to one exact run: any change to the model or values invalidates it.
-  const runKey = `${simKey}|${JSON.stringify(params)}|${JSON.stringify(initial)}|${tEnd}`
   const refineFor = refine && refine.key === runKey ? refine : null
 
   // Threshold checks (each a sweep plus bisection): on request, tied to the exact run like refinement.
@@ -468,6 +469,37 @@ export default function App() {
     })
   }
 
+  // ---------- saving ----------
+
+  const values: Values = { params, initial, tEnd }
+
+  /** Results of exactly these values, or the ones saved before if nothing has run yet. */
+  const resultsNow = (): SavedResults | null => {
+    if (!result) return saved
+    if (resultKey !== runKey) return null
+    const s = scoreOf(result.validations, result.curves.filter((c) => c.is_check), thresholdsFor?.results ?? [])
+    return {
+      passed: s.passed,
+      total: s.total,
+      checks: result.validations.map((v) => ({
+        quantity: v.quantity,
+        units: v.units,
+        expected: v.expected,
+        computed: v.computed,
+        passed: v.counted ? v.passed : null,
+      })),
+    }
+  }
+
+  const saveFile = async () => {
+    if (!spec) return
+    const paperNow = pdf ? { fileName: pdf.file.name, sha256: await sha256(pdf.file) } : paperFile
+    download(
+      `${slug(spec.title)}.specphys.json`,
+      makeBundle({ spec, original: edited ? originalSpec : null, source, values, pins, results: resultsNow(), paper: paperNow }),
+    )
+  }
+
   const exportSpec = () => {
     if (!spec) return
     const current: ModelSpec = {
@@ -476,13 +508,7 @@ export default function App() {
       state_variables: spec.state_variables.map((s) => ({ ...s, initial_value: initial[s.name] ?? s.initial_value })),
       time_span: spec.time_span ? { ...spec.time_span, t_end: tEnd } : null,
     }
-    const blob = new Blob([JSON.stringify(exportable(current, originalSpec), null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${slug(spec.title)}.spec.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    download(`${slug(spec.title)}.spec.json`, exportable(current, originalSpec))
   }
 
   const revertEdits = () => {
@@ -512,6 +538,43 @@ export default function App() {
       k === 'check' ? undefined : v,
     )
   const edited = spec !== null && strip(spec) !== strip(originalSpec)
+
+  // An untouched demo is one click away anyway, so it does not fill the list.
+  const worthSaving =
+    spec !== null && source !== null && sessionId !== null &&
+    (source.kind !== 'example' || edited || pins.length > 0 || chat.length > 0 ||
+      JSON.stringify([params, initial, tEnd]) !== JSON.stringify([paper.params, paper.initial, paper.tEnd]))
+
+  useEffect(() => {
+    if (!worthSaving || !spec || !source || !sessionId) return
+    const id = sessionId
+    const session: Session = {
+      id, title: spec.title, savedAt: Date.now(), spec, original: originalSpec, source, citeReport,
+      values: { params, initial, tEnd }, pins, chat, results: resultsNow(), paper: paperFile,
+    }
+    const file = pdf?.file ?? null
+    pending.current = async () => {
+      const isNew = file !== null && storedPdf.current !== file
+      await saveSession(session, isNew ? file : null)
+      storedPdf.current = file
+      rememberCurrent(id)
+    }
+    // The first save follows at once: an extraction costs credits and must not be lost to a quick refresh.
+    const timer = setTimeout(
+      () => flush().then(() => setSaveState('saved'), () => setSaveState('failed')),
+      saveState === 'none' ? 0 : AUTOSAVE_MS,
+    )
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worthSaving, sessionId, spec, originalSpec, source, citeReport, params, initial, tEnd, pins, chat, resultKey, result, pdf, paperFile])
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void flush().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [flush])
 
   const askQuestion = async (question: string) => {
     if (!spec) return
@@ -560,6 +623,10 @@ export default function App() {
         edited={edited}
         onUploadClick={() => pdfInput.current?.click()}
         onOpenClick={() => jsonInput.current?.click()}
+        onSaveFile={saveFile}
+        onHome={goHome}
+        saveState={worthSaving ? saveState : 'none'}
+        saved={result ? null : saved}
         onExample={handleExample}
         onToggleTheme={toggleTheme}
         onOpenDetails={openDrawer}
@@ -596,12 +663,25 @@ export default function App() {
             onInitial={(n, v) => setInitial((p) => ({ ...p, [n]: v }))}
             onTEnd={setTEnd}
             onReset={resetValues}
+            pins={{
+              pins,
+              current: values,
+              fit: (p) => fitValues(spec, p),
+              onApply: (p) => {
+                const v = fitValues(spec, p)
+                setParams(v.params)
+                setInitial(v.initial)
+                setTEnd(v.tEnd)
+              },
+              onAdd: (name) => setPins((ps) => [...ps.filter((p) => p.name !== name), { name, ...values }]),
+              onRemove: (name) => setPins((ps) => ps.filter((p) => p.name !== name)),
+            }}
           />
         )}
 
         <main className="stage">
           {!spec && !extracting && (
-            <EmptyState onExample={handleExample} onUpload={() => pdfInput.current?.click()} />
+            <EmptyState onExample={handleExample} onUpload={() => pdfInput.current?.click()} recent={<RecentList onOpen={openSession} />} />
           )}
 
           {spec && !spec.extractable && (
@@ -671,6 +751,7 @@ export default function App() {
           spec={spec}
           source={source}
           validations={result?.validations ?? []}
+          saved={result ? null : saved}
           curves={result?.curves ?? []}
           sanity={result?.sanity ?? []}
           chaos={result?.chaos ?? null}

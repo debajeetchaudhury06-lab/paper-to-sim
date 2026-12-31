@@ -967,6 +967,109 @@ table.vars td:first-child {
   font-size: 1.05rem;
 }
 
+/* saved sessions, pins */
+button.brand {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.save-state {
+  margin-left: 0.5rem;
+  white-space: nowrap;
+}
+.pins {
+  padding: 0.9rem 1rem 0;
+}
+.pins h3 {
+  margin-top: 0;
+}
+.pins ul {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pin {
+  display: flex;
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pin-on {
+  border-color: var(--accent);
+}
+.pin button {
+  border: none;
+  border-radius: 0;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin .pin-x {
+  padding: 0.2rem 0.45rem;
+  color: var(--muted);
+}
+.pins form {
+  display: flex;
+  gap: 0.35rem;
+}
+.pins input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 0.25rem 0.55rem;
+}
+.recent {
+  text-align: left;
+  margin: 1.4rem 0;
+}
+.recent > p {
+  margin: 0.2rem 0 0.6rem;
+}
+.recent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.6rem;
+}
+.recent-item {
+  position: relative;
+  display: flex;
+}
+.recent-item .quick {
+  flex: 1;
+  min-width: 0;
+  padding-right: 2.4rem;
+}
+.recent-item strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-x {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+.saved-checks ul {
+  margin: 0.3rem 0 0.8rem;
+  padding-left: 1.1rem;
+}
+
 /* chaotic motion */
 .chaos-card {
   border: 1px solid var(--border-strong);

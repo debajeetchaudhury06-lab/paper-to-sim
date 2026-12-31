@@ -71,7 +71,7 @@ function sourceLabel(source: SpecSource): string {
     case 'pdf':
       return `Extracted from ${source.fileName}`
     case 'json':
-      return `Loaded from ${source.fileName}`
+      return `Loaded from ${source.fileName}${source.paper ? `, read from ${source.paper}` : ''}${source.model ? ` by ${source.model}` : ''}`
     case 'example':
       return 'Saved demo model'
   }

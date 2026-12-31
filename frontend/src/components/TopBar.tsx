@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listExamples } from '../api'
 import type { CurveComparison, ExampleInfo, ModelSpec, SanityResult, Theme, ThresholdResult, ValidationResult } from '../types'
+import type { SavedResults } from '../lib/bundle'
 import ValidationChip from './ValidationChip'
 
 interface Props {
@@ -14,6 +15,12 @@ interface Props {
   edited: boolean
   onUploadClick: () => void
   onOpenClick: () => void
+  onSaveFile: () => void
+  onHome: () => void
+  /** Has the current session been written to this browser? */
+  saveState: 'none' | 'saved' | 'failed'
+  /** Results from before, while nothing has run yet. */
+  saved: SavedResults | null
   onExample: (id: string) => void
   onToggleTheme: () => void
   onOpenDetails: (tab?: DrawerTab) => void
@@ -37,12 +44,12 @@ export default function TopBar(props: Props) {
 
   return (
     <header className="topbar">
-      <div className="brand">
+      <button className="brand" onClick={props.onHome} title="Home and recent sessions">
         <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
           <path d="M2 22 Q8 4 14 16 T26 10" fill="none" stroke="currentColor" strokeWidth="3" />
         </svg>
         <span>SpecPhys</span>
-      </div>
+      </button>
 
       <div className="model-title" title={spec?.title}>
         {spec ? (
@@ -50,13 +57,28 @@ export default function TopBar(props: Props) {
             <span className="title-text">{spec.title}</span>
             <span className={`badge badge-${spec.confidence.level}`}>{spec.confidence.level}</span>
             {edited && <span className="badge badge-edited">edited</span>}
+            {props.saveState === 'saved' && (
+              <span className="muted small save-state" title="Saved in this browser. It is under Recent on the home page.">
+                saved
+              </span>
+            )}
+            {props.saveState === 'failed' && (
+              <span className="warning small save-state" title="This browser blocks storage or has no room. Use Save file to keep your work.">
+                not saved
+              </span>
+            )}
           </>
         ) : (
           <span className="muted">No model loaded</span>
         )}
       </div>
 
-      {spec?.extractable && (
+      {spec?.extractable && props.saved && props.saved.total > 0 && (
+        <span className="chip chip-none" title="From the file or an earlier session. The simulation has not run here yet.">
+          {props.saved.passed}/{props.saved.total} saved, not rerun
+        </span>
+      )}
+      {spec?.extractable && !(props.saved && props.saved.total > 0) && (
         <ValidationChip
           results={validations}
           tables={props.curves.filter((c) => c.is_check)}
@@ -75,9 +97,14 @@ export default function TopBar(props: Props) {
         <button className="primary" disabled={busy} onClick={props.onUploadClick}>
           Upload paper
         </button>
-        <button disabled={busy} onClick={props.onOpenClick} title="Load a saved .spec.json">
-          Open spec
+        <button disabled={busy} onClick={props.onOpenClick} title="Open a .specphys.json or .spec.json file">
+          Open file
         </button>
+        {spec && (
+          <button onClick={props.onSaveFile} title="One file with the model, sliders, pins and results. Anyone can open it here; the PDF is not in it.">
+            Save file
+          </button>
+        )}
         {examples.length > 0 && (
           <select
             className="demo-select"

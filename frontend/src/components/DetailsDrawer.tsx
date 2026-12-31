@@ -1,4 +1,6 @@
+import type { SavedResults } from '../lib/bundle'
 import ChaosCard from './ChaosCard'
+import SavedChecks from './SavedChecks'
 import { useEffect } from 'react'
 import { useCitations } from '../citations'
 import { fmt } from '../format'
@@ -36,6 +38,7 @@ interface Props {
   curves: CurveComparison[]
   sanity: SanityResult[]
   chaos: ChaosInfo | null
+  saved: SavedResults | null
   refine: { running: boolean; result: SanityResult | null; error: string | null } | null
   onRefine: () => void
   /** Per check index: possible reasons for a failure, once asked for. */
@@ -135,6 +138,7 @@ export default function DetailsDrawer(props: Props) {
             <div className="drawer-section">
               {props.chaos && <ChaosCard chaos={props.chaos} variable={spec.independent_var} />}
               <h3>Against the paper</h3>
+              {props.saved && <SavedChecks saved={props.saved} />}
               {props.validations.length === 0 && tables.length === 0 && spec.threshold_checks.length === 0 ? (
                 <p className="muted">No value from the paper to compare against. Add one in the Edit tab.</p>
               ) : (

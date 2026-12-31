@@ -1,4 +1,7 @@
+import type { ReactNode } from 'react'
+
 interface Props {
+  recent: ReactNode
   onExample: (id: string) => void
   onUpload: () => void
 }
@@ -76,7 +79,7 @@ const GROUPS: { label: string; items: { id: string; name: string; blurb: string 
   },
 ]
 
-export default function EmptyState({ onExample, onUpload }: Props) {
+export default function EmptyState({ onExample, onUpload, recent }: Props) {
   return (
     <div className="empty">
       <h1>Turn a physics paper into a simulation you can explore</h1>
@@ -87,6 +90,7 @@ export default function EmptyState({ onExample, onUpload }: Props) {
       <button className="primary big" onClick={onUpload}>
         Upload a paper (PDF)
       </button>
+      {recent}
       <p className="muted small">or open a demo</p>
       <div className="quick-groups">
         {GROUPS.map((g) => (
