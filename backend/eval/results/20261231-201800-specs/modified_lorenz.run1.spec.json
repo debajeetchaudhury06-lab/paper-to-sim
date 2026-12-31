@@ -1,0 +1,468 @@
+{
+  "title": "Modified quadratic Lorenz attractor (Eminaga, Aktore, Riza 2015)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "ode",
+  "history": [],
+  "noise": [],
+  "ensemble": null,
+  "hamiltonian": null,
+  "events": [],
+  "pde": null,
+  "eigen": null,
+  "network": null,
+  "independent_var": "t",
+  "time_units": "dimensionless",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "first state variable",
+      "units": "dimensionless",
+      "initial_value": 1.0,
+      "printed_value": "1",
+      "exact": true,
+      "citation": {
+        "page_number": 3,
+        "location_label": "Sec. 2.1",
+        "quote_snippet": "The initial values and the parameters of the system are chosen as (1, 1, 1) and σ = 12, ρ = 8 with varying β.",
+        "check": {
+          "status": "verified",
+          "found_page": 3,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "y",
+      "description": "second state variable",
+      "units": "dimensionless",
+      "initial_value": 1.0,
+      "printed_value": "1",
+      "exact": true,
+      "citation": {
+        "page_number": 3,
+        "location_label": "Sec. 2.1",
+        "quote_snippet": "The initial values and the parameters of the system are chosen as (1, 1, 1) and σ = 12, ρ = 8 with varying β.",
+        "check": {
+          "status": "verified",
+          "found_page": 3,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "z",
+      "description": "third state variable",
+      "units": "dimensionless",
+      "initial_value": 1.0,
+      "printed_value": "1",
+      "exact": true,
+      "citation": {
+        "page_number": 3,
+        "location_label": "Sec. 2.1",
+        "quote_snippet": "The initial values and the parameters of the system are chosen as (1, 1, 1) and σ = 12, ρ = 8 with varying β.",
+        "check": {
+          "status": "verified",
+          "found_page": 3,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "name": "sigma",
+      "description": "",
+      "units": "dimensionless",
+      "default": 12.0,
+      "min": 2.0,
+      "max": 30.0,
+      "printed_value": "12",
+      "exact": true,
+      "citation": {
+        "page_number": 4,
+        "location_label": "Eq. (7)",
+        "quote_snippet": "it has been observed that the new system is chaotic for the parameters",
+        "check": {
+          "status": "verified",
+          "found_page": 4,
+          "score": 100.0,
+          "value_in_quote": false,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "rho",
+      "description": "",
+      "units": "dimensionless",
+      "default": 8.0,
+      "min": 2.0,
+      "max": 20.0,
+      "printed_value": "8",
+      "exact": true,
+      "citation": {
+        "page_number": 3,
+        "location_label": "Sec. 2.1",
+        "quote_snippet": "The initial values and the parameters of the system are chosen as (1, 1, 1) and σ = 12, ρ = 8 with varying β.",
+        "check": {
+          "status": "verified",
+          "found_page": 3,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "beta",
+      "description": "",
+      "units": "dimensionless",
+      "default": 4.0,
+      "min": 0.1,
+      "max": 10.0,
+      "printed_value": "4",
+      "exact": true,
+      "citation": {
+        "page_number": 10,
+        "location_label": "Sec. 3.1",
+        "quote_snippet": "when the parameters are chosen as σ = 12, ρ = 8 and β = 4.",
+        "check": {
+          "status": "verified",
+          "found_page": 10,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "sigma*(y*z - x)"
+    },
+    {
+      "state": "y",
+      "rhs": "rho*x - x*z"
+    },
+    {
+      "state": "z",
+      "rhs": "(x*y)**2 - beta*z"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 50.0,
+    "n_points": 4000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "paper_method": null,
+  "assumptions": [
+    {
+      "target": "time span",
+      "value": "t_end = 50 (dimensionless)",
+      "reason": "Paper's time series run to t = 20; a longer run shows the attractor more fully.",
+      "reviewed": false,
+      "citation": {
+        "page_number": 7,
+        "location_label": "Sec. 2.5",
+        "quote_snippet": "For the solutions of the system the Runge-Kutta method was employed.",
+        "check": {
+          "status": "verified",
+          "found_page": 7,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "target": "units",
+      "value": "all quantities dimensionless",
+      "reason": "Abstract mathematical system with no physical units.",
+      "reviewed": false,
+      "citation": null
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "x coordinate of equilibrium E+",
+      "expected_value": 6.73,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Eq. (10)",
+      "expression": "x",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "6.73",
+      "event": null,
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 5,
+        "location_label": "Eq. (10)",
+        "quote_snippet": "For the parameters chosen in (7), the numerical values of the equilibria points are",
+        "check": {
+          "status": "verified",
+          "found_page": 5,
+          "score": 100.0,
+          "value_in_quote": false,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "quantity": "y coordinate of equilibrium E+",
+      "expected_value": 0.84,
+      "units": "dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Eq. (10)",
+      "expression": "y",
+      "metric": "equilibrium_value",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "0.84",
+      "event": null,
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 5,
+        "location_label": "Eq. (10)",
+        "quote_snippet": "For the parameters chosen in (7), the numerical values of the equilibria points are",
+        "check": {
+          "status": "verified",
+          "found_page": 5,
+          "score": 100.0,
+          "value_in_quote": false,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "quantity": "largest Lyapunov exponent",
+      "expected_value": 5.4162,
+      "units": "1/dimensionless",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Sec. 2.4",
+      "expression": "x",
+      "metric": "lyapunov",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "5.4162",
+      "event": null,
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 6,
+        "location_label": "Sec. 2.4",
+        "quote_snippet": "the Lyapunov exponents are found to be l1 = 5.4162, l2 = 2.1912, and l3 = −19.2269",
+        "check": {
+          "status": "verified",
+          "found_page": 6,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "threshold_checks": [],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [],
+  "confidence": {
+    "level": "medium",
+    "note": "Equations, parameters and initial conditions are stated clearly, and the equilibrium values follow from them. The printed Lyapunov exponents do not fit the model: they add up to -11.62, not to the divergence -(sigma+beta) = -16, and none of them is zero as it should be for an autonomous flow. So the Lyapunov check will probably fail even though the model was extracted correctly."
+  },
+  "paper": {
+    "title": "A modified quadratic Lorenz attractor",
+    "authors": [
+      "Bugce Eminaga",
+      "Hatice Aktore",
+      "Mustafa Riza"
+    ],
+    "year": 2015,
+    "venue": "arXiv:1508.06840 [math.DS]",
+    "question": {
+      "text": "The paper proposes a new three-dimensional chaotic system made by changing the Lorenz equations, including squaring the xy term, and studies its properties.",
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "This study introduces a new chaotic attractor, found by modification of the Lorenz system by a quadratic term.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "background": [
+      {
+        "text": "The Lorenz system is a simple three-variable ODE that shows chaos. Chaos is diagnosed by a positive Lyapunov exponent, and a dissipative flow shrinks phase-space volume at a rate set by its divergence.",
+        "citation": {
+          "page_number": 6,
+          "location_label": null,
+          "quote_snippet": "if there is at least one positive Lyapunov exponent, the system can be defined to be chaotic.",
+          "check": {
+            "status": "verified",
+            "found_page": 6,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "method": [
+      {
+        "text": "The authors find the equilibria, the Jacobian eigenvalues at each equilibrium, the divergence and the Lyapunov exponents, and integrate the system with a Runge-Kutta method. They also rewrite the system in geometric and bigeometric multiplicative calculus.",
+        "citation": {
+          "page_number": 7,
+          "location_label": null,
+          "quote_snippet": "For the solutions of the system the Runge-Kutta method was employed.",
+          "check": {
+            "status": "verified",
+            "found_page": 7,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "results": [
+      {
+        "text": "The nonzero equilibria are E± = (±6.73, ±0.84, 8) for sigma=12, rho=8, beta=4. At these points the eigenvalues are 2.65±23.87i and -21.3, so both are unstable.",
+        "citation": {
+          "page_number": 5,
+          "location_label": "Table 1",
+          "quote_snippet": "Eigenvalues of the Jacobian at the equilibrium points",
+          "check": {
+            "status": "verified",
+            "found_page": 5,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      },
+      {
+        "text": "The divergence is -16, so the system is dissipative.",
+        "citation": {
+          "page_number": 6,
+          "location_label": null,
+          "quote_snippet": "so the system is a dissipative system",
+          "check": {
+            "status": "verified",
+            "found_page": 6,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      },
+      {
+        "text": "The reported Lyapunov exponents are 5.4162, 2.1912 and -19.2269, which give a Lyapunov dimension of 2.3957.",
+        "citation": {
+          "page_number": 6,
+          "location_label": null,
+          "quote_snippet": "the Lyapunov exponents are found to be l1 = 5.4162, l2 = 2.1912, and l3 = −19.2269",
+          "check": {
+            "status": "verified",
+            "found_page": 6,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "figures": [
+      {
+        "label": "Fig. 1",
+        "text": "Attractors for beta = 0.1, 0.5, 2, 4 and 10 with sigma=12, rho=8.",
+        "citation": null
+      },
+      {
+        "label": "Table 1",
+        "text": "Jacobian eigenvalues at the equilibria.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 2",
+        "text": "Running estimates of the Lyapunov exponents up to t=20.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 3",
+        "text": "Time series of x, y and z.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 4",
+        "text": "Projections onto the xy, xz and yz planes.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 5",
+        "text": "Geometric/bigeometric multiplicative solution for beta=4.",
+        "citation": null
+      }
+    ],
+    "limitations": [],
+    "conclusion": {
+      "text": "The authors conclude that the system is a new two-scroll chaotic attractor with rotational symmetry about the z-axis.",
+      "citation": {
+        "page_number": 11,
+        "location_label": null,
+        "quote_snippet": "Overall, the analysis shows that this is a new chaotic system with two scrolls.",
+        "check": {
+          "status": "verified",
+          "found_page": 11,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "covered": [
+      "ODE system (4)-(6) at sigma=12, rho=8, beta=4",
+      "equilibrium E+ values",
+      "largest Lyapunov exponent"
+    ],
+    "not_covered": [
+      "other beta values in Fig. 1",
+      "Jacobian eigenvalue table",
+      "geometric and bigeometric multiplicative versions (16)-(17)",
+      "Lyapunov dimension"
+    ]
+  }
+}

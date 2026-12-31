@@ -1,0 +1,470 @@
+{
+  "title": "Falling Astronaut Problem: radial free fall in Newtonian gravity",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "ode",
+  "history": [],
+  "noise": [],
+  "ensemble": null,
+  "hamiltonian": null,
+  "events": [
+    {
+      "name": "landing",
+      "condition": "x - R",
+      "direction": "falling",
+      "reset": [],
+      "terminal": true
+    }
+  ],
+  "pde": null,
+  "eigen": null,
+  "network": null,
+  "independent_var": "t",
+  "time_units": "s",
+  "state_variables": [
+    {
+      "name": "x",
+      "description": "distance of astronaut from planet centre",
+      "units": "m",
+      "initial_value": 10000000.0,
+      "printed_value": "1.0000e7",
+      "exact": true,
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "The astronaut is dropped from a height of 1.0000 × 107 m.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "v",
+      "description": "radial velocity (positive outward)",
+      "units": "m/s",
+      "initial_value": 0.0,
+      "printed_value": "0",
+      "exact": true,
+      "citation": {
+        "page_number": 14,
+        "location_label": null,
+        "quote_snippet": "the initial position is 1.0000 × 107 m and that the initial velocity is 0 m s−1",
+        "check": {
+          "status": "verified",
+          "found_page": 14,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "name": "G",
+      "description": "gravitational constant",
+      "units": "m^3/(kg*s^2)",
+      "default": 6.6743e-11,
+      "min": 6.6743e-11,
+      "max": 6.6743e-11,
+      "printed_value": "6.6743e-11",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "The universal gravitational constant G is 6.6743 × 10−11 m3 kg−1s",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "M",
+      "description": "planet mass",
+      "units": "kg",
+      "default": 5.97219e+24,
+      "min": 5.97219e+23,
+      "max": 5.97219e+25,
+      "printed_value": "5.97219e24",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "The planet has a mass of 5.97219 × 1024 kg and a uniform radius of 6.371 × 106 m.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "R",
+      "description": "planet radius (landing position)",
+      "units": "m",
+      "default": 6371000.0,
+      "min": 3000000.0,
+      "max": 9000000.0,
+      "printed_value": "6.371e6",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "The planet has a mass of 5.97219 × 1024 kg and a uniform radius of 6.371 × 106 m.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "equations": [
+    {
+      "state": "x",
+      "rhs": "v"
+    },
+    {
+      "state": "v",
+      "rhs": "-G*M/x**2"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 1400.0,
+    "n_points": 2000
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "paper_method": {
+    "scheme": "leapfrog",
+    "step": 0.5,
+    "note": "Central-difference recurrence x[n+1]=2x[n]-x[n-1]-GM dt^2/x[n]^2 with x0=x1=h (spreadsheet).",
+    "citation": {
+      "page_number": 12,
+      "location_label": null,
+      "quote_snippet": "We then assume that g is approximately constant for the next 0.5 seconds.",
+      "check": {
+        "status": "verified",
+        "found_page": 12,
+        "score": 100.0,
+        "value_in_quote": null,
+        "value_on_page": null
+      }
+    }
+  },
+  "assumptions": [
+    {
+      "target": "mass of astronaut",
+      "value": "dropped from equations (unit mass per energy)",
+      "reason": "Paper notes mass cancels from the equation of motion.",
+      "reviewed": false,
+      "citation": {
+        "page_number": 11,
+        "location_label": null,
+        "quote_snippet": "As with the analytical solution, we see that the mass of the astronaut is irrelevant.",
+        "check": {
+          "status": "verified",
+          "found_page": 11,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "target": "time span",
+      "value": "t_end = 1400 s with terminal landing event at x = R",
+      "reason": "Covers the ~1263 s fall; motion below the surface is unphysical.",
+      "reviewed": false,
+      "citation": null
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "fall time to planet surface t_f",
+      "expected_value": 1263.0,
+      "units": "s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Eq. (39), Sec. 3.10",
+      "expression": null,
+      "metric": "first_event_time",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "1263",
+      "event": "landing",
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 9,
+        "location_label": "Eq. (39)",
+        "quote_snippet": "we can input Equation 36 into a calculator and determine tf . The calculator provides the values",
+        "check": {
+          "status": "verified",
+          "found_page": 9,
+          "score": 100.0,
+          "value_in_quote": false,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "quantity": "gravitational acceleration magnitude at surface",
+      "expected_value": 9.8,
+      "units": "m/s^2",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Sec. 4.1",
+      "expression": "G*M/x**2",
+      "metric": "max",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "9.8",
+      "event": null,
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 11,
+        "location_label": null,
+        "quote_snippet": "we calculate the value −9.8 m s−2, the standard value given by high-school physics textbooks",
+        "check": {
+          "status": "verified",
+          "found_page": 11,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "threshold_checks": [],
+  "reference_curves": [],
+  "conserved": [
+    {
+      "label": "specific mechanical energy",
+      "expression": "v**2/2 - G*M/x",
+      "tolerance": 0.0001
+    }
+  ],
+  "nonnegative": [
+    "x"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Equation x''=-GM/x^2 and all constants and initial conditions stated explicitly; fall time 1263 s from the exact analytical solution."
+  },
+  "paper": {
+    "title": "Pedagogical Implications for the Falling Astronaut Problem",
+    "authors": [
+      "Scott C. Scharlach"
+    ],
+    "year": 2025,
+    "venue": "arXiv:2505.03099 [physics.ed-ph]",
+    "question": {
+      "text": "How long does an astronaut dropped from rest at 10^7 m from Earth's centre take to reach the surface without air, and how can first-year students solve it?",
+      "citation": {
+        "page_number": 2,
+        "location_label": null,
+        "quote_snippet": "Find tf in seconds. In other words, how much time passes between the astronaut being released",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "background": [
+      {
+        "text": "Gravity varies as 1/x^2, so constant-acceleration kinematics fails for a fall from large height; energy conservation or Newton's second law with the inverse-square force must be used.",
+        "citation": {
+          "page_number": 2,
+          "location_label": null,
+          "quote_snippet": "For this reason, we cannot use any of the constant-acceleration kinematic equations, including Equation 1.",
+          "check": {
+            "status": "verified",
+            "found_page": 2,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "method": [
+      {
+        "text": "An analytical t(x) is derived from energy conservation, separation of variables and incomplete Beta functions.",
+        "citation": {
+          "page_number": 3,
+          "location_label": null,
+          "quote_snippet": "The analytical approach presented in this section begins with the principle of conservation of energy.",
+          "check": {
+            "status": "verified",
+            "found_page": 3,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      },
+      {
+        "text": "A numerical solution uses a central-difference recurrence with 0.5 s steps iterated in Google Sheets.",
+        "citation": {
+          "page_number": 14,
+          "location_label": null,
+          "quote_snippet": "Equation 56 is the key equation of this section.",
+          "check": {
+            "status": "verified",
+            "found_page": 14,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "results": [
+      {
+        "text": "The analytical fall time is 1263 s.",
+        "citation": {
+          "page_number": 9,
+          "location_label": "Eq. (39)",
+          "quote_snippet": "The calculator provides the values",
+          "check": {
+            "status": "verified",
+            "found_page": 9,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      },
+      {
+        "text": "The spreadsheet brackets landing between 1262.5 s and 1263.0 s, agreeing with the analytical result; a 5 s step gives 1265-1270 s.",
+        "citation": {
+          "page_number": 15,
+          "location_label": null,
+          "quote_snippet": "This answer is identical to the analytical solution!",
+          "check": {
+            "status": "verified",
+            "found_page": 15,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "figures": [
+      {
+        "label": "Fig. 1",
+        "text": "Diagram of astronaut position x between h and R.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 2",
+        "text": "Analytical position vs time from Eq. 36.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 3",
+        "text": "Flowchart of the iterative numerical scheme.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 4",
+        "text": "Numerical position vs time with Earth radius line.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 5",
+        "text": "Default Google Sheets chart of the fall.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 6",
+        "text": "Large-angle pendulum setup.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 7",
+        "text": "Pendulum angle vs time released at 3.13 rad.",
+        "citation": null
+      },
+      {
+        "label": "Fig. 8",
+        "text": "Pendulum angle and horizontal position vs time.",
+        "citation": null
+      }
+    ],
+    "limitations": [
+      {
+        "text": "The analytical solution gives t(x) but cannot be inverted to closed-form x(t).",
+        "citation": {
+          "page_number": 10,
+          "location_label": null,
+          "quote_snippet": "The analytical solution is also incomplete, as we arrived at the function t(x) but not x(t).",
+          "check": {
+            "status": "verified",
+            "found_page": 10,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "conclusion": {
+      "text": "Numerical solution of differential equations is accessible to first-year students and can be more practical than the analytical route.",
+      "citation": {
+        "page_number": 25,
+        "location_label": null,
+        "quote_snippet": "first-year undergraduate students can gain a basic level of understanding of the technique in an afternoon",
+        "check": {
+          "status": "verified",
+          "found_page": 25,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "covered": [
+      "Radial free-fall ODE x''=-GM/x^2",
+      "Fall time 1263 s",
+      "Surface gravity 9.8 m/s^2",
+      "Energy conservation check"
+    ],
+    "not_covered": [
+      "Analytical derivation details",
+      "Step-size study (5 s step)",
+      "Initial-velocity variations",
+      "Large-angle pendulum homework (Eq. 71-82)",
+      "Spreadsheet instructions"
+    ]
+  }
+}

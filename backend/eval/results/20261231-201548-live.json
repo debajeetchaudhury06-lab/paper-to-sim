@@ -1,0 +1,79 @@
+[
+  {
+    "id": "falling_astronaut",
+    "run": 1,
+    "criteria": [
+      {
+        "name": "extractable",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "model kind ode",
+        "passed": true,
+        "detail": "got ode"
+      },
+      {
+        "name": "2 state variables",
+        "passed": true,
+        "detail": "got 2"
+      },
+      {
+        "name": "parameter value 5.97219e+24",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "parameter value 6.371e+06",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "parameter value 6.6743e-11",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "name": "initial conditions",
+        "passed": true,
+        "detail": ""
+      }
+    ],
+    "error": null,
+    "read_by_ai": true,
+    "attempts": 1,
+    "input_tokens": 105828,
+    "output_tokens": 3833,
+    "seconds": 36.40202300000237,
+    "confidence": "high",
+    "n_assumptions": 2,
+    "cites_found": 17,
+    "cites_total": 17,
+    "should_work": true,
+    "kind": "ode",
+    "accepted": true,
+    "valid_on": 1,
+    "kind_ok": true,
+    "params": [
+      3,
+      3
+    ],
+    "numbers": [
+      1,
+      1
+    ],
+    "checks": [
+      2,
+      2
+    ],
+    "units_ok": true,
+    "sanity": [
+      2,
+      2
+    ],
+    "score": [
+      7,
+      7
+    ]
+  }
+]

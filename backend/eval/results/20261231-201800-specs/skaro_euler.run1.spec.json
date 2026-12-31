@@ -1,0 +1,427 @@
+{
+  "title": "Falling body with quadratic drag on Skaro (Doctor Who)",
+  "extractable": true,
+  "not_extractable_reason": null,
+  "kind": "ode",
+  "history": [],
+  "noise": [],
+  "ensemble": null,
+  "hamiltonian": null,
+  "events": [
+    {
+      "name": "ground",
+      "condition": "y",
+      "direction": "falling",
+      "reset": [],
+      "terminal": false
+    }
+  ],
+  "pde": null,
+  "eigen": null,
+  "network": null,
+  "independent_var": "t",
+  "time_units": "s",
+  "state_variables": [
+    {
+      "name": "v",
+      "description": "downward speed",
+      "units": "m/s",
+      "initial_value": 0.0,
+      "printed_value": null,
+      "exact": true,
+      "citation": null
+    },
+    {
+      "name": "y",
+      "description": "height above the bottom of the hole",
+      "units": "m",
+      "initial_value": 6.1,
+      "printed_value": "6.10",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "Converting to metres our fall distance was 6.10 m.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "name": "g",
+      "description": "gravitational acceleration on Skaro",
+      "units": "m/s^2",
+      "default": 2.2,
+      "min": 0.5,
+      "max": 10.0,
+      "printed_value": "2.2",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "would be under an acceleration due to gravity of 2.2 ms",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "rho",
+      "description": "air density",
+      "units": "kg/m^3",
+      "default": 1.293,
+      "min": 0.1,
+      "max": 5.0,
+      "printed_value": "1.293",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "ρ will be taken as 1.293 kgm",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "CD",
+      "description": "drag coefficient of a human",
+      "units": "dimensionless",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 2.0,
+      "printed_value": "1.0",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "The drag coefficient of a human (CD) is estimated to be 1.0 [1].",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "A",
+      "description": "cross-sectional area",
+      "units": "m^2",
+      "default": 0.45,
+      "min": 0.1,
+      "max": 2.0,
+      "printed_value": "0.45",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "estimated her surface area using her height and waist measurements to be around 0.45 m",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "name": "m",
+      "description": "mass of falling person",
+      "units": "kg",
+      "default": 50.0,
+      "min": 20.0,
+      "max": 150.0,
+      "printed_value": "50",
+      "exact": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "it was found that she has mass of 50 kg",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "equations": [
+    {
+      "state": "v",
+      "rhs": "g - rho*CD*A/(2*m)*v**2"
+    },
+    {
+      "state": "y",
+      "rhs": "-v"
+    }
+  ],
+  "time_span": {
+    "t_start": 0.0,
+    "t_end": 3.0,
+    "n_points": 1500
+  },
+  "solver_hints": {
+    "stiff": false,
+    "method": null
+  },
+  "paper_method": {
+    "scheme": "euler",
+    "step": 0.00001,
+    "note": "Eqs. (5)-(6): forward Euler for v and s with h = 0.00001 (units s assumed).",
+    "citation": {
+      "page_number": 2,
+      "location_label": "Results",
+      "quote_snippet": "taking h as 0.00001 over a total run of 3 s",
+      "check": {
+        "status": "verified",
+        "found_page": 2,
+        "score": 100.0,
+        "value_in_quote": null,
+        "value_on_page": null
+      }
+    }
+  },
+  "assumptions": [
+    {
+      "target": "initial velocity",
+      "value": "0 m/s",
+      "reason": "Clara is pushed in from rest; not stated explicitly.",
+      "reviewed": false,
+      "citation": null
+    },
+    {
+      "target": "coordinate",
+      "value": "height y = 6.10 - s, measured from the bottom",
+      "reason": "Matches Fig. 1, which plots displacement decreasing from about 6 m to 0.",
+      "reviewed": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Fig. 1",
+        "quote_snippet": "Graph showing the trajectory of the falling object on Skaro.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    {
+      "target": "time span",
+      "value": "3 s",
+      "reason": "Paper's total run length.",
+      "reviewed": false,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "taking h as 0.00001 over a total run of 3 s",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "validation_targets": [
+    {
+      "quantity": "fall time to the bottom of the 20 ft hole",
+      "expected_value": 2.34,
+      "units": "s",
+      "tolerance": null,
+      "tolerance_reason": null,
+      "location_in_paper": "Results, p.2",
+      "expression": null,
+      "metric": "first_event_time",
+      "at_time": null,
+      "at_x": null,
+      "t_window": null,
+      "level": null,
+      "printed_value": "2.34",
+      "event": "ground",
+      "mode": null,
+      "statistic": null,
+      "source": "text",
+      "axis_range": null,
+      "citation": {
+        "page_number": 2,
+        "location_label": "Results",
+        "quote_snippet": "After repeat measurements the fall time appears to be 2.34 s.",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": true,
+          "value_on_page": null
+        }
+      }
+    }
+  ],
+  "threshold_checks": [],
+  "reference_curves": [],
+  "conserved": [],
+  "nonnegative": [
+    "v"
+  ],
+  "confidence": {
+    "level": "high",
+    "note": "Model and all parameters are stated explicitly. A rough estimate gives a fall time of about 2.38 s with g = 2.2 and drag. That is slightly above the paper's 2.34 s, possibly because g was rounded to 2.2, so the strict check may fail narrowly."
+  },
+  "paper": {
+    "title": "P3 7 Using Euler's method to find acceleration due to gravity on Skaro",
+    "authors": [
+      "O.E. Simpson",
+      "F. Astrophel",
+      "T. C. Miller",
+      "E. Rodgers"
+    ],
+    "year": 2023,
+    "venue": "Journal of Physics Special Topics",
+    "question": {
+      "text": "Estimate the surface gravity of the fictional planet Skaro from a Doctor Who scene in which a character falls 20 ft in a measured time.",
+      "citation": {
+        "page_number": 1,
+        "location_label": "Introduction",
+        "quote_snippet": "it is possible to estimate the acceleration due to gravity of this alien world",
+        "check": {
+          "status": "verified",
+          "found_page": 1,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "background": [
+      {
+        "text": "A falling body feels gravity minus quadratic air drag, so its acceleration is g - K v^2, with K = rho CD A/(2m).",
+        "citation": {
+          "page_number": 1,
+          "location_label": "Eq. (4)",
+          "quote_snippet": "The acceleration of our falling object (a), taking into account drag, can be modelled as:",
+          "check": {
+            "status": "verified",
+            "found_page": 1,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "method": [
+      {
+        "text": "The authors integrated velocity and displacement with forward Euler steps and varied g until the simulated fall time matched the time measured from the episode.",
+        "citation": {
+          "page_number": 2,
+          "location_label": null,
+          "quote_snippet": "by varying g until the fall time matches our expectations",
+          "check": {
+            "status": "verified",
+            "found_page": 2,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "results": [
+      {
+        "text": "A 6.10 m fall in 2.34 s with Earth-like air gives g of about 2.2 m/s^2 on Skaro.",
+        "citation": {
+          "page_number": 2,
+          "location_label": null,
+          "quote_snippet": "would be under an acceleration due to gravity of 2.2 ms",
+          "check": {
+            "status": "verified",
+            "found_page": 2,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "figures": [
+      {
+        "label": "Fig. 1",
+        "text": "Height against time with drag for g = 2.2, 1.2 and 3.2 m/s^2, plus the no-drag curve for g = 2.2 m/s^2.",
+        "citation": {
+          "page_number": 2,
+          "location_label": "Fig. 1",
+          "quote_snippet": "Graph showing the trajectory of the falling object on Skaro.",
+          "check": {
+            "status": "verified",
+            "found_page": 2,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "limitations": [
+      {
+        "text": "The 20 ft depth may be rounded or untrue, and the air density on Skaro may differ from Earth's.",
+        "citation": {
+          "page_number": 2,
+          "location_label": "Conclusion",
+          "quote_snippet": "simply that 20 ft was either a rounded estimate or an outright lie",
+          "check": {
+            "status": "verified",
+            "found_page": 2,
+            "score": 100.0,
+            "value_in_quote": null,
+            "value_on_page": null
+          }
+        }
+      }
+    ],
+    "conclusion": {
+      "text": "The low value probably reflects comedic timing in the show rather than real physics, but it is consistent with the available data.",
+      "citation": {
+        "page_number": 2,
+        "location_label": "Conclusion",
+        "quote_snippet": "it's more likely that 2.34 s was a matter of comedic timing",
+        "check": {
+          "status": "verified",
+          "found_page": 2,
+          "score": 100.0,
+          "value_in_quote": null,
+          "value_on_page": null
+        }
+      }
+    },
+    "covered": [
+      "Drag ODE (Eqs. 4-6) with the paper's parameters",
+      "Fall time at g = 2.2 m/s^2"
+    ],
+    "not_covered": [
+      "The fit of g itself (no threshold sweep)",
+      "The comparison curves for g ± 1 and the no-drag curve in Fig. 1"
+    ]
+  }
+}
